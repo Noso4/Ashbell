@@ -1,0 +1,634 @@
+extends Control
+## All UI and the first-person hands are drawn separately from the world at 2x its resolution.
+const FACE=preload("res://fonts/pixel.ttf")
+const BOOK=preload("res://fonts/book.ttf")
+const STAFF=preload("res://art/sleeve.png")
+const LAMP=preload("res://art/handlamp.png")
+const DRINK=preload("res://art/vial.png")
+const FIG=preload("res://art/things.png")
+const CREST=preload("res://art/sigil.png")
+const CHART=preload("res://art/chart.png")
+const SHADOW=preload("res://art/edges.png")
+const HURT=preload("res://art/hurt.png")
+const HALO=preload("res://art/halo.png")
+const CURTAIN=preload("res://art/curtain.png")
+const RIBBON=preload("res://art/ribbon.png")
+const INK=preload("res://art/ink.png")
+const PAPER=Color("f4e4be")
+const PALE=Color("fff4d8")
+const GOLD=Color("efbd69")
+const BRASS=Color("b88844")
+const HONEY=Color("ffdd91")
+const COAL=Color("0e0d19")
+const MUTED=Color("bfac93")
+const TAUPE=Color("735538")
+const CYAN=Color("87e7db")
+const BLOOD=Color("eb6855")
+const MID=Vector2(576,324)
+const ALL=Rect2(0,0,1152,648)
+const MAP=Rect2(55,54,540,540)
+var g
+var hits:=[]
+var selected:=0
+var cursor:=Vector2(-99,-99)
+var map_pins:=[]
+var hovering:=false
+var menu_time:=0.
+var t:=0.
+
+func prepare(game):
+    g=game
+    name="Illuminations"
+    texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+    mouse_filter=Control.MOUSE_FILTER_IGNORE
+    set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    reset_focus()
+
+func reset_focus():
+    selected=0
+    hits.clear()
+    map_pins.clear()
+    hovering=false
+    menu_time=g.real_time
+    queue_redraw()
+
+func _at(pt:Vector2) -> int:
+    for i in range(hits.size()-1,-1,-1):
+        if hits[i].r.has_point(pt):return i
+    return -1
+
+func hover(pt:Vector2):
+    cursor=pt
+    var i:=_at(pt)
+    if i>=0:
+        if selected!=i and hovering:g.sound.play("hint",.077,.96)
+        selected=i
+        hovering=true
+
+func click(pt:Vector2):
+    var i:=_at(pt)
+    if i>=0:
+        select(i)
+        return
+    if g.mode=="map" and MAP.has_point(pt):
+        var p0:Vector2=(pt-MAP.position)/MAP.size*288.-Vector2.ONE*144.
+        g.waypoint=p0.clamp(Vector2.ONE*-128.,Vector2.ONE*128.)
+        g.has_mark=true
+        g.tracking="custom"
+        g.menu("play")
+        g.toast("Метка на карте",1.55)
+        g.sound.play("touch",.32)
+
+func select(id:int):
+    if id>=0 and id<hits.size():g.command(hits[id].id)
+
+func change_focus(by:int):
+    if hits.size()>0:
+        selected=posmod(selected+by,hits.size())
+        hovering=false
+        g.sound.play("hint",.12,.97)
+
+func accept():select(selected)
+func _hot(r:Rect2,id:String) -> bool:
+    if id=="":return false
+    var active:=selected==hits.size()
+    hits.append({"id":id,"r":r})
+    return active
+
+func _rect(x:float,y:float,w:float,h:float,c:Color):
+    draw_rect(Rect2(round(x),round(y),round(w),round(h)),c)
+func _line(x:float,y:float,X:float,Y:float,c:Color,w:float=1.):
+    draw_line(Vector2(round(x),round(y)),Vector2(round(X),round(Y)),c,w,false)
+func _diamond(x:float,y:float,r:float,c:Color,inside:bool=true):
+    var p:=PackedVector2Array([Vector2(x,y-r),Vector2(x+r,y),Vector2(x,y+r),Vector2(x-r,y),Vector2(x,y-r)])
+    if inside:draw_colored_polygon(p,c)
+    else:draw_polyline(p,c,1.)
+func _star(x:float,y:float,r:float,c:Color):
+    _diamond(x,y,r*.6,c)
+    _line(x,y-r*1.45,x,y+r*1.45,c,1.6)
+    _line(x-r,y,x+r,y,c,1.6)
+func _rule(x:float,y:float,w:float,c:Color=BRASS):
+    _line(x,y,x+w*.5-11,y,c)
+    _line(x+w*.5+11,y,x+w,y,c)
+    _diamond(x+w*.5,y,6,c,false)
+    _diamond(x+w*.5,y,2,HONEY)
+    for a in [x,x+w]:_diamond(a,y,2.7,c)
+func _frame(r:Rect2,alpha:float=.975):
+    draw_rect(r.grow(4.),Color("090812dc"))
+    draw_texture_rect(INK,r,false,Color(1.,1.,1.,alpha))
+    draw_rect(r,TAUPE,false,2.)
+    draw_rect(r.grow(-6),Color("6f5137"),false,1.)
+    for sx in [1,-1]:
+        for sy in [1,-1]:
+            var a:float=r.position.x if sx==1 else r.end.x
+            var b:float=r.position.y if sy==1 else r.end.y
+            _line(a+sx*3,b+sy*4,a+sx*32,b+sy*4,BRASS,2.)
+            _line(a+sx*4,b+sy*3,a+sx*4,b+sy*32,BRASS,2.)
+            _line(a+sx*19,b+sy*6,a+sx*6,b+sy*19,BRASS,1.7)
+            _diamond(a+sx*11,b+sy*11,3.3,GOLD)
+            _diamond(a+sx*4,b+sy*4,3.08,HONEY)
+
+func _width(s:String,n:int=22,face:Font=FACE)->float:
+    return face.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
+func _text(s:String,x:float,y:float,n:int=22,c:Color=PAPER,center:bool=false,face:Font=FACE,outline:float=0.,limit:float=0.):
+    if s=="":return
+    if limit>0.:
+        while n>11 and _width(s,n,face)>limit:n-=1
+    if center:x-=_width(s,n,face)*.5
+    var p:=Vector2(round(x),round(y+(face.get_ascent(n)-face.get_descent(n))*.5))
+    if outline>0.:
+        draw_string_outline(face,p+Vector2(1,1),s,HORIZONTAL_ALIGNMENT_LEFT,-1,n,int(outline),Color(.041,.028,.077,c.a*.84))
+    draw_string(face,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,n,c)
+func _big(s:String,x:float,y:float,n:int=44,c:Color=PALE,center:bool=true,limit:float=0.):
+    _text(s,x,y,n,c,center,BOOK,2,limit)
+func _wrap(s:String,w:float,n:int,face:Font=FACE) -> Array:
+    var result:=[]
+    for line in s.split("\n"):
+        var row:=""
+        for word in line.split(" ",false):
+            var cand:=word if row=="" else row+" "+word
+            if row!="" and _width(cand,n,face)>w:
+                result.append(row)
+                row=word
+            else:row=cand
+        result.append(row)
+    return result
+func _prose(s:String,x:float,y:float,w:float,n:int=22,c:Color=PAPER,center:bool=false,space:float=1.29,face:Font=FACE) -> float:
+    for line in _wrap(s,w,n,face):
+        _text(line,x,y,n,c,center,face)
+        y+=round(n*space*(.47 if line=="" else 1.))
+    return y
+func _stamp(key:String,x:float,y:float,height:float,c:Color=Color.WHITE):
+    var f:Array=g.land.frames[key]
+    var width:float=round(height*f[2]/f[3])
+    var r:=Rect2(round(x-width*.5),round(y-height),width,round(height))
+    draw_texture_rect_region(FIG,r,Rect2(f[0],f[1],f[2],f[3]),c)
+func _ribbon(x:float,y:float,w:float,h:float,opacity:float=.84):
+    draw_texture_rect(RIBBON,Rect2(x-w*.5,y-h*.5,w,h),false,Color(1.,1.,1.,opacity))
+func _glow(x:float,y:float,width:float,c:Color):
+    draw_texture_rect(HALO,Rect2(x-width*.5,y-width*.5,width,width),false,c)
+
+func _button(id:String,label:String,x:float,y:float,w:float=270.,h:float=44.,style:int=0,n:int=23):
+    var rect:=Rect2(x-w*.5,y-h*.5,w,h)
+    var over:=_hot(rect,id)
+    var disabled:=id==""
+    var c:Color=HONEY if over else PAPER
+    if style==2 or style==3:
+        draw_rect(rect.grow(-1),Color("4b2525") if over else Color("17141f"))
+        draw_rect(rect.grow(-1),GOLD if over else Color("685038"),false,1.5)
+        if over:_rect(x-w*.5+2,y-h*.5+5,3,h-10,GOLD)
+    elif over:
+        _ribbon(x,y,w*1.32,h*1.22,.92)
+        _line(x-w*.49,y-h*.39,x+w*.49,y-h*.39,BRASS)
+        _line(x-w*.49,y+h*.39,x+w*.49,y+h*.39,TAUPE)
+        for a in [-1,1]:
+            _diamond(x+a*w*.49,y,8,GOLD,false)
+            _star(x+a*w*.49,y,5,HONEY)
+    if disabled:c=Color("75675b")
+    if style==1:
+        _text(label,x,y-1,n+4,c,true,BOOK,4,w-26)
+    else:_text(label,x,y,n,c,true,FACE,3 if style==0 else 0,w-22)
+
+func _title():
+    draw_texture_rect(CURTAIN,ALL,false)
+    var x:=273.
+    for i in range(34):
+        var a:=fposmod(107.*i+15.*sin(.28*t+i),556.)
+        var b:=fposmod(641.-t*(3.+i%7)+71.*i,661.)
+        _rect(a,b,2,2,Color(1.,.69,.32,.36+.26*sin(t*1.7+.15*i)))
+    _glow(x,96,273,Color(1.,.57,.2,.145))
+    draw_texture_rect(CREST,Rect2(x-58,30,116,108),false)
+    _text("Пепельный",x+2,179+4,88,Color("21121f"),true,BOOK,4,474)
+    _text("Пепельный",x,179,88,PALE,true,BOOK,2,474)
+    _text("З В О Н",x,245,64,HONEY,true,BOOK,3,318)
+    for side in [-1,1]:
+        _line(x+side*123,249,x+side*210,249,BRASS,1.)
+        _line(x+side*117,245,x+side*177,245,TAUPE,1.)
+        _diamond(x+side*216,249,4.1,GOLD)
+        _diamond(x+side*122,249,2.5,GOLD)
+    var y:=324. if g.save_exists else 351.
+    if g.save_exists:
+        _button("continue","Продолжить",x,y,297,56,1,29)
+        y+=57
+    _button("new","Начать путь",x,y,297,56,1,29)
+    _button("help","Управление",x,y+57,297,53,1,26)
+    _button("settings","Настройки",x,y+110,297,53,1,26)
+    if not OS.has_feature("web"):_button("quit","Выйти",x,y+162,297,51,1,25)
+    _star(x,588,5,BRASS)
+    _text("W  S    выбрать       Enter    принять",x,618,16,MUTED,true,FACE,3)
+
+func _bar(x:float,y:float,w:float,h:float,f:float,a:Color,b:Color):
+    _rect(x-3,y-3,w+6,h+6,Color("100d19e8"))
+    _rect(x-1,y-1,w+2,h+2,Color("876448"))
+    _rect(x,y,w,h,Color("201727"))
+    if f>.016:
+        _rect(x+1,y+1,maxf(0.,(w-2)*f),h-2,a)
+        _rect(x+1,y+1,maxf(0.,(w-2)*f),maxf(1.,(h-2)*.4),b)
+        _rect(x+maxf(1.,(w-2)*f),y+1,1.6,h-2,Color("fddeb3"))
+
+func _gauges():
+    var c=g.combat
+    var a:=Color("c0343d")
+    if g.hp<.31*g.max_hp():a=a.lerp(BLOOD,.5+.44*sin(t*5.))
+    _bar(60,32,157,12,g.hp/g.max_hp(),a,Color("f76c53"))
+    _bar(62,50,126,8,g.mana*.01,Color("188795"),Color("73dcd0"))
+    _diamond(48,44,24,Color("14101e"))
+    _diamond(48,44,21,BRASS,false)
+    _diamond(48,44,17,TAUPE,false)
+    _diamond(48,44,13,Color("561926"))
+    _diamond(48,43,9,Color("bf3d33"))
+    _star(48,44,8,HONEY)
+    _diamond(221,38,4.4,BRASS)
+    _diamond(193,54,3.4,BRASS)
+    if c.danger>.0 or g.hp<g.max_hp() or g.vials<g.capacity():
+        _ribbon(86,86,136,36,.62)
+        draw_texture_rect(DRINK,Rect2(35,71,20,29),false)
+        _text(str(g.vials),64,85,22,PAPER,false,FACE,3)
+        _text("Q",103,85,18,GOLD,true,FACE,3)
+        if c.wave_cd<=0. and g.mana>=31.:_text("R",145,85,18,CYAN,true,FACE,3)
+        if c.wave_cd>.01:_bar(136,82,46,6,1.-c.wave_cd/4.2,BRASS,HONEY)
+        if c.roll_cd>.01:_bar(136,94,46,4,1.-c.roll_cd/.92,Color("388a94"),CYAN)
+    if g.save_flash>.05:
+        _stamp("page",1106,60,27,Color(1.,.91,.67,minf(1.,g.save_flash*2.)))
+
+func _hands():
+    var b=g.combat
+    var cycle:float=floor(g.clock*16.)/16.
+    var ft:float=g.stride*.5
+    var sway:float=g.pace*g.head_motion
+    var k:float=floor(9.*sway*sin(ft)+4.*sin(cycle*1.68)+g.avatar_shift*17.)*2.
+    var h:float=floor(6.5*sway*sin(ft*2.)+2.*cos(cycle*1.85))*2.
+    var ward:float=1. if b.ward else 0.
+    var cast:float=sin(b.cast*PI/.31)
+    var warm:float=g.lamp_fade
+    var dusk:float=maxf(g.land.night,g.land.curse*.68)
+    if g.land.zone>0:dusk=.76
+    var tint:=Color.WHITE.lerp(Color(.71,.739,.874),dusk)
+    tint=tint.lerp(Color(1.15,.905,.726),warm*.53)
+    var pulse:float=sin(b.roll*PI/.285)
+    var sx:=roundf((872.+k-106.*cast-98.*ward+36.*pulse)*.5)*2.
+    var sy:=roundf((298.+h+31.*cast-39.*ward+117.*pulse+16.*g.pace)*.5)*2.
+    var mid:=Vector2(sx+73,sy+74)
+    _glow(mid.x,mid.y,221.,Color(.1,.91,1.,.19+.029*sin(cycle*4.)))
+    var angle:float=-.237*cast-.38*ward+.042*sin(ft+.6)*sway
+    if absf(angle)>.01:draw_set_transform(mid,angle,Vector2.ONE)
+    var p:=Vector2(sx,sy) if absf(angle)<=.01 else Vector2(-73,-74)
+    draw_texture_rect(STAFF,Rect2(p-Vector2(70,0),Vector2(472,644)),false,tint)
+    if absf(angle)>.01:draw_set_transform(Vector2.ZERO)
+    _glow(mid.x+5,mid.y-5,123.,Color(.16,.971,1.,.183+ward*.26+cast*.39))
+    for i in range(8):
+        var phase:=fposmod(cycle*(.39+.036*i)+i*1.284,1.)
+        var dx:=sin(phase*4.5+i*1.73)*58.
+        _rect(mid.x+dx,mid.y+34-131.*phase,2.+2.*(i%2),3,CYAN*Color(1.,1.,1.,sin(phase*PI)*.87))
+    if warm>.002:
+        var x:=roundf((60.+.53*k+cos(cycle*2.)*6.)*.5)*2.
+        var y:=roundf((368.-h+(1.-warm)*369.+pulse*52.)*.5)*2.
+        _glow(x+118,y+83,346.,Color(1.,.61,.22,.32))
+        draw_texture_rect(LAMP,Rect2(x,y,168,324),false)
+        _glow(x+118,y+83,227.,Color(1.,.65,.32,.27+.05*sin(cycle*10.91)))
+    if ward>.5:
+        var c:Color=CYAN if b.perfect<=0. else HONEY
+        var r:=113.+2.*sin(cycle*3.7)
+        for i in range(16):
+            var offset:=i*TAU/16.+cycle*.134
+            var q:=MID+Vector2.from_angle(offset)*r
+            _diamond(q.x,q.y,4.+2.*(i%2),Color(c,.91),false)
+            draw_arc(MID,r-8.,offset,offset+.34,5,Color(c,.72),2.)
+            draw_arc(MID,r+2.,offset+.056,offset+.286,5,Color(c,.41),2.)
+        _glow(MID.x,MID.y,315.,Color(.11,.67,.78,.114))
+    if b.resonance>0.:
+        var r:float=646.*(1.05-b.resonance/.76)
+        for i in range(3):draw_arc(MID,r+7.*i,0.,TAU,60,Color(CYAN,b.resonance*.92/(1.+i)),3.)
+
+func _compass():
+    if not g.has_mark or g.land.zone!=0 or g.place_time>.26:return
+    var v:Vector2=g.waypoint-g.pos
+    var dx:=clampf(g.forward().angle_to(v)*117.,-174.,174.)
+    var x:=576.+dx
+    _ribbon(576,40,437,46,.63)
+    _line(407,40,745,40,Color(BRASS,.69))
+    for i in range(-8,9):_line(576+i*20,35,576+i*20,43 if i%2 else 46,BRASS,1.)
+    _diamond(x,40,11,COAL)
+    _diamond(x,40,9,HONEY)
+    _diamond(x,40,5,Color("185168"))
+    _text(str(roundi(v.length()))+" м",x,67,17,PALE,true,FACE,4)
+
+func _fighting():
+    var b=g.combat
+    if b.circles.size()>0:
+        var floor_trap=b.circles[0]
+        if floor_trap.at.distance_to(g.pos)<2.48:
+            draw_texture_rect(HURT,ALL,false,Color(1.,.85,.471,.32+.14*cos(19.*t)))
+            draw_arc(MID,42.,-PI*.5,TAU*floor_trap.time/1.47-PI*.5,36,BLOOD,3.)
+    if b.harm>0. or g.hp<g.max_hp()*.24:
+        draw_texture_rect(HURT,ALL,false,Color(1.,1.,1.,maxf(b.harm*1.62,.22+.13*sin(t*4.))))
+        if b.harm>.06:draw_arc(MID,127.,b.direction-PI*.61,b.direction-PI*.39,13,Color(BLOOD,b.harm*1.5),5.)
+    if b.healing>.0:draw_texture_rect(HALO,ALL,false,Color(.27,.96,.67,b.healing*.39))
+    if b.boss:
+        _ribbon(576,42,593,82,.83)
+        _big("Олений король",576,28,32,HONEY)
+        _bar(366,55,420,10,b.boss.hp/b.boss.max,Color("861d2a"),BLOOD)
+        for x in [360,792]:_diamond(x,60,6,GOLD)
+    elif b.target:
+        var a:Dictionary=b.target
+        var p:Vector3=a.node.position+Vector3.UP*(a.high+.056)
+        var q:Vector2=g.land.camera.unproject_position(p)*(3. if g.coarse else 2.)
+        q.y=clampf(q.y-43.,78.,422.)
+        _text(b.NAMES[a.k],q.x,q.y,18,PALE,true,FACE,5)
+        _bar(q.x-54,q.y+16,108,6,a.hp/a.max,Color("ae2d38"),BLOOD)
+    var col:Color=PALE if not b.target else Color("ffb165")
+    _diamond(576,324,4.,Color("131021b8"))
+    _rect(574,322,4,4,col)
+    if b.target or b.hit_flash>.01:
+        for s in [-1,1]:
+            for e in [-1,1]:
+                _line(576+s*7,324+e*7,576+s*(11+b.hit_flash*22.),324+e*(11+b.hit_flash*22.),PALE if b.hit_flash>0. else GOLD,2.)
+
+func _game():
+    draw_texture_rect(SHADOW,ALL,false,Color(1.,1.,1.,.75))
+    if g.photo:return
+    _hands()
+    _fighting()
+    _gauges()
+    if g.mode!="play":return
+    _compass()
+    if g.place_time>.04 and not g.combat.boss:
+        var k:=minf(1.,minf(g.place_time*1.58,(4.22-g.place_time)*2.2))
+        var y:=77.-9.*(1.-k)
+        _ribbon(576,y,621,112,k*.52)
+        _text(g.place_label,576,y-28,16,Color(HONEY,k),true,FACE,4,531)
+        _text(g.place_name,576,y+9,46,Color(PALE,k),true,BOOK,5,569)
+        _line(475,y+40,677,y+40,Color(BRASS,k),1.)
+        _diamond(576,y+40,4,Color(GOLD,k))
+    if g.prompt:
+        var label:String=g.prompt.name
+        var w:=minf(553.,_width(label,22)+109.)
+        _ribbon(576,488,w+74,66,.91)
+        _rect(576.-w*.5+23,472,34,32,Color("342233"))
+        draw_rect(Rect2(576.-w*.5+23,472,34,32),Color("d79e5b"),false,1.6)
+        _text("E",576.-w*.5+40,488,22,HONEY,true,FACE,2)
+        _text(label,576.-w*.5+73,488,22,PAPER,false,FACE,2,w-80)
+    if g.tip_timer>.05:
+        var tip:String=g.TIPS[clampi(int((16.7-g.tip_timer)/5.56),0,2)]
+        if g.pointer_free and g.tip_timer>11.1:tip="WASD   идти      ·      Стрелки или зажатое колесо мыши   обзор"
+        _ribbon(576,600,_width(tip,18)+152.,50,.79)
+        _text(tip,576,599,18,PAPER,true,FACE,4,731)
+
+func _pause():
+    draw_rect(ALL,Color("0405108e"))
+    _frame(Rect2(326,57,500,534))
+    draw_texture_rect(CREST,Rect2(537,76,78,73),false)
+    _big("Привал",576,181,53)
+    _rule(402,216,348)
+    _button("resume","Вернуться в путь",576,257,315,47,0,24)
+    _button("save" if g.combat.danger<=0. else "","Сохранить" if g.combat.danger<=0. else "Сохранение после боя",576,304,315,46)
+    _button("map","Карта",576,350,315,46)
+    _button("journal","Дневник",576,396,315,46)
+    _button("help","Управление",576,442,315,46)
+    _button("settings","Настройки",576,488,315,46)
+    _button("title","Главное меню",576,534,315,46)
+    _text("Сейчас    %02d:%02d     ·     Скитание    %d мин"%[int(g.land.time_of_day),int(g.land.time_of_day*60.)%60,int(g.elapsed/60.)],574,568,15,MUTED,true)
+
+func _confirm():
+    draw_rect(ALL,Color("050411a9"))
+    _frame(Rect2(285,142,582,361))
+    _big("Новый путь",576,210,50)
+    _rule(390,250,372)
+    _prose("Новый путь заменит текущее сохранение.\nНачать заново?",576,289,484,22,PAPER,true)
+    _button("back","Остаться",576,384,318,46)
+    _button("reset","Начать заново",576,438,318,46)
+
+func _settings():
+    draw_rect(ALL,Color("040510a3"))
+    _frame(Rect2(219,39,714,570))
+    _big("Настройки",576,96,50)
+    _rule(319,132,514)
+    var knobs:=[
+        ["sens","Чувствительность",(g.sensitivity-.0009)/.0051,str(roundi(g.sensitivity/.0026*100.))+" %"],
+        ["fov","Угол обзора",(g.field_of_view-51.)/33.,str(roundi(g.field_of_view))+"°"],
+        ["bob","Качание при ходьбе",g.head_motion,str(roundi(g.head_motion*100.))+" %"],
+        ["gain","Общий звук",g.sound.gain,str(roundi(g.sound.gain*100.))+" %"],
+        ["music","Музыка",g.sound.music_level,str(roundi(g.sound.music_level*100.))+" %"]]
+    for j in range(knobs.size()):
+        var row:Array=knobs[j]
+        var y:=178.+j*54.
+        _text(row[1],267,y,22,PAPER)
+        _button("set:"+row[0]+":-1","−",542,y,40,36,2,22)
+        _bar(583,y-4,154,9,clampf(row[2],.001,1.),Color("94663d"),HONEY)
+        _text(row[3],793,y,19,GOLD,true,FACE,0,79)
+        _button("set:"+row[0]+":1","+",865,y,40,36,2,24)
+    _rule(285,433,582)
+    _button("storymode","Урон: мягкий" if g.gentle else "Урон: обычный",417,476,270,44,2,19)
+    _button("pixels","Пиксель: крупный" if g.coarse else "Пиксель: обычный",735,476,285,44,2,19)
+    if not g.pointer_free:_button("full","Полный экран   ·   F11",417,555,270,46,2,19)
+    _button("back","Готово",576 if g.pointer_free else 744,555,239,46,0,22)
+
+func _help():
+    draw_rect(ALL,Color("03031299"))
+    _frame(Rect2(73,41,1006,566))
+    _big("Управление",576,98,51)
+    _rule(361,137,430)
+    var controls:=[[["WASD","Идти"],["Мышь","Осмотреться"],["Shift","Бежать"],["E","Действие и разговор"],["F","Поднять фонарь"],["M   /   J","Карта и дневник"],["H","Скрыть руки и интерфейс"],["Esc   /   P","Привал, назад"]],[["ЛКМ  /  Z","Выпустить свет посоха"],["ПКМ  /  X","Держать оберег"],["Пробел","Рывок в сторону движения"],["R","Звон: оглушить врагов"],["Q","Выпить настой"],["C","Убрать метку / найти путь"],["F5","Быстрое сохранение"],["Стрелки","Обзор без мыши"]]]
+    if g.pointer_free:controls[0][1]=["Колесо","Зажать и двигать для обзора"]
+    for col in range(controls.size()):
+        for i in range(controls[col].size()):
+            var row=controls[col][i]
+            var x:=120+col*477
+            var y:=174+i*38
+            _text(row[0],x+59,y,19,GOLD,true,FACE,0,124)
+            _text(row[1],x+141,y,19,PAPER,false,FACE,0,306)
+    _line(573,164,573,459,Color("584638"))
+    _line(167,475,985,475,TAUPE)
+    _text("Поднимите оберег в миг удара, чтобы вернуть заклятие врагу.",576,503,19,CYAN,true)
+    _text("Вне боя у ангелов можно пополнить флягу, усилить посох и открыть переходы.",576,530,18,MUTED,true)
+    _button("back","Назад",576,568,231,42,0,21)
+
+func _pin_position(v:Vector2) -> Vector2:return MAP.position+MAP.size*(v/288.+Vector2.ONE*.5)
+func _map():
+    draw_rect(ALL,Color("05041399"))
+    _frame(Rect2(31,27,1090,594))
+    draw_texture_rect(CHART,MAP,false)
+    draw_rect(MAP.grow(2),BRASS,false,1.6)
+    var map_labels={"dawn":["Златолесье",-19.,-27.],"mill":["Мельница",0.,20.],"lake":["Синяя чаша",-12.,-32.],"ruin":["Обитель",0.,-30.],"crypt":["Склеп",16.,-31.],"home":["Поместье",0.,-27.],"king":["Иглы Затмения",0.,-34.],"spire":["Маяк",6.,-29.],"road":["Мост ангелов",2.,21.],"grove":["Судный сад",6.,23.],"blue":["Провал",-52.,8.]}
+    var here:Vector2=g.pos if g.land.zone==0 else g.entity_by_id[g.ENTRIES[g.land.zone]].xy
+    var u:=859.
+    _big("Земли Вейры",u,85,50)
+    _text("МЕСТНОЕ ВРЕМЯ     %02d:%02d"%[int(g.land.time_of_day),int(g.land.time_of_day*60.)%60],u,128,17,BRASS,true)
+    _rule(668,156,383)
+    _text("Текущая цель",u,186,20,GOLD,true)
+    _prose(g.story.objective(),u,219,415.,21,PALE,true)
+    if g.has_mark:
+        _button("remove","Снять метку",u,273,286,36,2,17)
+    else:_text("Нажмите на карту, чтобы отметить путь",u,273,18,MUTED,true,FACE,0,450.)
+    _rule(668,307,383)
+    _text("Святилища",u,337,24,CYAN,true)
+    var resting:=0
+    for j in range(6):
+        var k:String=["start","east","west","ring","thorns","keep"][j]
+        var e:Dictionary=g.entity_by_id[k]
+        var open:bool=g.flags.has("rest_"+k)
+        var avail:bool=open and g.land.zone==0 and g.combat.danger<=.0
+        if open:
+            resting+=1
+            var q:=_pin_position(e.xy)
+            _diamond(q.x,q.y,7,COAL)
+            _star(q.x,q.y,5.3,CYAN)
+        _button("fast:"+k if avail else "",e.name if open else "Не зажжено",u-114+228*(j%2),378+(j/2)*48,215,40,2,17)
+    if g.land.zone>0 or g.combat.danger>0.:_text("Переход возможен в долине вне боя",u,516,17,MUTED,true)
+    else:_text("Выберите зажжённое святилище для перехода",u,516,17,MUTED,true,FACE,0,445)
+    _button("journal","Дневник  ·  J",u-115,566,189,44,0,19)
+    _button("resume","Закрыть  ·  M",u+112,566,189,44,0,19)
+    for mark in g.land.data.pins:
+        if mark.id=="blue" and not (g.flags.has("seen_blue") or g.flags.has("met_savva") or g.flags.has("ship")):continue
+        var found:bool=g.flags.has("seen_"+mark.id)
+        var rec:Array=map_labels[mark.id]
+        var pt:=_pin_position(Vector2(mark.x,mark.z))
+        var x:float=round(pt.x+rec[1])
+        var y:float=round(pt.y+rec[2])
+        var w:=_width(rec[0],16)+13
+        var box:=Rect2(x-w*.5,y-10,w,20)
+        var act:=_hot(box.expand(pt).grow(3.),"track:"+mark.id)
+        var fixed:bool=g.has_mark and g.tracking==mark.id
+        if act or fixed:draw_rect(box.grow(1.),Color("6d2928"))
+        else:draw_rect(box,Color("291d20d0") if found else Color("3a211998"))
+        _text(rec[0],x,y,16,HONEY if found or act else PAPER,true,FACE,2)
+        _diamond(pt.x,pt.y,6.1,Color("3b161a"))
+        _diamond(pt.x,pt.y,4.4,HONEY if found else Color("ad6442"))
+        if act:draw_arc(pt,10.8,0.,TAU,24,HONEY,1.5)
+    if g.has_mark:
+        var p:=_pin_position(g.waypoint)
+        _diamond(p.x,p.y,11.,PALE,false)
+        _star(p.x,p.y,7.,GOLD)
+    var hero:=_pin_position(here)
+    var facing:Vector2=g.forward()
+    var right:=facing.orthogonal()
+    for w in [15.,11.]:
+        draw_colored_polygon(PackedVector2Array([hero+facing*w,hero-facing*w*.79+right*w*.79,hero-facing*w*.46,hero-facing*w*.79-right*w*.79]),COAL if w>12. else Color("7efdf2"))
+    _text("С",90,70,19,COAL,true)
+
+func _journal():
+    draw_rect(ALL,Color("05041399"))
+    _frame(Rect2(57,37,1038,574))
+    _big("Дневник",193,96,48)
+    _text("Искры   %d     ·     Посох   %d / 4     ·     Голоса   %d / 3"%[g.ash,g.power,g.story.voices()],765,94,21,GOLD,true,FACE,0,560.)
+    _rule(105,135,942)
+    _button("journal_notes" if g.journal_tab==0 else "journal_pages","Записи" if g.journal_tab==0 else "Задачи",195,564,210,46,0,22)
+    _button("map","Карта  ·  M",576,564,260,46,0,22)
+    _button("resume","Закрыть  ·  J",951,564,211,46,0,22)
+    if g.journal_tab==0:
+        var tasks:Array=g.story.tasks()
+        var idx:=0
+        for a in tasks:
+            var x:float=95+(idx%2)*493
+            var y:float=157+(idx/2)*121
+            var rect:=Rect2(x,y,470,115)
+            var over:=_hot(rect,"track:"+a[2])
+            draw_rect(rect,Color("47312676") if over else Color("29263573"))
+            if over:draw_rect(rect,BRASS,false,1.3)
+            _diamond(x+20,y+23,6.85,CYAN if a[3] else GOLD,a[3])
+            _text(a[0],x+39,y+21,21,CYAN if a[3] else GOLD)
+            _prose(a[1],x+17,y+49,435.,17,MUTED if a[3] else PAPER,false,1.16)
+            idx+=1
+        if tasks.size()<5:
+            _rule(152,423,848,TAUPE)
+            var chests:=0
+            var fallen:=0
+            for k in g.entities:
+                if k.k=="chest" and g.flags.has(k.id):chests+=1
+            for a in g.combat.units:
+                if g.flags.has(a.id):fallen+=1
+            for entry in [["cache",241,"Ларцы",str(chests)+" / 17"],["voice",550,"Побеждено",str(fallen)],["vial",859,"Здоровье",str(ceili(g.hp))+" / "+str(int(g.max_hp()))]]:
+                _stamp(entry[0],entry[1]-64,497,38)
+                _text(entry[2],entry[1]-17,463,18,MUTED)
+                _text(entry[3],entry[1]-17,488,21,PAPER)
+        _text("Нажмите на главу, чтобы отметить место на карте",576,533,15,MUTED,true)
+    else:
+        var n:=0
+        for key in g.story.NOTES:
+            if g.flags.has(key):
+                var x:=353.+449.*(n%2)
+                var y:=186.+59.*(n/2)
+                _button("read:"+key,g.story.NOTES[key][0],x,y,403,49,2,20)
+                _stamp("page",x-171,y+12,24.)
+                n+=1
+        if n==0:
+            _stamp("page",576,320,68.)
+            _prose("Прочитанные письма и надписи появятся здесь.\nБумага над столом отливает золотом.",576,375,622.,22,MUTED,true)
+
+func _dialogue():
+    var story=g.story
+    var portrait:String=story.portrait
+    draw_rect(ALL,Color("08071166"))
+    if portrait in ["roadkeeper","miller","widow"]:
+        _frame(Rect2(65,225,1022,384))
+        _glow(211,418,388,Color(.92,.63,.26,.08))
+        _stamp(portrait,211,579,324)
+        _line(336,265,336,577,TAUPE)
+        _big(story.heading,374,276,46,HONEY,false,590.)
+        _prose(story.body,375,330,661.,21,PAPER,false,1.213)
+        var n:int=story.actions.size()
+        for i in range(n):
+            var row:Array=story.actions[i]
+            _button(row[0],row[1],695,575-(n-1-i)*43,527,41,0,20)
+    elif portrait=="note":
+        _frame(Rect2(211,96,730,463))
+        _stamp("page",576,174,48.)
+        _big(story.heading,576,211,43,HONEY,true,635.)
+        _rule(323,249,506)
+        _prose(story.body,576,296,616.,21,PAPER,true,1.35)
+        _button(story.actions[0][0],story.actions[0][1],576,507,337,46)
+    else:
+        _frame(Rect2(203,66,746,521))
+        if portrait=="shrine":_stamp("angel",576,165,82)
+        else:_stamp("bell",576,162,65)
+        _big(story.heading,576,202,48,HONEY,true,665.)
+        _rule(333,243,486)
+        _prose(story.body,576,282,642.,21,PAPER,true,1.23)
+        var n:int=story.actions.size()
+        for i in range(n):
+            var row:Array=story.actions[i]
+            _button(row[0],row[1],576,541-(n-1-i)*47,507,45,0,21)
+
+func _fall():
+    draw_rect(ALL,Color("0d0617d9"))
+    draw_texture_rect(CREST,Rect2(518,88,116,109),false,Color("b04043"))
+    _big("Свет погас",576,267,85,Color("eda483"))
+    _rule(302,331,548)
+    _prose("Собранные голоса и искры останутся с вами.\nВернитесь к свету последнего святилища.",576,389,682.,22,PAPER,true)
+    _button("respawn","Вернуться к свету",576,494,374,56,1,28)
+
+func _ending():
+    draw_rect(ALL,Color("0a0815ed"))
+    var dawn:bool=g.flags.has("freed")
+    draw_texture_rect(CREST,Rect2(513,55,126,118),false,CYAN if not dawn else PALE)
+    _text("ПЕПЕЛЬНЫЙ ЗВОН     ·     ЭПИЛОГ",576,198,18,GOLD,true)
+    _big("Первое утро" if dawn else "Хранитель ночи",576,269,74)
+    _rule(281,323,590)
+    var prose:="Звон катится по воде, как круги от брошенного камня. На мосту остаётся только Рада. Ветер уносит с подоконника Мирены тонкую веточку ивы. Впервые за много лет завтра будет другим."
+    if not dawn:prose="Колокол умолкает. В окна снова заглядывают те, кого здесь когда-то любили. Плата за эту встречу — ещё одна ночь. И ещё одна. К утру серебряная корона уже не кажется тяжёлой."
+    _prose(prose,576,379,788.,23,PAPER,true,1.37)
+    _button("after","Остаться в долине",576,537,405,54,1,27)
+    _button("title","Главное меню",576,594,349,44,0,19)
+
+func _draw():
+    if not g or not g.initialized:return
+    hits.clear()
+    t=g.real_time
+    if g.started and g.mode not in ["epilogue","fallen","talk"]:_game()
+    else:draw_texture_rect(SHADOW,ALL,false)
+    match g.mode:
+        "title":_title()
+        "pause":_pause()
+        "help":_help()
+        "settings":_settings()
+        "confirm":_confirm()
+        "map":_map()
+        "journal":_journal()
+        "talk":_dialogue()
+        "fallen":_fall()
+        "epilogue":_ending()
+    if g.toast_time>0. and g.mode in ["play","title","map"] and not g.photo:
+        var y:=548. if g.mode=="play" else 605.
+        _ribbon(576,y,minf(857.,_width(g.toast_text,20)+153),52,.88)
+        _text(g.toast_text,576,y,20,HONEY,true,FACE,3,778.)
+    if g.fade>0. and g.mode=="play":draw_rect(ALL,Color(.023,.014,.058,minf(g.fade*1.63,1.)))

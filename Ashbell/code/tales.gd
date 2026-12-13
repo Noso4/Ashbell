@@ -1,0 +1,275 @@
+extends RefCounted
+## Quest state is a set of durable facts. The three voices may be found in any order.
+var g
+var heading:=""
+var body:=""
+var portrait:=""
+var actions:=[]
+var last_altar:=""
+var last_source:=""
+const VOICES=["wind", "memory", "stone"]
+const VERSES=[3,1,2]
+const LABELS={"wind":"Ветер", "memory":"Память", "stone":"Камень"}
+const NOTES={
+    "tune":["Камень у звонницы", "Сначала гул великой горы.\nЗа ним — тонкая песенка птенца.\nПоследним — шаг путника на дороге.\nТри голоса спорили, кто из них старше,\nи ветер уснул за розой из стекла."],
+    "candle":["Смятый лист", "Помнишь, как мы прятали в гробницах свечи? Из девяти горит только одна. Под ней всё ещё ходит цепь. От входа держись левой стены и иди на огонь.\n\nСмотритель склепа, последний обход"],
+    "ship":["Последний рейс", "Под северной стеной озера, в чёрном зеве пещеры, я видел свет. Положил отцовскую карту на камень и двинулся к нему. Услышу ли я ещё звон мельничного колеса?\n\nЭнно, сын Саввы"],
+    "memorial":["У надгробия", "Здесь не растут деревья. Мирена просила посадить одно — с ветками до самой земли, как у реки. Имя ребёнка кто-то стёр с камня. Осталась лишь первая буква: И."],
+    "ash":["Печать огня", "Мы разжигали этот огонь затемно, чтобы мёртвые видели берег. Когда король запер колокол, покойники начали приходить в наши дома. Теперь держим огонь, чтобы они знали дорогу назад."],
+    "gateway":["У каменных врат", "Голос ветра — в поющей обители на западе. Голос памяти — у хозяйки дома за багровой оградой. Голос камня — в глубине склепа. Только вместе они снимут печать с дверей короля."],
+    "chainhint":["Письмо звонаря", "За решёткой лежит язык каменного колокола. Лебёдку я перенёс в западный рукав. Если идёшь от входа, поверни налево на первом перекрёстке, минуй два саркофага. Ищи медную рукоять на крайней опоре."],
+    "diary":["Из дневника Мирены", "Маленькая Ива родилась во время весеннего разлива. Король назвал её в честь дерева под окном. Теперь на этом месте стоит часовня. Я всё ещё помню шелест, но уже не слышу её смеха.\n\nЧернила расплылись от слёз."],
+    "mirror":["Письмо в рамке", "Мирена, я отдал колоколу вчерашний день, чтобы завтрашний никогда не наступил. Пожалуйста, не заговаривай с нашей дочерью, если услышишь её за дверью. Там больше нет живых.\n\nТвой король"],
+    "azure":["Промокшая карта", "Синие линии дрожат на бумаге. На обороте — старая мельница и две фигурки на крыльце. Под рисунком выведено: «Отец, я дошёл до света. Мне здесь не страшно».\n\nСтоит отнести карту Савве на мельницу."]
+}
+
+func prepare(game):g=game
+
+func voices() -> int:
+    var n:=0
+    for key in VOICES:
+        if g.flags.has(key):n+=1
+    return n
+
+func objective() -> String:
+    if g.flags.has("freed"):return "Долина услышала рассвет"
+    if g.flags.has("oath"):return "Вы храните вечную ночь"
+    if g.flags.has("lord"):return "Решите судьбу долины у колокола"
+    if voices()>=3:return "Войдите в замок Иглы Затмения"
+    if not g.flags.has("met_rada") and voices()==0:return "Найдите Раду на дороге в Златолесье"
+    return "Верните голоса колоколу: %d из 3"%voices()
+
+func tasks() -> Array:
+    var log=[]
+    if g.has_ending():
+        log.append(["После последнего удара","Дороги остались открыты. Ищите записи, реликвии и незажжённые святилища.","dawn",true])
+    elif not g.flags.has("met_rada"):
+        log.append(["Смотрительница","На дороге в Златолесье стоит женщина в красном капюшоне. Она знает, зачем здесь нужен колокол.","dawn",false])
+    if voices()==3:
+        log.append(["Пепельный звон", "Пройдите через северные врата, одолейте Оленьего короля и решите судьбу колокола на возвышении.","king",g.has_ending()])
+    for key in ["wind","stone","memory"]:
+        var hint:=""
+        var place:=""
+        if key=="wind":
+            place="ruin"
+            hint="В Поющей обители прочтите надпись у входа. За ней стоят малый, средний и большой колокола."
+            if g.flags.has("tune"):hint="Порядок звона: большой, малый, средний. Нужный голос появится под дальней каменной розой."
+            if g.flags.has("sung"):hint="У дальней стены обители, под цветным витражом, ждёт голос ветра."
+        if key=="stone":
+            place="crypt"
+            hint="За кладбищем к востоку от деревни спуститесь в склеп. Лебёдка слева от основного прохода."
+            if g.flags.has("winch"):hint="Решётка поднята. Возьмите голос камня с алтаря в дальней части склепа."
+        if key=="memory":
+            place="home"
+            hint="В поместье на северо-востоке отыщите Мирену. Вспомните вместе, как звали её дочь."
+            if g.flags.has("met_mirena"):hint="Поищите открытый дневник на столе в западной библиотеке и вернитесь к Мирене."
+            if g.flags.has("diary"):hint="Скажите Мирене имя её дочери. Оно есть в дневнике — маленькая Ива."
+        if g.flags.has(key):hint="Голос звучит в осколке вашего посоха."
+        log.append(["Голос: "+LABELS[key].to_lower(),hint,place,g.flags.has(key)])
+    if g.flags.has("met_savva") or g.flags.has("ship") or g.flags.has("azure"):
+        var got:bool=g.flags.has("azure")
+        log.append(["Лодочник", "Верните карту Савве на старой мельнице." if got else "Поищите в пещере на северном берегу Синей чаши карту сына Саввы.","mill" if got else "blue",g.flags.has("savva_done")])
+    return log
+
+func say(title:String,text:String,buttons:Array,who:String=""):
+    heading=title
+    body=text
+    actions=buttons
+    portrait=who
+    g.menu("talk")
+
+func read(id:String,from_journal:bool=false):
+    if not NOTES.has(id):return
+    if not from_journal:
+        g.flags[id]=true
+        g.dirty=true
+        g.sound.play("leaf",.6)
+    var entry=NOTES[id]
+    say(entry[0],entry[1],[["journal_notes","К записям"]] if from_journal else [["resume","Свернуть запись"]],"note")
+
+func dialogue(id:String):
+    last_source=id
+    if id=="roadkeeper":
+        var first:bool=not g.flags.has("met_rada")
+        g.flags.met_rada=true
+        g.dirty=true
+        var text:="По утрам на мост приходит мой отец. Борода в инее, башмаки сухие. А мы ведь похоронили его прошлой зимой. Пока король держит колокол, мёртвым отсюда не уйти."
+        if not first:text="Слышишь звон? Даже крошечная искра помнит свой голос. Отнеси искры к статуе ангела — и посох станет сильнее."
+        if g.has_ending():
+            text="Этим утром мост был пуст. Спасибо, странник." if g.flags.has("freed") else "Сегодня я сидела рядом с отцом на мосту. Мы смотрели, как над водой идёт снег из пепла."
+        say("Рада",text,[["rada_path","Как открыть замок?"],["rada_light","Что делать у ангелов?"],["resume","Попрощаться"]],id)
+        if first:
+            g.flags.gift=true
+            g.ash+=2
+            g.toast("Дар Рады: две искры",3.5)
+    if id=="miller":
+        g.flags.met_savva=true
+        g.dirty=true
+        if g.flags.has("savva_done"):
+            say("Савва","Даже у самой глубокой пещеры бывает выход. Теперь я дорисую западный берег.",[["resume","Счастливого пути"]],id)
+        elif g.flags.has("azure"):
+            say("Савва","Его почерк! Видишь этот крестик у мельницы? Так Энно помечал дом. Благодарю, путник. Возьми мой старый ремень для настоев.",[["give_chart","Отдать карту"]],id)
+        else:
+            say("Савва","Мой сын Энно плавал через Синюю чашу к пещере на северном берегу. Его лодку прибило к причалу. Если найдёшь там карту с мельницей, принеси её мне.",[["track:blue","Отметить пещеру на карте"],["resume","Поищу её"]],id)
+    if id=="widow":
+        g.flags.met_mirena=true
+        g.dirty=true
+        if g.flags.has("memory"):
+            say("Мирена","Ива... Если увидишь моего мужа в зале короля, не пугайся рогов. Это его корона пустила корни.",[["resume","Поклониться"]],id)
+        elif not g.flags.has("diary"):
+            say("Мирена","Он отдал мне целую вечность. Только с каждым годом я всё хуже помню, ради кого. В западной библиотеке, слева от входа, лежит мой дневник. Прочти его за меня.",[["resume","Найти дневник"]],id)
+        else:
+            say("Мирена","Мы часто сидели здесь втроём. Я всё ещё помню цвет её волос. Скажи, как мы звали нашу дочь?",[["wrong","Лада"],["name_iva","Ива"],["wrong2","Марен"],["resume","Мне нужно подумать"]],id)
+
+func collect(key:String):
+    if g.flags.has(key):return
+    g.flags[key]=true
+    g.ash+=3
+    g.sound.play("awakening",.78)
+    g.landmark("Голос: "+LABELS[key].to_lower(),"ПЕПЕЛЬНЫЙ КОЛОКОЛ     %d / 3"%voices())
+    if voices()==3:
+        g.tracking="king"
+        g.waypoint=Vector2(23,-82)
+        g.has_mark=true
+    elif g.tracking=={"wind":"ruin","memory":"home","stone":"crypt"}[key]:
+        g.tracking=""
+        g.has_mark=false
+    g.sync_entities()
+    g.dirty=true
+
+func ring_bell(a:Dictionary):
+    var tone:=int(a.tone)
+    g.sound.play("bell"+str(tone),.9)
+    g.impulse=.074
+    g.combat.burst(a.spot+Vector3.UP*2.25,false,8)
+    if g.flags.has("sung"):return
+    if tone==VERSES[g.melody]:
+        g.melody+=1
+        g.toast("Созвучие   %d / 3"%g.melody)
+        if g.melody==3:
+            g.flags.sung=true
+            g.melody=0
+            g.sync_entities()
+            g.dirty=true
+            g.landmark("Колокола ответили","ИЩИТЕ СВЕТ ПОД ВИТРАЖОМ")
+    else:
+        g.melody=1 if tone==3 else 0
+        g.toast("Звон угас. Начните с большого колокола.",3.3)
+
+func altar(id:String):
+    last_altar=id
+    var key="rest_"+id
+    var fresh:bool=not g.flags.has(key)
+    g.flags[key]=true
+    g.checkpoint=id
+    g.hp=g.max_hp()
+    g.mana=100.
+    g.vials=maxi(g.vials,g.capacity())
+    if fresh:g.sound.play("awakening",.56)
+    g.save_game()
+    var cost:int=g.upgrade_cost()
+    var buttons=[["morning","Дождаться утра"],["evening","Дождаться ночи"]]
+    if g.power<4:buttons.append(["upgrade","Усилить посох   ·   %d искр"%cost])
+    buttons.append(["resume","Вернуться в путь"])
+    var desc:="Здоровье и фляга восстановлены. Место запомнено. Сюда можно вернуться с карты.\n\nИскры: %d    ·    Посох: %d / 4"%[g.ash,g.power]
+    say(g.entity_by_id[id].name,desc,buttons,"shrine")
+
+func choose_ending():
+    say("Пепельный колокол","Бронза тёплая от тысячи ладоней. За окнами ждёт рассвет. Можно позволить ему прийти и отпустить мёртвых. А можно остаться вместо короля и хранить для них эту ночь.",[["end_free","Ударить в колокол на рассвете"],["end_keep","Принять корону"],["resume","Отойти от колокола"]],"final")
+
+func interact(a:Dictionary):
+    if not a:return
+    if g.combat.danger>.02 and a.k in ["portal","return","npc","altar","ending"]:
+        g.toast("Сначала уйдите от погони",1.7)
+        return
+    var id:String=a.id
+    match a.k:
+        "portal":
+            if a.to==3 and voices()<3:
+                say("Иглы Затмения","Печать едва слышно дрожит. Откроется, когда в посохе зазвучат ветер, память и камень.\n\nГолосов собрано: %d из 3."%voices(),[["journal","Свериться с записями"],["resume","Отойти"]],"final")
+            else:g.enter_room(int(a.to))
+        "return":g.leave_room()
+        "page","inscription":read(id)
+        "npc":dialogue(id)
+        "seal":collect(id)
+        "ending":choose_ending()
+        "altar":altar(id)
+        "chime":ring_bell(a)
+        "gate":g.toast("Решётка на цепи. Лебёдка в западном крыле.",3.4)
+        "lever":
+            g.flags.winch=true
+            g.sync_entities()
+            g.sound.play("bell3",.76,.44)
+            g.impulse=.18
+            g.toast("За стеной поднялась решётка",3.)
+            g.dirty=true
+        "chest":
+            g.flags[id]=true
+            g.ash+=4 if a.reward=="relic" else 3
+            g.vials=mini(g.capacity(),g.vials+1)
+            if a.reward=="relic":
+                g.relics+=1
+                g.hp=g.max_hp()
+                g.landmark("Янтарное сердце","ЗДОРОВЬЕ  +12      ·      ИСКРЫ  +4")
+                g.sound.play("awakening",.72)
+            else:
+                g.sound.play("travel",.58)
+                g.toast("Ларец открыт   ·   Искры  +3   ·   Настой",2.4)
+            g.sync_entities()
+            g.dirty=true
+        "herb":
+            if g.vials>=g.capacity() and g.hp>=g.max_hp():
+                g.toast("Фляга полна",1.3)
+                return
+            g.flags[id]=true
+            if g.vials<g.capacity():
+                g.vials+=1
+                g.toast("Звездоцвет   ·   Настой  +1")
+            else:
+                g.hp=minf(g.max_hp(),g.hp+27.)
+                g.toast("Звездоцвет согрел ладони")
+            g.sound.play("found",.46)
+            g.sync_entities()
+            g.dirty=true
+
+func action(id:String):
+    match id:
+        "rada_path":say("Рада","Верни три голоса посоху. Ветер — у трёх колоколов за озером. Камень — в склепе к востоку. Память хранит Мирена в усадьбе за рекой. Дороги есть на твоей карте.",[["map","Развернуть карту"],["resume","Я запомню"]],"roadkeeper")
+        "rada_light":say("Рада","У ног крылатой статуи всегда тепло. Преклони колено: она восполнит флягу и запомнит твой след. Когда откроешь карту, сможешь вернуться к ней из любого тихого места долины.",[["resume","Благодарю"]],"roadkeeper")
+        "give_chart":
+            if not g.flags.has("savva_done"):
+                g.flags.savva_done=true
+                g.vials=g.capacity()
+                g.ash+=5
+                g.dirty=true
+            g.menu("play")
+            g.sound.play("awakening",.68)
+            g.landmark("Подарок Саввы","ЁМКОСТЬ ФЛЯГИ  +2      ·      ИСКРЫ  +5")
+        "name_iva":
+            collect("memory")
+            say("Мирена","Ива. Теперь я слышу, как она бежит по галерее. Забирай мой голос, странник. Когда дойдёшь до колокола, не бойся разбудить утро.",[["resume","Принять голос памяти"]],"widow")
+        "wrong","wrong2":say("Мирена","Нет... Плакучие ветви гнулись к самой воде. Загляни в мой дневник, пока буквы ещё видны.",[["resume","Простите"]],"widow")
+        "upgrade":
+            if g.power<4 and g.ash>=g.upgrade_cost():
+                g.ash-=g.upgrade_cost()
+                g.power+=1
+                g.sound.play("awakening",.7)
+                altar(last_altar)
+                body="Посох стал сильнее.\n\nИскры: %d    ·    Посох: %d / 4"%[g.ash,g.power]
+            else:body="Недостаточно искр. Они остаются после духов, в старых ларцах и у колоколов.\n\nУ вас: %d    ·    Нужно: %d"%[g.ash,g.upgrade_cost()]
+        "morning","evening":
+            g.land.time_of_day=8.4 if id=="morning" else 22.1
+            g.landmark("Рассвет" if id=="morning" else "Сумерки",g.entity_by_id[last_altar].name.to_upper())
+            g.menu("play")
+            g.fade=.79
+            g.save_game()
+            g.sound.play("travel",.57)
+        "end_free","end_keep":
+            var dawn:=id=="end_free"
+            g.flags["freed" if dawn else "oath"]=true
+            g.land.victory=true
+            g.land.time_of_day=7.26 if dawn else 23.
+            g.sound.play("bell1" if dawn else "bell3",.93,.84)
+            g.sync_entities()
+            g.save_game()
+            g.menu("epilogue")

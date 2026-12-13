@@ -1,0 +1,7 @@
+# Only needed for rebuilding art, the terrain mesh, music or preview; not for playing.
+numpy==2.3.5
+Pillow==13.0.0
+scipy==1.17.1
+fonttools==4.69.1
+soundfile==0.13.1
+imageio-ffmpeg==0.8.2
