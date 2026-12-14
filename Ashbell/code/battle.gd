@@ -30,6 +30,8 @@ var medicine_cd:=0.
 var spent:=0.
 var hit_tick:=0.
 var circles:=[]
+var waves:=[]
+var choir:=preload("res://code/choir.gd").new()
 var ring_mat:=ShaderMaterial.new()
 const NAMES={"lord":"Олений король", "revenant":"Безгласный", "moth":"Багровая ночница"}
 const MAX_LIFE={"lord":672., "revenant":85., "moth":52.}
@@ -39,6 +41,7 @@ const RADIUS={"lord":1.42, "revenant":.58, "moth":.62}
 func prepare(game):
     g=game
     world=g.land
+    choir.prepare(g)
     ring_mat.shader=preload("res://shaders/ring.gdshader")
     for area in range(world.levels.size()):
         world.set_zone(area)
@@ -91,6 +94,7 @@ func reset():
         a.notice=.0
         a.visible_now=false
         a.target_dir=Vector3.ZERO
+        choir.reset(a)
         if a.area==world.zone:_stance(a)
 
 func cancel():
@@ -98,6 +102,8 @@ func cancel():
         a.node.queue_free()
         a.halo.queue_free()
     for a in sparks:a.node.queue_free()
+    for c in waves:c.mesh.queue_free()
+    waves.clear()
     for c in circles:c.mesh.queue_free()
     circles.clear()
     orbs.clear()
@@ -131,6 +137,7 @@ func _stance(a:Dictionary):
     var t:float=g.clock+a.seed
     var flying:bool=a.k=="moth"
     var f:=1.11+sin(t*2.6)*.216 if flying else (.12+.116*sin(t*2.12) if a.k=="revenant" else .014)
+    if flying and a.flight>0.:f-=.64*sin(PI*a.flight/a.dash_time)
     var v:=Vector3(p.x,h,p.y)
     a.node.position=v+Vector3.UP*f
     a.shadow.position=v+Vector3.UP*.043
@@ -307,6 +314,7 @@ func soothe(a:Dictionary):
 
 func _depart(a:Dictionary,p:Vector3,gently:=false):
     a.alive=false
+    choir.interrupt(a)
     a.angry=false
     a.timer=.63
     a.node.mesh=world.pose(a.k+"/fade",0)
@@ -341,10 +349,11 @@ func strike(a:Dictionary,amount:float,stagger:float=.17):
     a.hp-=amount
     a.glint=.115
     a.flinch=stagger
-    if stagger>.35 or a.k!="lord" and randf()<.22:a.charge=0.
+    if stagger>.35 or a.k!="lord" and randf()<.18:choir.interrupt(a)
     a.angry=true
-    a.last=5.7
-    a.memory=g.pos
+    a.last=4.37
+    if choir.sight(a):a.memory=g.pos
+    elif a.p.distance_squared_to(g.life.last_noise)<256.:a.memory=g.life.last_noise
     hit_flash=.21
     g.sound.play("hit",.58,randf_range(.86,1.05))
     var p:Vector3=focus_point(a)
@@ -354,7 +363,7 @@ func strike(a:Dictionary,amount:float,stagger:float=.17):
         a.phase=1
         a.awaiting=.89
         a.rift_timer=.39
-        a.charge=.0
+        choir.interrupt(a)
         g.sound.play("bell3",.76,.63)
         g.toast("Король взывает к огню",2.7)
 
@@ -390,25 +399,117 @@ func hurt(value:float,source:Vector3,attacker:Dictionary={}) -> bool:
     if g.hp<=0.:g.collapse()
     return false
 
-func _volley(a:Dictionary):
+func _volley(a:Dictionary,after:=false):
     var at:=focus_point(a)
     var d:Vector3=Vector3(a.target_dir).normalized()
     var count:=1
-    var speed:=5.74
+    var speed:=6.58
     var power:=18.
+    var shift:=0.
     if a.k=="lord":
-        count=7 if a.phase else 3
-        power=27.
-        speed=7.7 if a.phase else 6.5
+        count=5 if a.phase else 3
+        power=25.
+        speed=7.5 if a.phase else 6.53
+        if a.pattern=="cross":
+            count=4 if after else 3
+            speed=7.17 if after else 7.71
+            power=19.
+            if not after:a.echo=.58
     elif a.k=="moth":
         count=3
         power=14.
-        speed=5.36
+        speed=5.57
+        if a.pattern=="pair":
+            count=1
+            speed=7.31
+            power=11.
+            if after:shift=.047*a.left
+            else:a.echo=.61
     for i in range(count):
         var e:float=i-(count-1)*.5
-        var aim_dir:=d.rotated(Vector3.UP,.184*e)
-        _orb(at+aim_dir*.42,aim_dir,speed,power,false,a.id)
-    g.sound.play("fury",.69 if a.k=="lord" else .45,.82 if a.k=="lord" else 1.11)
+        var aim_dir:=d.rotated(Vector3.UP,.184*e+shift)
+        _orb(at+aim_dir*.33,aim_dir,speed,power,false,a.id)
+    g.sound.at("fury",at,.69 if a.k=="lord" else .47,.82 if a.k=="lord" else 1.11,32.)
+
+func _release(a:Dictionary):
+    a.swing=.0
+    var large:bool=a.k=="lord"
+    a.awaiting=float(choir.BEAT[a.pattern][1])*(.78 if large and a.phase else 1.)
+    a.left=-a.left
+    # Recheck the ray at the moment of release, not just when the actor
+    # noticed us. A well-timed steam cloud may spoil even a royal volley.
+    if not a.clear or not choir.sight(a):
+        g.sound.at("dash",focus_point(a),.27,.71)
+        return
+    match a.pattern:
+        "sweep":
+            var delta:Vector2=g.pos-a.p
+            var height:float=g.feet-world.ground(a.p)
+            if delta.length()<(4.1 if large else 2.74) and a.heading.dot(delta.normalized())>.21 and height<(2.3 if large else 1.14):
+                hurt(34. if large else 24.,focus_point(a),a)
+            else:g.sound.at("dash",focus_point(a),.31,.68)
+        "rush","dive":
+            a.dash_time=.46 if a.pattern=="rush" else .36
+            a.flight=a.dash_time
+            g.sound.at("dash",focus_point(a),.58,1.12)
+        "peal":_wave(a)
+        _:_volley(a)
+
+func _rush(a:Dictionary,dt:float):
+    var dash:bool=a.pattern=="rush"
+    var step:float=minf(a.flight,dt)*(11.7 if dash else 10.4)
+    a.flight=maxf(.0,a.flight-dt)
+    var old:Vector2=a.p
+    var at:Vector2=world.move(old,a.heading*step,.34)
+    # Sweep the whole segment, even on a slow frame, and stop at cover.
+    var contact:=Geometry2D.get_closest_point_to_segment(g.pos,old,at)
+    if contact.distance_to(g.pos)<.92 and absf(g.feet-world.ground(contact))<1.31 and choir.sight(a):
+        a.flight=0.
+        hurt(22. if dash else 15.,focus_point(a),a)
+        a.p=old
+    else:
+        if old.distance_to(at)<step*.69:a.flight=0.
+        a.p=at
+    a.swing=.12
+    particle(focus_point(a),Vector3.UP*.43,true,.28,.37)
+
+func _wave(a:Dictionary):
+    var at:Vector2=a.p
+    var mesh=world.shadow_marker(Vector3(at.x,world.ground(at),at.y),.6)
+    var mat:=ShaderMaterial.new()
+    mat.shader=preload("res://shaders/peal.gdshader")
+    mesh.material_override=mat
+    mesh.extra_cull_margin=14.
+    mesh.visibility_range_end=36.
+    waves.append({"at":at,"mesh":mesh,"source":a,"radius":.23,"passed":false})
+    g.sound.at("bell3",focus_point(a),.67,.74,34.)
+
+func _waves(dt:float):
+    for i in range(waves.size()-1,-1,-1):
+        var c:Dictionary=waves[i]
+        var prev:float=c.radius
+        c.radius+=dt*7.12
+        if c.radius>14.48 or not c.source.alive:
+            c.mesh.queue_free();waves.remove_at(i);continue
+        c.mesh.scale=Vector3.ONE*((c.radius+.12)*2.)
+        c.mesh.material_override.set_shader_parameter("wave_size",c.radius+.12)
+        var d:float=g.pos.distance_to(c.at)
+        if not c.passed and d<=c.radius+.29 and d>prev-.86:
+            c.passed=true
+            if g.feet-world.ground(g.pos)<.57 and world.can_see(c.at,g.pos):hurt(24.,focus_point(c.source),c.source)
+        if ticks_signal(c.radius,dt):
+            var angle:float=c.radius*8.2
+            var spot:Vector2=c.at+Vector2.from_angle(angle)*c.radius
+            particle(Vector3(spot.x,world.ground(spot)+.04,spot.y),Vector3.UP*1.43,true,.34,.24)
+
+func warning() -> Dictionary:
+    var soon:=10.
+    var chosen:Dictionary={}
+    for a in units:
+        if not a.alive or a.area!=world.zone or a.charge<=0. or a.pattern.is_empty() or not a.clear:continue
+        if a.charge<soon and not world.camera.is_position_behind(focus_point(a)):
+            chosen=a;soon=a.charge
+    return chosen
 
 func _hostile(a:Dictionary,dt:float):
     var dist:float=a.p.distance_to(g.pos)
@@ -419,7 +520,7 @@ func _hostile(a:Dictionary,dt:float):
     var awareness:=25.4 if large else (9.5 if flying else 10.46)
     a.vision-=dt
     if a.vision<=0.:
-        a.clear=dist<(30. if large else 18.) and g.life.visible(a.p,g.pos,1.48,g.feet+g.eye_height()-world.ground(g.pos))
+        a.clear=dist<(30. if large else 18.) and choir.sight(a)
         a.vision=randf_range(.092,.166)
     var cone:float=a.face.dot(a.p.direction_to(g.pos))
     var range_scale:float=.26+1.16*g.life.exposure
@@ -427,9 +528,11 @@ func _hostile(a:Dictionary,dt:float):
     if visible and g.arrival_grace<=0.:
         a.notice=minf(1.,a.notice+dt*(.57+g.life.exposure*2.68))
         if large or a.angry or a.notice>=1. or dist<1.14:
-            a.angry=true
-            a.face=a.p.direction_to(g.pos)
             a.memory=g.pos
+            if not a.angry:choir.signal_peers(a)
+            a.angry=true
+            if a.charge<=0. and a.flight<=0.:a.face=a.p.direction_to(g.pos)
+            a.velocity=a.velocity.lerp(g.vel,clampf(dt*8.3,0.,1.))
             a.seek=.0
             a.last=3.2
     else:
@@ -438,7 +541,8 @@ func _hostile(a:Dictionary,dt:float):
         a.clear=false
     if a.last<=0. and a.angry:
         a.angry=false
-        a.charge=.0
+        choir.interrupt(a)
+        a.velocity=Vector2.ZERO
         a.seek=3.16
     a.flinch=maxf(0.,a.flinch-dt)
     a.glint=maxf(0.,a.glint-dt)
@@ -448,11 +552,11 @@ func _hostile(a:Dictionary,dt:float):
             a.seek=maxf(.0,a.seek-dt)
             if a.p.distance_to(a.memory)>.72:
                 a.face=a.p.direction_to(a.memory)
-                a.p=world.move(a.p,a.face*1.75*dt,.3)
+                choir.step(a,a.memory,1.75,dt)
             else:a.face=a.face.rotated(dt*1.15)
         elif a.p.distance_to(a.home)>.54:
             a.face=a.p.direction_to(a.home)
-            a.p=world.move(a.p,a.face*1.3*dt,.3)
+            choir.step(a,a.home,1.3,dt)
         else:a.face=a.face.rotated(dt*.34)
         a.hp=minf(a.max,a.hp+2.7*dt)
         _stance(a)
@@ -462,45 +566,34 @@ func _hostile(a:Dictionary,dt:float):
         boss=a
         if a.phase:
             a.rift_timer-=dt
-            if a.rift_timer<=0.:
+            if a.rift_timer<=0. and a.clear and choir.sight(a):
                 sigil_underfoot(a)
-                a.rift_timer=4.56
+                a.rift_timer=5.37
     a.awaiting=maxf(0.,a.awaiting-dt)
-    if a.flinch>0. and not large:
+    if a.flight>0.:
+        _rush(a,dt)
         _stance(a)
         return
-    var toward:Vector2=a.p.direction_to(a.memory)
+    if a.echo>0.:
+        a.echo=maxf(0.,a.echo-dt)
+        if a.echo<=0. and a.clear and choir.sight(a):_volley(a,true)
+        _stance(a)
+        return
+    if a.flinch>0. and not large and a.charge<=0.:
+        _stance(a)
+        return
     if a.charge>0.:
-        a.charge-=dt
-        if a.charge<=0.:
-            a.charge=.0
-            a.swing=0.
-            if a.sweep:
-                if a.clear and dist<(4.1 if large else 2.86):hurt(34. if large else 24.,focus_point(a),a)
-                else:g.sound.play("dash",.31,.68)
-            elif a.clear or large:_volley(a)
-            a.awaiting=(.82 if a.phase else 1.41) if large else (2.18 if flying else 1.52)
-            a.left=-a.left
-    elif a.awaiting<=0 and a.clear and (dist<=(19. if large else 10.88)):
-        a.sweep=not flying and dist<(3.55 if large else 2.27)
-        a.charge=(.67 if a.phase else 1.06) if large else (.76 if a.sweep else .93)
-        a.prep=a.charge
-        a.target_dir=focus_point(a).direction_to(world.camera.position-Vector3.UP*.24)
-        g.sound.at("charge",focus_point(a),.58 if large else .35,1.12 if a.charge<.9 else .91,33.)
-        burst(focus_point(a),true,4)
+        a.charge=maxf(0.,a.charge-dt)
+        if a.pattern in ["rush","dive"] and ticks_signal(a.charge,dt):
+            var step:float=1.-a.charge/a.prep
+            var point:Vector2=a.p+a.heading*step*(5.3 if a.pattern=="rush" else 3.7)
+            if world.valid(point,.07):particle(Vector3(point.x,world.ground(point)+.07,point.y),Vector3.UP*.38,true,.41,.25)
+        if a.charge<=0.:_release(a)
+    elif a.awaiting<=0. and a.clear and dist<=(19. if large else 11.68) and choir.ready(a) and choir.sight(a):
+        choir.begin(a,dist)
     else:
-        var speed:float=(2.4 if a.phase else 1.88) if large else (2.08 if flying else 1.72)
-        var stop:=5.2 if flying else (2.46 if large else 1.48)
-        var dir:=toward
-        if dist<stop+.62 and a.clear:
-            dir=toward.orthogonal()*a.left*.47
-            if dist<stop-.32:dir-=toward
-        elif a.clear and dist<8.:dir+=toward.orthogonal()*a.left*.24
-        var v:=dir*dt*speed
-        var moved:Vector2=world.move(a.p,v,.38 if large else .3)
-        if moved.distance_squared_to(a.p)<.000001:
-            moved=world.move(a.p,v.orthogonal()*a.left,.3)
-        a.p=moved
+        var speed:float=(2.51 if a.phase else 1.92) if large else (2.42 if flying else 1.82)
+        choir.step(a,a.memory,speed,dt,true)
     _stance(a)
 
 func _hit_orb(b:Dictionary) -> bool:
@@ -607,6 +700,7 @@ func advance(dt:float):
             a.node.material_override=world.material(19 if a.timer>.549 else 18)
     _update_orbs(dt)
     _sigils(dt)
+    _waves(dt)
 
 func sigil_underfoot(a:Dictionary):
     var here:Vector2=g.pos
@@ -624,10 +718,12 @@ func _sigils(dt:float):
         if c.time<=0.:
             var p:Vector3=c.mesh.position
             burst(p+Vector3.UP*.45,true,16)
-            if g.pos.distance_to(c.at)<2.48:hurt(29.,focus_point(c.source),c.source)
-            g.sound.play("fury",.66,.67)
             c.mesh.queue_free()
             circles.remove_at(i)
+            g.sound.play("fury",.66,.67)
+            # A perfect ward can end the fight and free all remaining seals.
+            if g.pos.distance_to(c.at)<2.48 and world.can_see(c.at,g.pos):hurt(29.,focus_point(c.source),c.source)
+            if not c.source.alive:return
         elif ticks_signal(c.time,dt):
             var t0:float=c.time*17.
             particle(c.mesh.position+Vector3(cos(t0)*2.13,.03,sin(t0)*2.13),Vector3.UP*2.2,true,.57,.24)

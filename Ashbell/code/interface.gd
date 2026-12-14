@@ -379,6 +379,20 @@ func _fighting():
         q.y=clampf(q.y-43.,78.,422.)
         _text(b.NAMES[a.k],q.x,q.y,18,PALE,true,FACE,5)
         _bar(q.x-54,q.y+16,108,6,a.hp/a.max,Color("ae2d38"),BLOOD)
+    var danger:Dictionary=b.warning()
+    var wave_soon:=false
+    for ring in b.waves:
+        var lag:float=g.pos.distance_to(ring.at)-ring.radius
+        if not ring.passed and lag<3.9 and lag>-.24:wave_soon=true
+    if danger or wave_soon:
+        var label:String="Прыжок!" if wave_soon else b.choir.BEAT[danger.pattern][2]
+        var c:Color=HONEY if wave_soon or danger.pattern in ["dive","rush","peal"] else Color("ffb6a1")
+        _ribbon(576,414,483,55,.84)
+        _text(label,576,411,18,c,true,FACE,3,413.)
+        if not wave_soon:
+            var fill:float=clampf(1.-danger.charge/danger.prep,0.,1.)
+            _line(478,429,674,429,TAUPE,2.)
+            _line(478,429,478.+fill*196.,429,c,3.)
     var col:Color=PALE if not b.target else Color("ffb165")
     _diamond(576,324,4.,Color("131021b8"))
     _rect(574,322,4,4,col)
