@@ -81,6 +81,7 @@ func place(e:Dictionary):
 
 func prompt_text(e:Dictionary) -> String:
     if e.has("live"):return g.life.describe(e)
+    if e.k=="npc":return g.names.greeting(e)
     if e.k=="portal":
         if e.has("required") and not g.flags.has(e.required):return "Заперто · "+e.name
         if e.has("jammed") and not g.flags.has("pried_"+e.id):return "Выломать · "+e.name

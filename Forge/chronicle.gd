@@ -120,6 +120,7 @@ func remember(id:String):
 func injuries():
     print('Injury, first aid, fire, testimony and pre-upgrade slot')
     g.begin(false)
+    check(w.time_of_day>12. and w.time_of_day<16.,'a new journey starts in daylight')
     check(n.cast.size()==31 and n.stones.is_empty() and not n.complete(),'entire living cast')
     check(approach('host_baker'),'near Ana')
     var a:Dictionary=n.cast.host_baker
@@ -130,9 +131,11 @@ func injuries():
     at(0,g.START);v.clear_record();store()
     g.begin(true)
     check(a.alive and a.hp==36. and not n.last,'injury crosses save boundary')
+    check('36/58' in g.houses.prompt_text(a),'persistent injury in the interaction prompt')
     take('host_baker');choose('n:mend/host_baker')
     g.command('n:mend/host_baker')
     check(a.hp==58. and g.vials==3 and g.mode=='play','single-use aid from the flask')
+    check(g.houses.prompt_text(a)==a.name,'ordinary greeting after healing')
     at(0,g.START);store()
     var legacy:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(g.SAVE))
     legacy.erase('fates')
@@ -147,6 +150,7 @@ func injuries():
     var oil:Dictionary=l._pool('oil',a.spot,20.)
     l._ignite(oil);l._conduction()
     check(a.hp==a.max_hp-4. and not n.stones,'oil wounds nearby people')
+    check('69/73' in g.houses.prompt_text(a),'a wounded quest giver can be helped')
     v.clear_record();at(0,g.START)
     var remaining:float=a.hp
     for j in range(4):l._conduction()

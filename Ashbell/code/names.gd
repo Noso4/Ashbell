@@ -206,6 +206,11 @@ func inscription(e:Dictionary) -> String:
 func _say(title:String,text:String,choices:Array):
     g.story.say(title,text,choices,"relic")
 
+func greeting(a:Dictionary) -> String:
+    if a.hp>=a.max_hp:return a.name
+    var label:="Помочь" if g.vials>0 else "Ранение"
+    return "%s · %s · %d/%d"%[label,short_name(a.id),ceili(a.hp),a.max_hp]
+
 func aid(a:Dictionary) -> bool:
     if a.hp>=a.max_hp or not a.alive:return false
     var choices:=[["n:speak/"+a.id,"Поговорить"],LEAVE]

@@ -462,7 +462,8 @@ func description(a:Dictionary) -> String:
         if a.job=="warden" and not g.flags.has("captain_key"):return "Снять ключ с пояса"
         if a.guard and heat>0:return "Отвлечь дозорного"
         if not g.flags.has("pocket/"+a.id):return "Обчистить карман · "+a.name.get_slice(",",0)
-    return a.name
+    if a.guard and heat>0:return a.name
+    return g.names.greeting(a)
 
 func behind(a:Dictionary) -> bool:
     return g.low and a.p.direction_to(g.pos).dot(a.face)<-.37 and a.p.distance_to(g.pos)<1.93 and a.chase<=0.
@@ -488,7 +489,9 @@ func meet(a:Dictionary):
             g.ash+=2
             crime(g.pos,1)
             g.toast("В кармане две искры")
-        else:g.pact.talk(a);return
+        else:
+            if not g.names.aid(a):g.pact.talk(a)
+            return
         g.dirty=true
         g.sound.play("leaf",.27,.93)
         g.life.sound_at(g.pos,1.07)

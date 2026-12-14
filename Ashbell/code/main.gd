@@ -588,7 +588,8 @@ func begin(load_saved:=false):
             return
         landmark(ROOM_NAMES[land.zone],"ПРОДОЛЖЕНИЕ ПУТИ")
     else:
-        land.time_of_day=18.27
+        # Enter in daylight. Existing journeys retain the hour from their slot.
+        land.time_of_day=14.5
         land.set_zone(0)
         sync_entities()
         watch.load_state({})
