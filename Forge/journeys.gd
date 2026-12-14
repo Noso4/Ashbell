@@ -25,6 +25,7 @@ func run():
     travel()
     bystanders()
     store_and_spend()
+    words()
     root.remove_child(g);g.free()
     print('JOURNEYS: ',checks-errors,' / ',checks,'  errors: ',errors)
     quit(1 if errors>0 else 0)
@@ -222,3 +223,67 @@ func store_and_spend():
     g._input(tap)
     check(g.mode=='bag' and q.xp==0 and q.ranks==[0,0,0] and not q.found.has(6),'touch bag and no leakage to new games')
     g.pad.enabled=false;g.pointer_free=false
+
+func offers(command:String) -> bool:
+    return g.mode=='talk' and g.story.actions.any(func(row):return row[0]==command)
+
+func words():
+    g.begin(false)
+    var replies:={}
+    for a in v.people.values():
+        if a.id=='roan':continue
+        g.pact.talk(a)
+        var ok:bool=offers('e:ask') and g.story.actions.size()<=5
+        g.command('e:ask')
+        ok=ok and offers('e:more') and g.story.body.length()>45
+        g.command('e:more')
+        ok=ok and g.flags.has('heard/'+a.id) and offers('e:home') and not replies.has(g.story.body)
+        replies[g.story.body]=true
+        g.command('e:home')
+        check(ok and offers('e:ask'),'personal history, second question, return: '+a.id)
+        g.back()
+    check(replies.size()==27,'everyone besides the courier has a personal thread')
+    for name_tag in ['kus','vela']:
+        g.pact.talk(v.people[name_tag]);g.command('e:ask');g.command('e:more')
+        check(offers('e:sign'),'willing to be named: '+name_tag)
+        g.command('e:sign');g.command('e:sign');g.command('e:threads')
+    check(g.mode=='journal' and g.journal_tab==3 and g.echoes.witnesses()==2,'two distinct statements')
+    g.flags.ledger=true;g.menu('play');g.pact.talk(v.people.enna)
+    check(offers('e:together') and offers('v:public'),'new approach in addition to solo testimony')
+    g.command('e:together');g.command('e:stand');g.command('e:stand')
+    check(g.flags.has('together') and g.flags.has('testified') and not g.flags.has('ledger') and g.bag.quantity(19)==3,'stand together once')
+    for decision in ['tea','bread']:
+        g.begin(false)
+        g.pact.talk(v.people.roan)
+        check(offers('e:seal'),'courier has a story')
+        g.command('e:seal');g.command('e:carry');g.command('track:place/baker')
+        check(g.flags.has('letter') and g.waypoint==g.entity_by_id.baker.xy and g.story.objective()=='Пекарня','mark a particular doorstep')
+        locate(g.INDOOR_SPAWN[11],11)
+        g.pact.talk(v.people.host_baker);g.command('e:unseal')
+        check(offers('e:tea') and offers('e:bread') and 'last_loaf' in g.story.archives(),'letter available in journal')
+        g.command('e:'+decision);g.command('resume');wait_for(.16)
+        var goods:int=13 if decision=='bread' else 16
+        var n:int=4 if decision=='bread' else 3
+        check(g.bag.quantity(goods)==n and g.bag.found.has(10) and g.flags.has('letter_delivered'),'family decision and boots')
+        g.pact.talk(v.people.host_baker);g.command('e:'+decision)
+        check(not offers('e:unseal') and g.bag.quantity(goods)==n and offers('e:shop'),'return to trade without repeating reward')
+        g.pact.talk(v.people.roan)
+        check(g.story.body.to_lower().contains('мат') and not offers('e:carry'),'courier remembers')
+    for choice in ['release','remain']:
+        g.begin(false)
+        g.story.dialogue('roadkeeper');g.command('e:rada');g.command('e:pledge')
+        check(g.tracking=='road' and g.flags.has('vow'),'request for a signal on the bridge')
+        press(KEY_R);check(g.mode=='play','ordinary bell elsewhere')
+        locate(Vector2(3.,16.))
+        press(KEY_R);check(offers('e:'+choice),'return the bridge signal')
+        g.command('e:'+choice);g.command('track:place/roadkeeper')
+        check(g.flags.has('old_clasp') and g.flags.has('relieved')==(choice=='release') and g.waypoint==g.entity_by_id.roadkeeper.xy,'promise with a durable choice')
+        g.story.dialogue('roadkeeper');g.command('e:rada');g.command('e:give');g.command('resume');wait_for(.2)
+        check(g.flags.has('kept_vow') and g.bag.found.has(5) and g.ash==5,'deliver clasp, receive mantle')
+    g.begin(false)
+    g.story.read('mirror');g.story.dialogue('widow');g.command('royal_letter');g.command('king_answer')
+    g.story.choose_ending()
+    check(not offers('king_memory') and g.flags.has('ask_king'),'a fallen king cannot answer')
+    g.flags.accord=true;g.story.choose_ending();g.command('king_memory')
+    check(g.flags.has('answered') and offers('return_bell'),'king remembers only in the peaceful outcome')
+    g.command('return_bell');check(offers('end_free') and offers('end_keep'),'both endings remain available')

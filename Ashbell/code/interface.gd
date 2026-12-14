@@ -410,6 +410,9 @@ func _game():
         _text(g.place_name,576,y+9,46,Color(PALE,k),true,BOOK,5,569)
         _line(475,y+40,677,y+40,Color(BRASS,k),1.)
         _diamond(576,y+40,4,Color(GOLD,k))
+    if g.echoes.near_bridge() and not g.prompt:
+        _ribbon(576,490,487,53)
+        _text("Ответьте звоном  ·  колокол внизу" if g.pad.enabled else "R   Ответить звоном с середины моста",576,490,19,HONEY,true)
     if g.prompt:
         var label:String=g.houses.prompt_text(g.prompt)
         var w:=prompt_box().size.x
@@ -655,13 +658,12 @@ func _journal():
     _big("Дневник",193,96,48)
     _text("Искры   %d     ·     Посох   %d / 4     ·     Голоса   %d / 3"%[g.ash,g.power,g.story.voices()],765,94,21,GOLD,true,FACE,0,560.)
     _rule(105,135,942)
-    _button("journal_pages","Задачи",168,566,156,41,2 if g.journal_tab==0 else 0,20)
-    _button("v:contracts","Поручения",364,566,192,41,2 if g.journal_tab==2 else 0,20)
-    _button("journal_notes","Записи",568,566,159,41,2 if g.journal_tab==1 else 0,20)
-    _button("map","Карта  ·  M",762,566,168,41,0,19)
-    _button("resume","Закрыть  ·  J",961,566,191,41,0,19)
+    var tabs:=[["journal_pages","Задачи",0],["v:contracts","Поручения",2],["threads","Истории",3],["journal_notes","Записи",1],["map","Карта  ·  M",-1],["resume","Закрыть  ·  J",-1]]
+    for i in range(6):
+        var entry:Array=tabs[i]
+        _button(entry[0],entry[1],169.+i*163.,566,155.,44,2 if g.journal_tab==entry[2] else 0,19)
     if g.journal_tab!=1:
-        var tasks:Array=g.story.tasks() if g.journal_tab==0 else g.pact.contracts()
+        var tasks:Array=g.story.tasks() if g.journal_tab==0 else (g.echoes.threads() if g.journal_tab==3 else g.pact.contracts())
         var idx:=0
         for a in tasks:
             var x:float=95+(idx%2)*493
@@ -713,26 +715,28 @@ func _dialogue():
     draw_rect(ALL,Color("08071166"))
     if portrait=="citizen" and g.pact.speaker:
         var a:Dictionary=g.pact.speaker
-        _frame(Rect2(65,187,1022,427))
+        var rise:=50. if story.actions.size()>=5 else .0
+        _frame(Rect2(65,187-rise,1022,427+rise))
         _glow(211,423,367,Color(.92,.63,.26,.107))
         draw_texture_rect_region(g.land.portrait(a),Rect2(68,208,288,416),Rect2((floori(t*3.)%4)*72,0,72,104))
         _line(335,225,335,584,TAUPE)
-        _big(story.heading,374,239,43,HONEY,false,650.)
-        _prose(story.body,375,291,661.,20,PAPER,false,1.23)
+        _big(story.heading,374,239-rise,43,HONEY,false,650.)
+        _prose(story.body,375,291-rise,661.,20,PAPER,false,1.23)
         var n:int=story.actions.size()
         for i in range(n):
             var row:Array=story.actions[i]
             _button(row[0],row[1],697,573-(n-1-i)*45,556,42,0,20)
     elif portrait in ["roadkeeper","miller","widow"]:
-        _frame(Rect2(65,225,1022,384))
+        var rise:=96. if story.actions.size()>=5 else (56. if story.actions.size()==4 else .0)
+        _frame(Rect2(65,225-rise,1022,384+rise))
         _glow(211,418,388,Color(.92,.63,.26,.08))
         var f:Array=g.land.cel(portrait+"/speak",floori(t*9.))
         var scale:float=324./f[6]
         var dst:=Rect2(roundf(211.-f[4]*scale),roundf(579.-f[5]*scale),roundf(f[2]*scale),roundf(f[3]*scale))
         draw_texture_rect_region(g.land.players_tex,dst,Rect2(f[0],f[1],f[2],f[3]))
         _line(336,265,336,577,TAUPE)
-        _big(story.heading,374,276,46,HONEY,false,590.)
-        _prose(story.body,375,330,661.,21,PAPER,false,1.213)
+        _big(story.heading,374,276-rise,46,HONEY,false,590.)
+        _prose(story.body,375,330-rise,661.,20,PAPER,false,1.213)
         var n:int=story.actions.size()
         for i in range(n):
             var row:Array=story.actions[i]
@@ -750,7 +754,7 @@ func _dialogue():
         else:_stamp("bell",576,162,65)
         _big(story.heading,576,202,48,HONEY,true,665.)
         _rule(333,243,486)
-        _prose(story.body,576,282,642.,21,PAPER,true,1.23)
+        _prose(story.body,576,277,646.,19 if story.actions.size()>=4 else 21,PAPER,true,1.22)
         var n:int=story.actions.size()
         for i in range(n):
             var row:Array=story.actions[i]
@@ -776,7 +780,9 @@ func _ending():
     if g.flags.has("accord"):prose+=" Король больше не зовёт на бой. Он поёт вместе с вами."
     if g.flags.has("testified"):prose+=" С западных причалов отвечают те, чьи имена прочла Энна."
     elif g.flags.has("sold"):prose+=" Только в порту по-прежнему молчат о пропавших."
-    _prose(prose,576,360,808.,21,PAPER,true,1.29)
+    if g.flags.has("breakfast"):prose+=" Гонец сидит за материнским столом."
+    elif g.flags.has("night_tea"):prose+=" У окна пекарни остывают три чашки чая."
+    _prose(prose,576,352,824.,19,PAPER,true,1.21)
     _button("after","Остаться в долине",576,537,405,54,1,27)
     _button("title","Главное меню",576,594,349,44,0,19)
 

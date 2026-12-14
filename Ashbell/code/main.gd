@@ -21,6 +21,7 @@ var combat:=BATTLE.new()
 var life:=preload("res://code/life.gd").new()
 var watch:=preload("res://code/vigil.gd").new()
 var pact:=preload("res://code/pact.gd").new()
+var echoes:=preload("res://code/echoes.gd").new()
 var bag:=preload("res://code/satchel.gd").new()
 var low:=false
 var crouch:=0.
@@ -142,6 +143,7 @@ func _ready():
     watch.prepare(self)
     life.prepare(self)
     bag.prepare(self)
+    echoes.prepare(self)
     add_child(ui)
     ui.prepare(self)
     save_exists=not testing and FileAccess.file_exists(SAVE)
@@ -661,6 +663,9 @@ func command(id:String):
     if id=="":return
     sound.start()
     if id!="quit":sound.play("hint",.16,1.1 if id!="resume" else .84)
+    if id.begins_with("e:"):
+        echoes.action(id.trim_prefix("e:"))
+        return
     if id.begins_with("bag:"):
         bag.action(id.trim_prefix("bag:"))
         return
@@ -708,6 +713,9 @@ func command(id:String):
             var total:=maxi(1,ceili(story.archives().size()/10.))
             note_page=posmod(note_page+(-1 if id=="prev_page" else 1),total)
             sound.play("leaf",.27)
+        "threads":
+            journal_tab=3
+            menu("journal")
         "journal_notes":
             journal_tab=1
             menu("journal")

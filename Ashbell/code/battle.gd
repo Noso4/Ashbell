@@ -265,6 +265,7 @@ func ring():
     for i in range(26):
         var dx:=Vector3(cos(TAU*i/26.),randf_range(-.09,.14),sin(TAU*i/26.))
         particle(here+dx*1.25,dx*7.,false,.76,.2)
+    g.echoes.bridge()
 
 func _orb(at:Vector3,d:Vector3,speed:float,damage:float,ally:bool,source:=""):
     var size:=.39 if ally else .57

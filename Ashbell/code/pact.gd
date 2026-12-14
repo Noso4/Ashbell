@@ -69,7 +69,12 @@ func marker(id:String) -> bool:
         elif result:
             id=result.id
             _flag("chain")
-    if id.begins_with("person/"):
+    if id.begins_with("place/"):
+        result=g.entity_by_id.get(id.get_slice("/",1),{})
+        if not result or result.zone!=0:return false
+        g.waypoint=result.xy
+        label=result.name
+    elif id.begins_with("person/"):
         result=g.watch.people[id.get_slice("/",1)]
         g.waypoint=result.p
         label=result.name
@@ -92,7 +97,7 @@ func patrol_entry() -> Array:
     elif favour():text="Пока горят три сигнала, любой стражник выдаст грамоту в Палату мер или спишет штраф. Выбирайте."
     if g.watch.heat>0:
         tag="Розыск: %d с   ·   штраф %d"%[ceili(g.watch.expires),g.watch.fee()]
-        text="Свидетель: %s. Можно переждать розыск. " % g.watch.last_crime.get_slice(",",0)
+        text="Свидетель: %s. Переждите розыск. " % g.watch.last_crime.get_slice(",",0)
         text+=("Попросите прощения у дозора за три огня." if favour() else ("Уплатите штраф или верните книгу." if g.flags.has("favour") else "Платите, верните книгу или зажгите три жаровни на трактах."))
     return [tag,text,target,g.flags.has("favour") and g.watch.heat==0]
 
@@ -123,8 +128,12 @@ func market() -> int:return 1 if g.flags.has("testified") and g.watch.heat==0 el
 func talk(a:Dictionary):
     speaker=a
     _flag("met/"+a.id)
+    if g.echoes.letter(a):return
+    _greet(a)
+    g.echoes.topic(a)
+
+func _greet(a:Dictionary):
     var name_tag:String=a.name
-    var greet:="Ночью слышно каждый шаг на мостовой." if g.watch.late else "Светлая дорога к пристани идёт мимо мельницы."
     match a.job:
         "witness":
             if g.flags.has("testified"):_say(name_tag,"Своими глазами видела, как сборщик рвал расписки. Забрали печати, но имён им уже не отнять.",[BYE])
@@ -155,8 +164,7 @@ func talk(a:Dictionary):
             _say(name_tag,notice,answers)
         "worker":
             var rumour:String={"mint":"Брось камешек за спину стражнику. Не стой под лампой, когда он оглянется.","ashore":"Савва всё ищет сына. Если пойдёшь к пещере, глянь, нет ли там его лодки.","snail":"Стоило бросить ящик на старую чашу в Палате, как над головой зазвенели цепи."}.get(a.id,"")
-            _say(name_tag,greet+" "+rumour,[["v:work","Что слышно о порте?"] ,BYE])
-        "courier":_say(name_tag,"Письмо для тебя. Энна с западной пристани зовёт к причалу. А на севере звонарь ищет тех, кто различает голоса меди.",[["v:work","Кто такая Энна?"],["v:chords","Расскажи про звонаря"],BYE])
+            _say(name_tag,rumour,[["v:work","Что слышно о порте?"] ,BYE])
         "sage","singer","smith":
             var text:="Сколько весит небесная нота? Встань на латунный диск. Пока он внизу, заставь камертон в центре круга ответить. Нужен груз."
             if a.job=="singer":text="Наш хор не поёт без воды. У колонн есть источник. Разбей полный кувшин там, где начинается дорожка к статуе."
@@ -293,6 +301,7 @@ func contracts() -> Array:
     if g.flags.has("captain_key"):ledger="Ключ Гарта открывает центральную решётку. Вынесите книгу из архива на рынок."
     if g.flags.has("ledger"):ledger="Книга у вас. Откройте правду Энне у западных причалов или продайте сборщику Брину."
     if g.flags.has("testified"):ledger="Имена оглашены. Порт знает правду, дозор отозван. В лавках дают скидку."
+    if g.flags.has("together"):ledger="Вместе с Энной выступили горожане. Она сохранила место, сборы отменены."
     if g.flags.has("sold"):ledger="Книга продана сборщику. Торговцы повысили цены. Энна помнит ваш выбор."
     var peaceful:=0
     for a in g.combat.units:
