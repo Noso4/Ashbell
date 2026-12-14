@@ -261,7 +261,7 @@ func _sleeve(pos:Vector2,drinking:bool,tint:Color):
 
 func _hands():
     var b=g.combat
-    var cycle:float=floor(g.clock*16.)/16.
+    var cycle:float=g.land.exposure(g.clock)
     if g.swimming and not g.life.hand and not g.lamp and not b.ward and b.cast<=0. and b.healing<=0.:
         # Alternating strokes. Use the same glove, reflected across the waterline.
         for side in [-1.,1.]:
@@ -277,8 +277,8 @@ func _hands():
         return
     var ft:float=snappedf(g.stride*.5,.176)
     var sway:float=g.pace*g.head_motion
-    var k:float=floor(9.*sway*sin(ft)+4.*sin(cycle*1.68)+g.avatar_shift*17.)*2.
-    var h:float=floor(6.5*sway*sin(ft*2.)+2.*cos(cycle*1.85))*2.
+    var k:float=floor(9.*sway*sin(ft)+2.*sin(cycle*.69)+g.avatar_shift*17.)*2.
+    var h:float=floor(6.5*sway*sin(ft*2.)+2.*cos(cycle*.75))*2.
     var ward:=snappedf(b.guard_blend,.125)
     var cast:=float([0.,.58,1.,.78,.43,.21,.08,0.][clampi(roundi((1.-b.cast/.31)*7.),0,7)])
     var drinking:bool=b.healing>.001
@@ -297,7 +297,7 @@ func _hands():
     var mid:=Vector2(sx+75,sy+75)
     var jewel:int=posmod(g.bag.slots[0],5)
     var gleam:Color=[Color("25ecff"),Color("ff5532"),Color("c2d3ff"),Color("ce71ff"),Color("8ba6c9")][jewel]
-    _glow(mid.x,mid.y,221.,Color(gleam,.19+.029*sin(cycle*4.)))
+    _glow(mid.x,mid.y,221.,Color(gleam,.19+.029*sin(cycle*.829)))
     var angle:float=-.237*cast-.38*ward+.015*sin(ft+.6)*sway
     if absf(angle)>.01:draw_set_transform(mid,angle,Vector2.ONE)
     var p:=Vector2(sx,sy) if absf(angle)<=.01 else Vector2(-73,-74)
@@ -321,7 +321,7 @@ func _hands():
         var y:=roundf((368.-h+(1.-warm)*369.+pulse*52.+389.*smoothstep(0.,.61,reach))*.5)*2.
         _glow(x+118,y+83,346.,Color(1.,.61,.22,.32))
         draw_texture_rect(LAMP,Rect2(x,y,168,324),false)
-        _glow(x+118,y+83,227.,Color(1.,.65,.32,.27+.05*sin(cycle*10.91)))
+        _glow(x+118,y+83,227.,Color(1.,.65,.32,.27+.05*sin(cycle*.872)))
     if reach>.01 and (not g.life.hand or drinking):
         var hand_x:=snappedf(227.+reach*(229. if drinking else 245.),2.)
         var hand_y:=snappedf(789.-reach*(358. if drinking else 345.),2.)
@@ -362,7 +362,7 @@ func _fighting():
     if b.circles.size()>0:
         var floor_trap=b.circles[0]
         if floor_trap.at.distance_to(g.pos)<2.48:
-            draw_texture_rect(HURT,ALL,false,Color(1.,.85,.471,.32+.14*cos(19.*t)))
+            draw_texture_rect(HURT,ALL,false,Color(1.,.85,.471,.32+.14*cos(4.*t)))
             draw_arc(MID,42.,-PI*.5,TAU*floor_trap.time/1.47-PI*.5,36,BLOOD,3.)
     if b.harm>0. or g.hp<g.max_hp()*.24:
         draw_texture_rect(HURT,ALL,false,Color(1.,1.,1.,maxf(b.harm*1.62,.22+.13*sin(t*4.))))
@@ -408,7 +408,6 @@ func prompt_box()->Rect2:
     return Rect2(576.-w*.5,453.,w,70.)
 
 func _game():
-    draw_texture_rect(SHADOW,ALL,false,Color(1.,1.,1.,.75))
     if g.photo:return
     _hands()
     _fighting()
@@ -748,7 +747,7 @@ func _dialogue():
         var rise:=96. if story.actions.size()>=5 else (56. if story.actions.size()==4 else .0)
         _frame(Rect2(65,225-rise,1022,384+rise))
         _glow(211,418,388,Color(.92,.63,.26,.08))
-        var f:Array=g.land.cel(portrait+"/speak",floori(t*9.))
+        var f:Array=g.land.cel(portrait+"/speak",floori(t*5.))
         var scale:float=324./f[6]
         var dst:=Rect2(roundf(211.-f[4]*scale),roundf(579.-f[5]*scale),roundf(f[2]*scale),roundf(f[3]*scale))
         draw_texture_rect_region(g.land.players_tex,dst,Rect2(f[0],f[1],f[2],f[3]))
@@ -952,7 +951,7 @@ func _reward_note():
 func _draw():
     if not g or not g.initialized:return
     hits.clear()
-    t=g.real_time
+    t=floorf(g.real_time*8.)*.125
     if g.started and g.mode not in ["epilogue","fallen","talk"]:_game()
     else:draw_texture_rect(SHADOW,ALL,false)
     match g.mode:

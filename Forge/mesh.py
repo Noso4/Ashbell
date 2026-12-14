@@ -14,7 +14,6 @@ import carving
 base = Path(__file__).resolve().parents[1] / "Ashbell"
 dst = base / "world"
 art = base / "art"
-frames = json.loads((art / "things.json").read_text())
 random.seed(9408)
 rng = np.random.default_rng(2025)
 U = random.uniform
@@ -769,43 +768,20 @@ def beam(a, b, w, k=26, s=1, reach=86):
         )
 
 
-def sprite(name, x, h, z, height, w=0, reach=65, flip=False, kind=2):
-    if carving.replace(zone, name, x, h, z, height, flip):
-        return
-    a, b, c, d = frames[name]
-    u = (a + 0.18) / 1536
-    v = (b + 0.18) / 1920
-    r = (a + c - 0.18) / 1536
-    t = (b + d - 0.18) / 1920
-    w = (w or height * c / d) * 0.5
-    if flip:
-        u, r = r, u
-    q(
-        [(x, h, z)] * 4,
-        [(-w, height), (w, height), (w, 0), (-w, 0)],
-        [(u, v), (r, v), (r, t), (u, t)],
-        mode=kind,
-        reach=reach,
-    )
+def detail(name, x, h, z, height, flip=False):
+    # Every placed detail has a physical model. Fail the bake for an unknown name.
+    carving.replace(zone, name, x, h, z, height, flip)
 
 
 def glow(x, h, z, size, blue=False, reach=65):
-    a = 2 if blue else 0
-    r = size * 0.5
-    q(
-        [(x, h, z)] * 4,
-        [(-r, r), (r, r), (r, -r), (-r, -r)],
-        [(a, 0), (a + 1, 0), (a + 1, 1), (a, 1)],
-        mode=4,
-        reach=reach,
-    )
+    carving.place(zone, 'aura1' if blue else 'aura0', x, h, z, size)
 
 
 def flame(x, h, z, size=0.68, rad=6):
     if rad and 0.38 < h - floor(x, z) < 2.38:
         lanterns.append([zone, x, h + size * 0.45, z, rad, size, True])
         return
-    sprite("fire0", x, h, z, size, kind=5)
+    detail("fire0", x, h, z, size)
     glow(x, h + 0.35 * size, z, size * 3.4)
     if rad:
         light(x, h + 0.53 * size, z, rad)
@@ -815,7 +791,7 @@ def lamp(x, h, z, rad=5.4, sz=0.86):
     if rad and h - floor(x, z) < 3.04:
         lanterns.append([zone, x, h, z, rad, sz, False])
         return
-    sprite("lamp", x, h - sz * 0.5, z, sz)
+    detail("lamp", x, h - sz * 0.5, z, sz)
     glow(x, h - 0.04, z, sz * 2.16)
     if rad:
         light(x, h, z, rad)
@@ -866,6 +842,8 @@ def terrain():
 
 def write():
     setzone(0)
+    from footing import contact
+    contact()
     relief, steepness = terrain()
     # Sea meets the sky instead of stopping at a square tile edge.
     for edge in [-B, B + 8]:

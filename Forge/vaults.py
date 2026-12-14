@@ -75,7 +75,7 @@ def altar_table(x, z, k=2, dy=0):
     face(x, dy + 0.89, z, 3.63, 1.39, 0.29, 14)
     block(x, z, 3.48, 1.21)
     for i in [-1, 1]:
-        sprite("votive", x + 1.24 * i, dy + 1.14, z + 0.31, 0.68)
+        detail("votive", x + 1.24 * i, dy + 1.14, z + 0.31, 0.68)
         glow(x + i * 1.21, dy + 1.61, z + 0.28, 1.63)
         light(x + i * 1.13, dy + 1.46, z + 0.81, 4.56)
     panel(x, dy + 0.16, z + 0.71, 1.3, 0.92, 31)
@@ -88,7 +88,7 @@ def slab(x, z):
     rect(x, 1.185, z, 1.17, 2.46, 31, 1.1, 2.54)
     block(x, z, 1.8, 3.26)
     for i in (-1, 1):
-        sprite("votive", x + i * 0.37, 1.17, z - 1.03, 0.42)
+        detail("votive", x + i * 0.37, 1.17, z - 1.03, 0.42)
         glow(x + i * 0.37, 1.57, z - 1.03, 0.87)
 
 
@@ -132,17 +132,17 @@ def crypt():
                     )
                 if i % 2 == 0:
                     glow(x - 0.27 * s, 1.59, mid, 2.71, True)
-                    sprite("crystal", x, 1.01, mid, 1.12)
+                    detail("crystal", x, 1.01, mid, 1.12)
                     light(x - 0.48 * s, 1.84, mid, -6.79)
                 else:
-                    sprite("votive", x, 1.04, mid, 0.63)
+                    detail("votive", x, 1.04, mid, 0.63)
                     light(x - 0.66 * s, 1.82, mid, 5.32)
                     glow(x, 1.38, mid, 2.45)
                 panel(s * 9.82, 1.22, mid, 2.15, 4.75, 19, 1)
             if i % 3 == 1:
-                sprite("chain", 1.96 * s, 3.91, z - 0.82, 8.9)
+                detail("chain", 1.96 * s, 3.91, z - 0.82, 8.9)
             for j in range(3):
-                sprite(
+                detail(
                     pick(["rubble", "stones"]),
                     s * U(2.28, 5.15),
                     -0.06,
@@ -159,7 +159,7 @@ def crypt():
         slab(15.7 * s, -3.76)
         jamb(22.4 * s, -0.16, -5.5, 1.17, 2.1, 11, 2)
         block(22.4 * s, -5.5, 1.18, 2.12)
-        sprite("angel", 21 * s, 0, -9.6, 3.76)
+        detail("angel", 21 * s, 0, -9.6, 3.76)
         cyl(21 * s, -9.6, 0.67)
         light(20 * s, 2.41, -9.4, -5.7)
         panel(s * 22.93, 1.62, -3.3, 3.45, 8.1, 19, 1)
@@ -175,7 +175,7 @@ def crypt():
         for x, z in [(4, -24.6), (6, -32.2), (4.3, -39.31)]:
             brazier(s * x, z, scale=1.2, rad=8.25)
         face(7 * s, 0, -41, 2.36, 2.11, 1.62, 3)
-        sprite("angel", 7 * s, 1.62, -41, 5.1, flip=s > 0)
+        detail("angel", 7 * s, 1.62, -41, 5.1, flip=s > 0)
         cyl(7 * s, -41, 1.36)
         panel(s * 5.73, 1.04, -42.78, 2.34, 8.6, 21)
     rose(0, 7.36, -42.83, 4.16)
@@ -188,7 +188,7 @@ def crypt():
     obj("gate", "bars", 0, -17.58, "Запертая решётка")
     obj("chest", "crypt_box", 20.64, -5.48, "Костяной ларец", reward="relic")
     obj("chest", "vault_box", -12.17, -39.6, "Ларец капеллана", reward="small")
-    obj("seal", "stone", 0, -39.1, "Голос камня", dy=1.12)
+    obj("seal", "stone", 0, -39.44, "Голос камня", dy=1.18)
     obj("page", "chainhint", -1.64, -12.6, "Письмо звонаря", dy=0.67)
     face(-1.64, 0, -12.6, 0.8, 0.72, 0.68, 24)
     block(-1.64, -12.6, 0.8, 0.73)
@@ -241,7 +241,7 @@ def manor_rooms():
             brazier(s * 5.37, b + 3.75, scale=0.95, rad=7.43)
             if i % 2 == 0:
                 prism(s * 4.3, -0.1, b, 1.11, 0.86, 1.54, 3, 7)
-                sprite("angel", s * 4.3, 1.4, b, 3.31, flip=s > 0)
+                detail("angel", s * 4.3, 1.4, b, 3.31, flip=s > 0)
                 cyl(4.3 * s, b, 1.05)
         for a in [6.34, 9.53]:
             panel(s * a, 1.2, -18.72, 2.91, 10, 16)
@@ -254,17 +254,17 @@ def manor_rooms():
         face(12.92 * s, 0, -5.82, 2, 5.74, 0.91, 26, 1.93)
         block(12.92 * s, -5.82, 2, 5.74)
         for b in [-7.9, -4.27]:
-            sprite("votive", s * 12.74, 0.91, b, 0.73)
+            detail("votive", s * 12.74, 0.91, b, 0.73)
             glow(s * 12.74, 1.47, b, 1.42)
             light(s * 12.74, 1.65, b, 6.2)
         panel(3.33 * s, 1.27, -18.84, 1.71, 10.54, 20)
         lamp(2.81 * s, 2.56, -15.23, 7.4, 1.21)
     for z in [8, -4, -13]:
-        sprite("chain", 0, 6, z, 8.74)
+        detail("chain", 0, 6, z, 8.74)
         prism(0, 5.9, z, 2.2, 2.39, 0.27, 15, 10, 1, s=0.71, cap=False)
         for i in range(8):
             a = i * pi / 4
-            sprite("votive", sin(a) * 2.26, 6.14, z + cos(a) * 2.26, 0.71)
+            detail("votive", sin(a) * 2.26, 6.14, z + cos(a) * 2.26, 0.71)
             glow(sin(a) * 2.26, 6.67, z + cos(a) * 2.26, 1.73)
         light(0, 5.84, z, 9.81)
     face(0, 0, -16.47, 2.31, 1.75, 1.11, 3)
@@ -277,9 +277,9 @@ def manor_rooms():
     glow(0, 2.1, -13.72, 2.03, True)
     obj("npc", "widow", 0, -12.75, "Мирена, хозяйка дома", size=2.14)
     cyl(0, -12.75, 0.31)
-    obj("page", "diary", -11.81, -5.93, "Открытый дневник", dy=0.95)
+    obj("page", "diary", -12.38, -5.93, "Открытый дневник", dy=0.91)
     obj("chest", "noble_box", 14.52, -9.75, "Шкатулка хозяйки", reward="small")
-    obj("page", "mirror", 11.85, -6.17, "Письмо в рамке", dy=0.96)
+    obj("page", "mirror", 12.38, -6.17, "Письмо в рамке", dy=0.91)
 
 
 def throne():
@@ -291,7 +291,7 @@ def throne():
         arch(0, 0, b, 8.65, 14.7, 1.53, 3, roof=21.67, s=0.85)
         for s in [-1, 1]:
             if i % 2 == 0:
-                sprite("chain", 2.91 * s, 6, b + 2.1, 17.8)
+                detail("chain", 2.91 * s, 6, b + 2.1, 17.8)
             torch(s * 4.09, b + 1.07, height=1.98, reach=9.35)
             panel(s * 4.63, 3.86, b + 0.91, 1.87, 6.72, 20, 0, 1.31)
             panel(s * 6.9, 1.72, b - 3.1, 4.65, 13.34, 16, 1)
@@ -307,7 +307,7 @@ def throne():
             block(x * s, -41, 1.52, 1.66)
             panel(x * s, 5.97, -39.91, 2.61, 11.7, 20)
         face(6 * s, 1.1, -36, 2.7, 2.56, 2, 3)
-        sprite("angel", 6 * s, 3, -36, 6.93, flip=s > 0)
+        detail("angel", 6 * s, 3, -36, 6.93, flip=s > 0)
         block(s * 6, -36, 2.73, 2.61)
         for j in range(3):
             brazier((2.32 + j * 3.32) * s, -32.8, h=1.13, scale=1.39, rad=8.24)
@@ -342,13 +342,13 @@ def cavern():
             prism(x, 5.76, z, 0.22, r, 6, 30, 6)
             if R(0, 2):
                 a = x - s * U(1.1, 2.37)
-                sprite("crystal", a, -0.12, z, U(1.43, 3.04))
+                detail("crystal", a, -0.12, z, U(1.43, 3.04))
                 glow(a, 1.16, z, 3.35, True)
                 light(a, 1.84, z, -7.78)
         for j in range(21):
             x = s * U(2, 10.64)
             z = U(-27, -7)
-            sprite(
+            detail(
                 pick(["rubble", "stones", "bloom4", "bracken"]),
                 x,
                 -0.12,
@@ -357,7 +357,7 @@ def cavern():
             )
         arch(s * 3.61, 0, -18, 4.23, 6.51, 1.21, 30, broken=3)
         a = s * 4.55
-        sprite("angel", a, 0.2, -25.2, 5.4)
+        detail("angel", a, 0.2, -25.2, 5.4)
         cyl(a, -25.2, 0.91)
         prism(a, 0, -25.2, 1.63, 1.4, 0.58, 30, 6)
     for i in range(6):

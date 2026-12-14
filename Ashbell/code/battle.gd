@@ -134,9 +134,9 @@ func cancel():
 func _stance(a:Dictionary):
     var p:Vector2=a.p
     var h:float=world.ground(p)
-    var t:float=g.clock+a.seed
+    var t:float=world.exposure(g.clock)+a.seed
     var flying:bool=a.k=="moth"
-    var f:=1.11+sin(t*2.6)*.216 if flying else (.12+.116*sin(t*2.12) if a.k=="revenant" else .014)
+    var f:=1.11+sin(t*2.6)*.216 if flying else 0.
     if flying and a.flight>0.:f-=.64*sin(PI*a.flight/a.dash_time)
     var v:=Vector3(p.x,h,p.y)
     a.node.position=v+Vector3.UP*f
@@ -145,10 +145,10 @@ func _stance(a:Dictionary):
     var swing:float=1.-smoothstep(0.,.39,a.swing) if a.swing>=0. else 0.
     var charge:float=clampf(a.charge,.0,1.)
     var clip:="wait"
-    var cel:=floori(t*5.)
+    var cel:=floori(t*1.25)
     if flying:
         clip="flap"
-        cel=floori(t*21.)
+        cel=floori((g.clock+a.seed)*9.)
     elif a.glint>0.:
         clip="hurt"
         cel=int(a.glint<.061)
@@ -160,12 +160,12 @@ func _stance(a:Dictionary):
         cel=clampi(int(a.swing*13.),0,4)
     elif a.angry or a.p.distance_to(a.home)>.54:
         clip="advance"
-        cel=floori(t*(12. if a.phase else 9.))
-    a.node.mesh=world.pose(a.k+"/"+clip,cel)
-    a.node.material_override=world.material(19 if a.glint>0. else (20 if charge>0. or a.phase>0 and a.k=="lord" else 18))
+        cel=floori((g.clock+a.seed)*(10. if a.phase else 7.))
+    a.node.rotation.y=atan2(a.face.x,a.face.y)
+    world.gesture(a.node,clip,cel,19 if a.glint>0. else (20 if charge>0. or a.phase>0 and a.k=="lord" else 18))
     a.halo.visible=a.angry and (charge>0 or swing>0. or a.k=="lord")
     a.halo.position=a.node.position+Vector3.UP*scale*.62
-    a.halo.scale=Vector3.ONE*scale*(1.03+.45*charge+.16*sin(15*t))
+    a.halo.scale=Vector3.ONE*scale*(1.03+.45*charge+.16*sin(1.37*t))
 
 func focus_point(a:Dictionary) -> Vector3:
     return a.node.position+Vector3.UP*(a.high*.53)
@@ -317,8 +317,7 @@ func _depart(a:Dictionary,p:Vector3,gently:=false):
     choir.interrupt(a)
     a.angry=false
     a.timer=.63
-    a.node.mesh=world.pose(a.k+"/fade",0)
-    a.node.material_override=world.material(19)
+    world.gesture(a.node,"fade",0,19)
     a.shadow.visible=false
     a.halo.visible=false
     if is_same(a,target):target={}
@@ -701,8 +700,7 @@ func advance(dt:float):
         elif a.timer>0.:
             a.timer=maxf(0.,a.timer-dt)
             a.node.visible=a.timer>0.
-            a.node.mesh=world.pose(a.k+"/fade",clampi(floori((.63-a.timer)*12.7),0,7))
-            a.node.material_override=world.material(19 if a.timer>.549 else 18)
+            world.gesture(a.node,"fade",clampi(floori((.63-a.timer)*12.7),0,7),19 if a.timer>.549 else 18)
     _update_orbs(dt)
     _sigils(dt)
     _waves(dt)

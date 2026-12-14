@@ -225,8 +225,8 @@ func _place_entities():
                 e.size=a["size"]
                 e.node=land.performer(a.id,e.spot,e.size,e.zone)
                 cast_shadow=1.44
-                if a.id!="widow":
-                    e.extra=land.thing("voice",e.spot+Vector3.UP*2.08,.24,11,e.zone)
+                # Rada watches the southern lane, Savva the path to the mill.
+                e.node.rotation.y={"roadkeeper":.46,"miller":1.12,"widow":.0}[a.id]
             "page","memento":
                 key="page"
                 e.size=.44
@@ -239,11 +239,11 @@ func _place_entities():
                 key="voice"
                 e.size=1.27 if a.k=="seal" else 1.74
                 halo=3.62
-                variant=11
+                variant=8
             "herb":
-                key="crystal"
-                variant=11
-                e.size=.26
+                key="balsam"
+                e.size=.64
+                halo=.79
             "lever":
                 e.size=1.35
                 halo=1.45
@@ -281,8 +281,6 @@ func sync_entities():
                 active=flags.has("lord") and not has_ending()
                 shown=active
             "gate":active=land.is_locked
-            "npc":
-                if e.extra:e.extra.visible=not flags.has("met_rada" if e.id=="roadkeeper" else "met_savva")
         e.active=active
         e.visible=shown
         if e.node:
@@ -300,13 +298,7 @@ func animate_entities():
             "npc":
                 var speaking:bool=mode=="talk" and story.portrait==e.id
                 var t:float=real_time if speaking else clock+absf(e.xy.x)*.61
-                e.node.mesh=land.pose(e.id+("/speak" if speaking else "/wait"),floori(t*(9. if speaking else 6.)))
-                if e.extra:e.extra.position.y=e.spot.y+1.991+.09*sin(2.3*t)
-            "seal","ending":
-                var v:=.69+.23*sin(2.17*clock)
-                e.node.position=e.spot+Vector3.UP*v
-                e.ray.position=e.node.position+Vector3.UP*e.size*.51
-            "herb":e.node.position.y=e.spot.y+.14+.09*sin(2.58*clock+e.xy.x)
+                land.gesture(e.node,"speak" if speaking else "wait",floori(t*(4. if speaking else 1.)))
 
 func forward() -> Vector2:return Vector2(-sin(yaw),-cos(yaw))
 func max_hp() -> float:return 100.+relics*12.+bag.ranks[0]*10.
@@ -1032,7 +1024,7 @@ func _process(delta:float):
     animate_entities()
     land.world_beat(clock)
     var cool:=.83 if combat.ward else .0
-    land.atmosphere_update(clock,lamp_fade*(.958+.043*sin(clock*12.16)),cool+combat.resonance,combat.cast*3.4)
+    land.atmosphere_update(clock,lamp_fade,cool+combat.resonance,combat.cast*3.4)
     sound.mix_scene(dt,land,mode=="play",combat.danger>0. or watch.hunting)
     save_flash=maxf(0.,save_flash-dt)
     fade=maxf(0.,fade-dt*1.34)

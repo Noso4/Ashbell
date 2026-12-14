@@ -8,7 +8,6 @@ from scipy.ndimage import gaussian_filter
 
 root = Path(__file__).resolve().parent
 art = root.parent / "Ashbell/art"
-mr = root / "masters"
 PI = math.pi
 sin = math.sin
 cos = math.cos

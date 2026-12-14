@@ -1,473 +1,419 @@
-"""Pose the miniature figures in their own pixel grid. This is an offline cut-paper rig:
-hand-separated arms, elbow arcs, eyelids, faces, cloth, contact feet, spectral ribbons.
-The game only swaps complete drawn cels, including the portraits in conversations.
+"""Miniatures on the conversation screen and the player's hand.
+
+Drawn in integer coordinates, without input pictures. The three sitters share
+an eye line but have different profiles, costumes, and lip and eyelid cels.
+World characters are articulated solids, not cuts out of this sheet.
 """
 
-import json, math
-from pathlib import Path
-import numpy as np
-from PIL import Image, ImageDraw
-from scipy.ndimage import distance_transform_edt
+from paint import Image, art, blank, pal, json
 
-ROOT = Path(__file__).resolve().parents[1]
-ART = ROOT / "Ashbell/art"
-MASTERS = ROOT / "Forge/masters"
-TAU = math.tau
-sin = math.sin
-cos = math.cos
-atlas = Image.new("RGBA", (2048, 2048))
-space = 4
-frames = {}
-sources = {}
+ink, cold, shadow, rust, copper, amber, gold, tip = pal(
+    "100f21 202038 372237 673038 af4a27 ea8938 ffca62 fff3be"
+)
+sea = pal("0d152c 122a49 134666 147078 21aaa4 4fede0 befff2 fffff1")
+slate = pal("11132b 24213f 393452 575276 7d7a8c 9cb5b7 e9e4c7 fffde5")
 
 
-def source(name):
-    if name == "moth":
-        x, y, w, h = json.loads((ART / "things.json").read_text())[name]
-        m = Image.open(ART / "things.png").crop((x, y, x + w, y + h))
+def pen(d):
+    def p(c, *xy):
+        d.polygon(xy, c)
+
+    def l(c, *xy, w=1):
+        d.line(xy, c, w)
+
+    def jewel(x, y, u, v, h):
+        p(h[0], x, y - v - 1, x + u + 1, y, x, y + v + 1, x - u - 1, y)
+        p(h[4], x, y - v, x + u, y, x, y + v, x - u, y)
+        p(h[2], x + u, y, x, y + v, x + u // 3, y)
+        p(h[5], x - u, y, x, y - v, x - 1, y + v // 2)
+        l(h[6], x - u + 1, y, x, y - v + 1)
+        l(h[7], x - 1, y, x, y - v // 2)
+
+    return p, l, jewel
+
+
+def pilgrim():
+    m, d = blank(79, 195)
+    p, l, jewel = pen(d)
+    # Bell-tree: split yew with a blade of sea glass between the two brass crescent tips.
+    line = (3, 199, 26, 88, 28, 72, 31, 65, 42, 62, 52, 54)
+    l(ink, *line, w=10)
+    l(shadow, *line, w=6)
+    l(rust, 1, 194, 22, 89, 25, 70, 50, 54, w=2)
+    l(amber, 21, 102, 24, 85)
+    l(copper, 1, 194, 9, 156)
+    ring = (
+        6,
+        26,
+        8,
+        17,
+        13,
+        10,
+        23,
+        5,
+        33,
+        2,
+        44,
+        3,
+        60,
+        8,
+        68,
+        17,
+        71,
+        26,
+        71,
+        39,
+        66,
+        49,
+        54,
+        57,
+        36,
+        62,
+        24,
+        57,
+        12,
+        46,
+        6,
+        34,
+        6,
+        26,
+    )
+    l(ink, *ring, w=5)
+    l(rust, *ring, w=3)
+    l(gold, 6, 26, 8, 17, 13, 10, 23, 5, 33, 2, 44, 3, 60, 8)
+    l(amber, 71, 25, 71, 39, 66, 49, 54, 57)
+    l(copper, 6, 34, 12, 46, 24, 57)
+    jewel(40, 32, 17, 26, sea)
+    p(sea[3], 40, 9, 54, 32, 42, 25, 42, 19)
+    p(sea[6], 40, 53, 41, 38, 48, 36)
+    p(sea[7], 39, 37, 29, 32, 35, 29, 39, 19, 41, 30, 50, 32, 42, 34, 39, 43)
+    l(sea[6], 35, 32, 14, 32)
+    l(sea[5], 66, 32, 52, 32)
+    for s in (-1, 1):
+
+        def x(v):
+            return 40 + s * v
+
+        p(
+            ink,
+            x(35),
+            19,
+            x(35),
+            36,
+            x(29),
+            48,
+            x(32),
+            42,
+            x(39),
+            35,
+            x(35),
+            50,
+            x(25),
+            60,
+            x(5),
+            69,
+            x(0),
+            68,
+            x(10),
+            50,
+            x(20),
+            38,
+            x(18),
+            47,
+            x(27),
+            38,
+        )
+        p(copper, x(34), 25, x(33), 40, x(27), 47, x(17), 53, x(11), 57, x(16), 47, x(21), 47, x(28), 39)
+        l(tip if s < 0 else amber, x(34), 26, x(28), 40, x(21), 46, x(17), 47, x(3), 65, w=2)
+        l(gold, x(37), 39, x(34), 49, x(22), 60, x(5), 66)
+        l(copper, x(34), 45, x(25), 54, x(12), 61, w=3)
+        jewel(x(21), 17, 2, 4, sea)
+    jewel(34, 64, 6, 8, [ink, rust, copper, copper, amber, gold, tip, tip])
+    jewel(34, 64, 3, 5, sea)
+    for i in range(4):
+        x = 26 - i
+        y = 75 + i * 5
+        l(ink, x - 5, y - 1, x + 4, y + 1, w=5)
+        l(copper, x - 5, y - 1, x + 4, y + 1, w=3)
+        l(gold, x - 5, y - 2, x, y - 1)
+    # Folded cuff and palm. The hand also fits the other grips at y=105.
+    p(
+        ink,
+        16,
+        115,
+        24,
+        108,
+        33,
+        111,
+        39,
+        124,
+        40,
+        137,
+        51,
+        149,
+        77,
+        190,
+        79,
+        195,
+        38,
+        195,
+        32,
+        175,
+        25,
+        155,
+        12,
+        148,
+    )
+    p(rust, 18, 116, 26, 110, 33, 114, 38, 132, 36, 141, 42, 145, 32, 157, 18, 146)
+    p(shadow, 34, 116, 39, 127, 37, 141, 30, 147, 26, 141, 35, 138)
+    p(cold, 28, 160, 50, 151, 78, 194, 40, 195)
+    p(slate[2], 29, 160, 41, 157, 62, 194, 41, 194)
+    for j in (0, 1, 2, 3):
+        x = 9 - j * 2
+        y = 114 + 8 * j
+        p(ink, x - 1, y + 3, x + 3, y - 2, x + 14, y + 2, x + 15, y + 8, x + 12, y + 10, x + 1, y + 6)
+        p(rust, x, y + 3, x + 3, y, x + 12, y + 3, x + 13, y + 7, x + 6, y + 6)
+        l(copper, x + 1, y + 3, x + 4, y + 1, x + 10, y + 3, w=2)
+        l(amber, x + 2, y + 2, x + 6, y + 2)
+    p(ink, 16, 116, 17, 111, 25, 106, 33, 109, 37, 122, 33, 131, 28, 128, 24, 119)
+    p(copper, 17, 115, 18, 112, 25, 108, 31, 110, 35, 121, 32, 127, 26, 117)
+    p(rust, 22, 115, 30, 113, 35, 121, 32, 127, 26, 117)
+    l(amber, 18, 113, 25, 109, 29, 110, w=2)
+    for j in (0, 10):
+        l(ink, 22 + j // 2, 153 + j, 43 + j // 2, 143 + j, w=9)
+        l(copper, 22 + j // 2, 153 + j, 43 + j // 2, 143 + j, w=5)
+        l(gold, 22 + j // 2, 152 + j, 39 + j // 2, 144 + j)
+    jewel(38, 154, 6, 8, [ink, rust, rust, copper, copper, amber, gold, tip])
+    jewel(38, 154, 3, 4, sea)
+    l(slate[3], 34, 166, 47, 195, w=4)
+    l(ink, 43, 161, 61, 194, w=4)
+    l(copper, 43, 161, 61, 194)
+    for i in range(3):
+        l(amber, 44 + 5 * i, 167 + 9 * i, 46 + 5 * i, 170 + 9 * i, 49 + 5 * i, 168 + 9 * i)
+    m.save(art / "staff.png")
+
+
+def portrait(who, j):
+    keeper = who == "roadkeeper"
+    elder = who == "miller"
+    lady = who == "widow"
+    m, d = blank(76, 100)
+    p, l, jewel = pen(d)
+    skin = pal("221529 5b2530 a44338 c56645 e99258 f8b971 ffdb93 fff1cb")
+    cloth = pal("131026 29132a 491930 792032 b73830 eb5d36 ff9e4d ffe584")
+    hair = pal("170f20 3f1930 742530 9d3525 e05b25 f89339 ffd478 ffe5a3")
+    if elder:
+        cloth = pal("11132b 1f1c34 30334b 305563 407771 76ac93 b6d697 eadeb1")
+        hair = slate
+        skin = pal("23132a 3d1925 62202a 8f443b ac6041 da8555 f7b978 ffe49c")
+    if lady:
+        cloth = pal("0d1125 141730 1d2444 2a3e63 3a5984 6389a5 9fc2cb e2f7ec")
+        hair = pal("101228 252a46 3e4b65 5a6b8a 7898a1 a2c4c6 c7e2dd fffbe2")
+        skin = pal("18172f 2e2342 584368 896681 ae8597 d7a0a9 f4c5b4 ffedce")
+    # Silhouette behind the face
+    p(
+        ink,
+        2,
+        99,
+        4,
+        74,
+        12,
+        62,
+        19,
+        58,
+        11,
+        52,
+        12,
+        27,
+        17,
+        16,
+        26,
+        10,
+        43,
+        7,
+        57,
+        15,
+        64,
+        39,
+        62,
+        52,
+        56,
+        60,
+        68,
+        68,
+        74,
+        87,
+        75,
+        99,
+    )
+    p(cloth[2], 12, 52, 14, 25, 25, 12, 44, 9, 54, 12, 62, 28, 63, 45, 59, 63, 15, 64)
+    p(ink, 2, 99, 5, 72, 14, 63, 27, 55, 50, 57, 68, 68, 73, 88, 75, 99)
+    p(cloth[3], 4, 99, 7, 73, 17, 64, 31, 56, 51, 60, 66, 68, 73, 99)
+    p(cloth[2], 36, 99, 45, 59, 57, 63, 69, 74, 73, 99)
+    p(cloth[4], 5, 96, 10, 70, 25, 65, 22, 80, 15, 77)
+    p(cloth[5], 7, 78, 10, 71, 18, 66, 14, 72)
+    p(cloth[1], 8, 99, 17, 84, 22, 97, 14, 92)
+    l(ink, 21, 81, 24, 99, w=2)
+    p(ink, 22, 61, 30, 48, 48, 47, 55, 64, 42, 87)
+    p(skin[2], 29, 62, 32, 46, 48, 47, 52, 61, 43, 74)
+    p(skin[4], 44, 55, 49, 52, 49, 61, 42, 70, 39, 56)
+    # Brows, three-quarter profile and broken light along one cheek
+    p(ink, 23, 29, 28, 17, 51, 15, 57, 25, 56, 36, 58, 43, 54, 47, 50, 54, 45, 58, 33, 55, 23, 45)
+    p(skin[3], 23, 38, 28, 23, 48, 18, 55, 24, 54, 37, 56, 42, 53, 47, 49, 53, 44, 56, 35, 53, 29, 44)
+    p(skin[5], 31, 32, 38, 23, 51, 21, 55, 25, 54, 34, 56, 42, 52, 46, 48, 53, 42, 54, 36, 46, 38, 40)
+    p(skin[4], 34, 37, 46, 34, 46, 40, 49, 45, 43, 47, 40, 51, 34, 43)
+    p(skin[6], 41, 29, 48, 23, 52, 25, 54, 31)
+    p(skin[6], 35, 41, 44, 39, 39, 44)
+    p(skin[3], 46, 36, 47, 43, 52, 44, 49, 46, 44, 44)
+    l(skin[7], 48, 36, 49, 41, 51, 42)
+    l(skin[2], 47, 44, 51, 44)
+    for x, w in [(34, 9), (50, 5)]:
+        l(hair[1], x - 1, 34, x + 2, 32 if not elder else 31, x + w, 34, w=2)
+        l(ink, x - 1, 36, x + w, 36)
+        if j != 5:
+            d.rectangle((x, 37, x + w - 1, 39), skin[7])
+            d.rectangle((x + w - 4, 36, x + w - 2, 39), sea[3 if not lady else 5])
+            l(ink, x + w - 3, 36, x + w - 3, 38)
+            d.point((x + w - 4, 37), tip)
+        l(skin[2], x + 2, 40, x + w - 2, 40)
+    mouth = [0, 1, 0, 2, 1, 0, 0, 0][j]
+    p(skin[2], 41, 48, 46, 47, 51, 48, 48, 49 + mouth, 44, 49 + mouth)
+    l(ink, 42, 48, 50, 48, w=mouth + 1)
+    l(skin[6], 45, 50 + mouth, 48, 50 + mouth)
+    if mouth:
+        l(tip, 44, 48, 48, 48)
+    p(hair[1], 22, 42, 19, 27, 28, 16, 49, 14, 55, 20, 51, 24, 45, 22, 34, 34, 31, 44, 29, 57, 19, 59)
+    p(hair[3], 22, 45, 22, 26, 44, 18, 47, 21, 33, 32, 29, 51, 23, 55)
+    l(hair[5], 24, 38, 28, 27, 38, 23, w=2)
+    l(hair[6], 27, 40, 34, 29, 40, 26)
+    l(hair[3], 46, 22, 41, 31, 49, 24, w=2)
+    if elder:
+        # Heavy, forked beard, spectacles and the rolled cap of the cartographers.
+        p(
+            hair[1],
+            28,
+            37,
+            33,
+            40,
+            37,
+            47,
+            45,
+            46,
+            54,
+            45,
+            54,
+            57,
+            50,
+            67,
+            44,
+            74,
+            42,
+            70,
+            37,
+            75,
+            31,
+            61,
+        )
+        p(hair[4], 30, 41, 34, 45, 37, 48, 52, 46, 52, 56, 45, 71, 44, 63, 38, 71, 33, 59)
+        p(hair[6], 32, 44, 37, 50, 42, 55, 45, 68, 38, 61, 38, 66, 35, 56)
+        p(hair[1], 40, 50, 49, 49, 50, 52 + mouth, 44, 54)
+        l(skin[5], 44, 52 + mouth, 47, 52 + mouth)
+        l(hair[7], 35, 52, 42, 48, 47, 48, w=2)
+        for x in (38, 53):
+            d.ellipse((x - 6, 32, x + 5, 43), None, ink, 2)
+            d.arc((x - 6, 32, x + 5, 43), 45, 220, gold)
+            l(sea[6], x - 4, 38, x - 2, 35)
+        l(copper, 44, 37, 47, 37)
+        l(gold, 24, 33, 32, 36)
+        p(ink, 13, 31, 11, 17, 21, 6, 40, 4, 55, 10, 60, 23, 29, 27, 19, 34)
+        p(cloth[4], 15, 28, 13, 18, 21, 8, 39, 6, 53, 12, 57, 21, 29, 24)
+        p(cloth[2], 19, 16, 33, 11, 53, 13, 55, 21, 22, 25)
+        p(cloth[5], 14, 19, 22, 9, 34, 7)
+        l(rust, 15, 29, 28, 23, 49, 20, 58, 22, w=6)
+        l(gold, 15, 28, 28, 22, 48, 19)
+        jewel(31, 22, 4, 5, sea)
     else:
-        m = Image.open(MASTERS / (name + ".png"))
-    m = m.convert("RGBA")
-    if name != "moth":
-        alpha = m.getchannel("A")
-        m = (
-            m.convert("RGB")
-            .quantize(67, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-            .convert("RGBA")
+        p(
+            cloth[3],
+            11,
+            59,
+            13,
+            30,
+            18,
+            15,
+            29,
+            7,
+            42,
+            6,
+            55,
+            11,
+            62,
+            23,
+            65,
+            41,
+            63,
+            59,
+            58,
+            50,
+            54,
+            20,
+            44,
+            16,
+            32,
+            20,
+            20,
+            39,
+            18,
+            56,
         )
-        m.putalpha(alpha.point(lambda p: 255 if p >= 127 else 0))
-    return m.crop(m.getbbox())
+        p(cloth[5], 13, 42, 14, 28, 24, 12, 33, 8, 44, 8, 31, 15, 21, 29)
+        p(cloth[2], 23, 26, 32, 13, 45, 7, 60, 19, 49, 15, 39, 15)
+        l(gold if keeper else sea[5], 17, 53, 19, 35, 28, 22, 41, 15, 53, 17, 59, 27)
+        l(amber if keeper else hair[5], 12, 44, 16, 23, 27, 10, w=2)
+        if keeper:
+            for i in range(6):
+                jewel(23 + (i % 2) * 3, 48 + i * 6, 4, 5, hair)
+            l(gold, 21, 62, 27, 63)
+            l(amber, 20, 75, 27, 76, w=2)
+            p(rust, 17, 21, 13, 10, 14, 4, 19, 15, 20, 21)
+            l(tip, 14, 6, 17, 16, 23, 21)
+        else:
+            l(hair[4], 26, 38, 28, 49, 26, 65, 31, 78, w=5)
+            l(hair[6], 25, 40, 26, 54, 24, 69, 30, 77)
+            for x, y in [(29, 20), (36, 17), (43, 15), (50, 16), (56, 20)]:
+                jewel(x, y, 2, 4, sea)
+            for x in (18, 59):
+                l(gold, x, 40, x, 55)
+                jewel(x, 55, 2, 5, sea)
+    l(ink, 10, 67, 29, 75, 40, 82, 47, 81, 59, 64, w=8)
+    l(cloth[4], 10, 65, 30, 74, 41, 81, 47, 79, 59, 64, w=5)
+    l(gold, 11, 65, 31, 74, 42, 81, 49, 77, 59, 63)
+    l(copper, 18, 72, 38, 83, 48, 84, 58, 70, 66, 66)
+    for x, y in [(23, 75), (31, 79), (36, 82), (52, 80), (56, 75)]:
+        d.rectangle((x, y, x + 1, y + 1), gold)
+    jewel(44, 83, 8, 11, [ink, rust, rust, copper, copper, amber, gold, tip])
+    jewel(44, 83, 4, 6, sea)
+    l(tip, 62, 70, 67, 74, 70, 85)
+    l(amber, 60, 71, 61, 85, 65, 90, w=2)
+    l(shadow, 11, 99, 41, 88, 59, 89, 69, 99, w=4)
+    l(copper, 12, 98, 40, 88)
+    return m
 
 
-def record(name, clip, frame, m, px, py, high):
-    a, b, c, d = m.getbbox()
-    key = name + "/" + clip
-    if key not in frames:
-        frames[key] = []
-    frames[key].append(None)
-    sources[key, frame] = (m.crop((a, b, c, d)), px - a, py - b, high)
-
-
-def pack():
-    # Related frames share a shelf to preserve runs in the palette atlas.
-    x = y = space
-    shelf = 0
-    for (key, i), (m, p, q, high) in sources.items():
-        if x + m.width + space > atlas.width:
-            y += shelf + space * 2
-            x = space
-            shelf = 0
-        assert y + m.height + space <= atlas.height, (y, key, i)
-        atlas.paste(m, (x, y))
-        frames[key][i] = [x, y, m.width, m.height, p, q, high]
-        x += m.width + space * 2
-        shelf = max(shelf, m.height)
-    sheet = atlas.crop((0, 0, 2048, ((y + shelf + space + 63) // 64) * 64))
-    a = sheet.getchannel("A")
-    sheet = sheet.convert("RGB").quantize(
-        255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE
-    )
-    sheet.putpalette(sheet.getpalette() + [0, 0, 0])
-    sheet.paste(255, mask=a.point(lambda p: 255 if p < 127 else 0))
-    sheet.save(ART / "players.png", transparency=255, optimize=True)
-    (ART / "players.json").write_text(json.dumps(frames, separators=(",", ":")))
-    print(
-        "Cels",
-        len(sources),
-        "used",
-        y + shelf,
-        "height. Bytes",
-        (ART / "players.png").stat().st_size,
-    )
-
-
-def curve(v, a, b):
-    f = np.clip((v - a) / (b - a), 0.0, 1.0)
-    return f * f * (3.0 - 2.0 * f)
-
-
-def sample(m, x, y):
-    u = np.rint(x).astype(int)
-    v = np.rint(y).astype(int)
-    b = np.asarray(m)
-    valid = (u >= 0) & (u < m.width) & (v >= 0) & (v < m.height)
-    out = np.zeros((*x.shape, 4), dtype=np.uint8)
-    out[valid] = b[v[valid], u[valid]]
-    return Image.fromarray(out)
-
-
-def fill(m, mask, extra):
-    # Supply a few pixels of underpainting behind pieces that swing away from the body.
-    a = np.array(m)
-    a[mask, 3] = 0
-    dist, nearest = distance_transform_edt(a[:, :, 3] < 0.5, return_indices=True)
-    cover = (dist <= extra) & mask
-    a[cover] = a[nearest[0][cover], nearest[1][cover]]
-    return Image.fromarray(a)
-
-
-def isolate(m, shapes, extra=1.4):
-    mask = Image.new("L", m.size)
-    for s in shapes:
-        ImageDraw.Draw(mask).polygon(s, 255)
-    a = Image.new("RGBA", m.size)
-    a.paste(m, (0, 0), mask=mask)
-    return a, fill(m, np.asarray(mask) > 0, extra)
-
-
-def actors(name):
-    src = source(name)
-    w, h = src.size
-    my, mx = np.indices((h + 44, w + 76), dtype=float)
-    x = mx - 38
-    y = my - 22
-    frame = src.copy()
-    if name == "roadkeeper":
-        light, frame = isolate(
-            frame, [[(0, 38), (13, 39), (16, 45), (13, 52), (13, 74), (0, 76)]], 1.4
-        )
-        # Lamplight needs to move as a rigid weight underneath the wrist joint.
-        lamp, hand = isolate(light, [[(0, 46), (12, 46), (13, 74), (0, 76)]], 0.1)
-    for clip, count in [("wait", 22), ("speak", 13)]:
-        for i in range(count):
-            phase = TAU * i / count
-            lift = sin(phase * 0.5) ** 4
-            chat = clip == "speak"
-            brim = sin(phase)
-            nod = (
-                (sin(phase * 2.0 + 0.83) * 1.5 + 1.6 * lift)
-                if chat
-                else (1.72 * lift - 0.9 * sin(phase))
-            )
-            blink = (i in (16, 17)) if not chat else i == 9
-            syllable = [0, 1, 2, 1, 0, 2, 1, 2, 1, 0, 0, 1, 0][i] if chat else 0
-            im = frame.copy()
-            d = ImageDraw.Draw(im)
-            upper = curve(y, h * 0.85, 24)
-            if name == "roadkeeper":
-                # Hood dipping; the other hand tugs at the sash, hem counter-swings.
-                if blink:
-                    d.line((27, 13, 29, 13), "#9a542b")
-                    d.line((31, 13, 35, 13), "#b27340")
-                    d.line((31, 14, 35, 14), "#532521")
-                    d.point((28, 14), "#532521")
-                if syllable:
-                    d.line((30, 18, 32, 18), "#7a3427")
-                    d.line((30, 19, 32, 19), "#eeaa60" if syllable == 1 else "#562429")
-                neck = curve(y, 36, 18)
-                wave = curve(y, 50, 112)
-                sides = curve(abs(x - 33), 9, 24)
-                dx = brim * (0.69 * upper + 1.4 * neck) + wave * sides * (
-                    3.91 * np.sin(0.071 * y - phase * 2.0) + 1.47 * brim
-                )
-                dy = (
-                    1.3 * brim * upper
-                    + neck * (nod + (x - 31) * brim * 0.109)
-                    + wave * sides * 1.68 * cos(phase * 2.0)
-                )
-                dy -= (
-                    curve(x, 29, 43)
-                    * curve(x, 55, 46)
-                    * curve(abs(y - 55), 21, 5)
-                    * lift
-                    * 4.12
-                )
-                body = sample(im, x - dx, y - dy)
-                bend = (-0.71 if chat else -0.53) * lift - 0.083 * cos(phase)
-                # Screen Y grows downwards; positive rotation lifts the left forearm.
-                hx = 20.0 - 14.0 * cos(bend) + 4.0 * sin(bend)
-                hy = 40.0 + 14.0 * sin(bend) + 4.0 * cos(bend) + brim * 1.29
-                angle = sin(phase * 2.0 - 0.4) * 0.139
-                bx = x - hx
-                by = y - hy
-                glass = sample(
-                    lamp,
-                    6.0 + cos(angle) * bx + sin(angle) * by,
-                    44.0 - sin(angle) * bx + cos(angle) * by,
-                )
-                bd = ImageDraw.Draw(body)
-                bd.line(
-                    [
-                        (round(hx) + 38, round(hy) + 22),
-                        (round(20 + brim) + 38, round(40 + brim) + 22),
-                    ],
-                    "#2e1719",
-                    8,
-                )
-                bd.line(
-                    [
-                        (round(hx) + 38, round(hy) + 22),
-                        (round(20 + brim) + 38, round(40 + brim) + 22),
-                    ],
-                    "#69341e",
-                    5,
-                )
-                arm = sample(
-                    hand,
-                    20.0
-                    + cos(bend) * (x - 20.0)
-                    - sin(bend) * (y - 40.0 - brim * 1.29),
-                    40.0
-                    + sin(bend) * (x - 20.0)
-                    + cos(bend) * (y - 40.0 - brim * 1.29),
-                )
-                body.alpha_composite(glass)
-                body.alpha_composite(arm)
-            elif name == "miller":
-                if blink:
-                    for xx in (27, 34):
-                        d.line((xx - 1, 19, xx + 1, 19), "#543022")
-                if syllable:
-                    d.line((30, 25, 33, 25 + syllable // 2), "#5e332b")
-                neck = curve(y, 39, 26)
-                page = curve(abs(y - 55), 20, 6) * curve(x, 6, 19)
-                brimtilt = brim * (x - 27) * 0.112
-                dx = (
-                    brim * upper
-                    + neck * (1.7 * brim + 1.6 * lift)
-                    + curve(y, 51, 101)
-                    * curve(y, 107, 103)
-                    * curve(abs(x - 29), 12, 24)
-                    * 2.2
-                    * sin(phase * 2.0)
-                )
-                dy = (
-                    cos(phase) * upper
-                    + neck * (nod + brimtilt + lift * 2.7)
-                    + page * (-4.7 * lift - 0.092 * (x - 33) * brim + 1.45 * brim)
-                )
-                # A paper leaf lifts and falls over Savva's open atlas.
-                if i in [7, 8, 9, 10, 11, 12, 13] and not chat:
-                    t = (i - 7) / 6
-                    edge = round(43 + 10 * cos(t * math.pi))
-                    height = round(49 - 11 * sin(t * math.pi))
-                    d.polygon(
-                        [(41, 52), (edge - 4, height), (edge, height - 1), (47, 52)],
-                        "#f6d797",
-                        "#9c6943",
-                    )
-                    d.line(
-                        [(41, 51), (edge - 4, height), (edge, height - 1)], "#fff1ce"
-                    )
-                body = sample(im, x - dx, y - dy)
-            else:
-                if blink:
-                    for xx in (41, 47):
-                        d.line((xx - 1, 14, xx + 1, 14), "#738198")
-                if syllable:
-                    d.line((43, 19, 45, 19 + syllable // 2), "#4c5263")
-                hair = curve(x, 36, 15) * curve(y, 17, 38) * curve(y, 82, 53)
-                arms = curve(x, 17, 39) * curve(abs(y - 39), 17, 5)
-                silk = curve(y, 39, 134)
-                neck = curve(y, 34, 19)
-                dx = (
-                    brim * (0.84 * upper + 1.9 * neck)
-                    + hair * (2.8 * np.sin(phase * 2.0 - y * 0.086) - 3.43 * lift)
-                    + silk * 3.3 * np.sin(phase * 2.0 - y * 0.041)
-                    + arms * lift * 1.4
-                )
-                dy = (
-                    upper * 1.3 * brim
-                    + neck * (2.13 * lift + nod + brim * (x - 42) * 0.132)
-                    - arms * (4.74 * lift + 1.6 * brim)
-                    + silk * 2.08 * np.sin(phase - 0.13 * x)
-                )
-                body = sample(im, x - dx, y - dy)
-            record(name, clip, i, body, w * 0.5 + 38, h + 22, h)
-
-
-def enemy(name):
-    m = source(name)
-    w, h = m.size
-    my, mx = np.indices((h + 80, w + 88), dtype=float)
-    x = mx - 44
-    y = my - 40
-    king = name == "lord"
-    center = w * 0.5
-    if king:
-        outline = [(0, 38), (32, 52), (39, 64), (37, 78), (35, 89), (25, 105), (0, 109)]
-        joints = [(29, 61), (92, 61)]
-    else:
-        outline = [(0, 32), (12, 33), (18, 46), (20, 55), (16, 67), (10, 79), (0, 79)]
-        joints = [(16, 39), (w - 16, 39)]
-    arms = []
-    for j in range(2):
-        piece, m = isolate(m, [[(w - 1 - x if j else x, y) for x, y in outline]], 2.7)
-        arms.append(piece)
-    if king:
-        for j in range(2):
-            poly = [(0, 74), (36, 73), (34, 90), (21, 102), (0, 108)]
-            ImageDraw.Draw(m).polygon(
-                [(w - 1 - x if j else x, y) for x, y in poly], (0, 0, 0, 0)
-            )
-    clips = [("wait", 7), ("advance", 9), ("summon", 5), ("release", 5), ("hurt", 2)]
-    for clip, n in clips:
-        for i in range(n):
-            phase = TAU * i / n
-            through = i / (n - 1)
-            walk = clip == "advance"
-            call = (
-                through
-                if clip == "summon"
-                else 1.0 - through
-                if clip == "release"
-                else 0.0
-            )
-            lunge = [0.51, 1.0, 0.67, 0.37, 0.0][i] if clip == "release" else 0.0
-            flick = sin(phase * 2.0) if walk else sin(phase)
-            impact = 1.0 - 0.48 * through if clip == "hurt" else 0.0
-            stride = sin(phase) if walk else 0.0
-            breath = 1.49 * flick if clip in ["wait", "advance"] else 0.0
-            head = curve(y, h * 0.36, h * 0.18)
-            chest = curve(y, h * 0.91, h * 0.49)
-            leg = curve(y, h * 0.6, h * 0.943)
-            side = curve(x, center - 3, center + 3) * 2.0 - 1.0
-            if king:
-                mantle = (
-                    curve(y, 101, 143)
-                    * np.maximum(
-                        curve(abs(x - center), 20, 31), curve(abs(x - center), 13, 5)
-                    )
-                    * curve(y, 173, 154)
-                )
-                cloth = np.sin(phase * 1.0 - 0.104 * y + x * 0.113)
-                dx = (
-                    chest * (stride * 2.47 + impact * 5.3)
-                    + head * (cos(phase) * 1.3 + call * 1.76)
-                    + leg * stride * side * 3.56
-                    + mantle * (cloth * 5.1 + call * 8.16 * side)
-                )
-                dy = (
-                    chest * (breath + call * 2.64 + 8.0 * lunge - 5.4 * impact)
-                    + head * (call * 3.13 - 2.6 * lunge + 0.107 * (x - center) * impact)
-                    + mantle * (4.0 * cloth - 11.0 * call)
-                )
-                if walk:
-                    dy -= leg * np.maximum(side * cos(phase), 0.0) * 12.0
-            else:
-                smoke = curve(y, 69, 129)
-                dx = (
-                    smoke * (7.0 * np.sin(phase * 1.0 - y * 0.099) + call * 3.0)
-                    + stride * 2.0
-                    + head * impact * 4.8
-                )
-                dy = (
-                    breath
-                    + smoke * (6.0 * np.cos(phase - y * 0.097) + 13.0 * call)
-                    + head * (call * 3.5 - 5.5 * impact)
-                    + lunge * 5.0
-                )
-            body = sample(m, x - dx, y - dy)
-            for j, (cx, cy) in enumerate(joints):
-                hand = arms[j]
-                s = 2 * j - 1
-                bend = -s * (
-                    call * (1.29 if king else 1.06)
-                    - lunge * 0.85
-                    - impact * 0.42
-                    + (0.08 + 0.13 * stride * s) * sin(phase + s)
-                )
-                along = 1.0 + 0.09 * call - 0.23 * lunge
-                a = x - cx - stride * 2.0 - impact * 3.0
-                b = y - cy - breath - 2.52 * call - lunge * 6.4 + impact * 3.0
-                px = cx + (a * cos(bend) + b * sin(bend)) / along
-                py = cy - a * sin(bend) + b * cos(bend)
-                body.alpha_composite(sample(hand, px, py))
-            if call > 0.2:
-                # Ash escaping the hands during the cue for a cast.
-                d = ImageDraw.Draw(body)
-                for j, (cx, cy) in enumerate(joints):
-                    s = 2 * j - 1
-                    rad = -s * call * 1.23
-                    tx = (
-                        cx
-                        + 44
-                        + int(
-                            s * (25 if king else 12) * cos(rad)
-                            - (30 if king else 18) * sin(rad)
-                        )
-                    )
-                    ty = (
-                        cy
-                        + 40
-                        + int(
-                            s * (25 if king else 12) * sin(rad)
-                            + (30 if king else 18) * cos(rad)
-                        )
-                    )
-                    for a in range(9):
-                        u = tx + round(sin(a * 1.53 + phase) * 9)
-                        v = ty - 4 - (i * 5 + a * 3 + j * 8) % 26
-                        d.line(
-                            (u, v, u, v - round(3 * call)),
-                            "#f48043" if a % 3 else "#ffdf8a",
-                        )
-            record(name, clip, i, body, 44 + center, h + 40, h)
-
-
-def wings():
-    m = source("moth")
-    w, h = m.size
-    my, mx = np.indices((104, 110), dtype=float)
-    x = mx - 19
-    y = my - 30
-    for i in range(10):
-        t = i * TAU / 10
-        r = abs(x - 35.0)
-        wgt = curve(r, 3, 32)
-        u = 35.0 + (x - 35.0) / (0.93 + 0.14 * cos(t))
-        v = 23.0 + (y - 23.0 + wgt * 22.0 * sin(t) + 4.0 * wgt) / (
-            1.0 - 0.26 * wgt * (1.0 - cos(t))
-        )
-        body = sample(m, u, v)
-        record("moth", "flap", i, body, 54, 30 + h, h)
-
-
-def ascend(name):
-    # A high-contrast paint edge travels up the figure, leaving a wake of embers.
-    m, px, py, height = sources[name + ("/flap" if name == "moth" else "/hurt"), 0]
-    w, h = m.size
-    noise = np.random.default_rng(162)
-    y, x = np.indices((h, w))
-    grains = noise.random((h // 3 + 1, w // 3 + 1))[y // 3, x // 3]
-    alpha = np.array(m)[:, :, 3] > 0.5
-    phase = (
-        (1.0 - y / h) * 0.76
-        + grains * 0.16
-        + 0.12 * noise.random((h, w))
-        + 0.04 * np.sin(0.23 * x)
-    )
-    for i in range(8):
-        t = (i + 1) / 9.0
-        a = np.array(m)
-        a[(phase < t + 0.115) & alpha] = [154, 48, 46, 255]
-        a[(phase < t + 0.061) & alpha] = [248, 132, 42, 255]
-        a[(phase < t + 0.027) & alpha] = [255, 237, 169, 255]
-        a[:, :, 3][phase < t] = 0
-        layer = Image.new("RGBA", (w + 40, h + 46))
-        layer.paste(Image.fromarray(a), (20, 46))
-        d = ImageDraw.Draw(layer)
-        for yy, xx in zip(
-            *np.nonzero(
-                alpha & (phase < t) & (phase > t - 0.47) & ((x * 13 + y * 17) % 57 == 0)
-            )
-        ):
-            drift = t - phase[yy, xx]
-            u = int(20 + xx + 21 * drift * sin(yy + 0.054 * xx + i * 0.21))
-            v = int(46 + yy - 76 * drift)
-            d.line(
-                (u, v, u, v + 1 if drift < 0.3 else v),
-                "#ffdf9f" if drift < 0.18 else "#f57838",
-            )
-        record(name, "fade", i, layer, px + 20, py + 46, height)
+def draw():
+    pilgrim()
+    book = Image.new("RGBA", (80 * 8, 104 * 3))
+    meta = {}
+    for i, name in enumerate(("roadkeeper", "miller", "widow")):
+        seq = []
+        for j in range(8):
+            x, y = 80 * j + 2, 104 * i + 2
+            book.alpha_composite(portrait(name, j), (x, y))
+            seq.append([x, y, 76, 100, 38, 100, 100])
+        meta[name + "/speak"] = seq
+    book.save(art / "players.png")
+    (art / "players.json").write_text(json.dumps(meta, separators=(",", ":")))
 
 
 if __name__ == "__main__":
-    for key in ["roadkeeper", "miller", "widow"]:
-        actors(key)
-    for key in ["lord", "revenant"]:
-        enemy(key)
-    wings()
-    for key in ["lord", "revenant", "moth"]:
-        ascend(key)
-    pack()
+    draw()

@@ -21,7 +21,7 @@ void sky(){
     float u=length(ray.xz)<.001 ? .0 : atan(ray.x,-ray.z)/6.2831853;
     float v=asin(clamp(ray.y,-1.,1.));
     float night=cycle.y;
-    float drift=sin(cycle.x*.012)*.018;
+    float drift=floor(1536.*sin(floor(cycle.x)*.009)*.018)/1536.;
     float veil=smoothstep(.07,.87,cycle.z);
     vec2 p=vec2(u+.5,(256.-v*244.46)/304.);
     float crown=smoothstep(.69,1.012,v);
@@ -34,17 +34,15 @@ void sky(){
     float silk=texture(heavens,vec2(fract(p.x-drift*1.75),p.y)).b;
     c=mix(c,high_cloud.r*.855,crown);
     silk=mix(silk,.656*wisp,crown);
-    float roof=ceil(smoothstep(-.13,1.01,v)*21.)/21.;
-    vec3 day=mix(vec3(1.,.774,.695),vec3(.149,.334,.61),sqrt(roof));
-    day=mix(day,vec3(.495,.731,.911),.79*smoothstep(.04,.46,v)*(1.-smoothstep(.48,.93,v)));
-    vec3 noon=mix(vec3(.298,.271,.551),vec3(.997,.532,.635),smoothstep(.0,.57,c));
-    noon=mix(noon,vec3(1.,.847,.625),smoothstep(.51,.787,c));
-    noon=mix(noon,vec3(1.0,.994,.919),smoothstep(.77,.934,c));
-    noon+=vec3(.026,.145,.141)*(1.-smoothstep(.08,.81,c));
+    float roof=ceil(smoothstep(-.13,1.01,v)*12.)/12.;
+    vec3 day=mix(vec3(.87,.963,.978),vec3(.075,.419,.899),sqrt(roof));
+    day=mix(day,vec3(.189,.637,.941),.49*step(.07,v)*(1.-step(.44,v)));
+    vec3 noon=c>.75?vec3(1.,.989,.864):(c>.415?vec3(.731,.903,.939):vec3(.469,.742,.849));
+    noon=mix(noon,vec3(1.,.71,.66),sunset*step(.31,c)*(1.-step(.67,c)));
     day=mix(day,vec3(.965,.412,.25)*(.96-roof*.58)+vec3(.015,.013,.219),sunset*.89);
     vec3 indigo=mix(vec3(.309,.275,.609),vec3(.119,.169,.39),smoothstep(.015,.44,roof));
     indigo=mix(indigo,vec3(.027,.026,.118),smoothstep(.24,.985,roof));
-    vec3 nights=mix(vec3(.072,.054,.19),vec3(.246,.242,.531),smoothstep(.14,.919,c));
+    vec3 nights=mix(vec3(.072,.054,.19),vec3(.246,.242,.531),floor(smoothstep(.14,.919,c)*5.+.28)*.2);
     nights+=vec3(.114,.157,.21)*smoothstep(.775,.96,c);
     vec3 air=mix(day,indigo,night);
     vec3 billow=mix(noon*mix(vec3(1.),vec3(1.,.63,.57),sunset*.83),nights,night);
@@ -54,7 +52,7 @@ void sky(){
     // A stereographic lattice has finite, uniform-sized stars at the pole.
     vec2 arc=disc_uv*407.;
     float dust=noise2(floor(arc));
-    float stars=step(.996,dust)*(.64+.26*cos(1.21*cycle.x+38.*dust+floor(arc.x)));
+    float stars=step(.996,dust)*(.64+.26*cos(.71*floor(cycle.x)+38.*dust+floor(arc.x)));
     stars+=step(.9985,noise2(floor(.633*arc)));
     color+=stars*night*(1.-smoothstep(.015,.31,c))*smoothstep(.085,.41,v)*vec3(.884,.922,1.);
     // The break above the citadel looks north-west; the lake picks up this same azimuth.
@@ -76,7 +74,7 @@ void sky(){
     vec3 ice_ink=mix(vec3(.923,.802,.864),vec3(.252,.326,.616),night);
     color=mix(color,ice_ink,silk*(.38-.16*crown));
     if(hill>.055){
-        vec3 peak=mix(vec3(.174,.166,.365),vec3(.946,.638,.672),hill);
+        vec3 peak=mix(vec3(.158,.282,.416),vec3(.541,.847,.878),hill);
         color=mix(peak,vec3(.028,.029,.106)+vec3(.194,.211,.39)*hill*hill,night);
     }
     vec2 fire=vec2(abs(fract(u+.185+drift)*2.-1.),clamp(.956-v*.82,.0,1.));

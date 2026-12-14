@@ -9,19 +9,20 @@ float freckle(vec2 p){
     h+=dot(h,h.yzx+33.33);
     return fract((h.x+h.y)*h.z);
 }
+varying vec3 vapour;
 void vertex(){
+    vapour=VERTEX;
     if(kind==3){
-        vec3 p=MODEL_MATRIX[3].xyz;
-        vec2 off=VERTEX.xz*2.;
-        float t=floor(age*9.)/9.;
-        off.x+=.13*sin(t*2.+VERTEX.z);
-        off.y+=1.11+.14*t;
-        VERTEX=(inverse(MODEL_MATRIX)*vec4(p+mat3(INV_VIEW_MATRIX)*vec3(off,0.),1.)).xyz;
+        float t=floor(age*4.)*.25;
+        VERTEX*=vec3(4.12,3.22,4.12);
+        VERTEX.y+=1.12+.136*t;
+        VERTEX.x+=.114*sin(.9*t+VERTEX.z);
     }
 }
 void fragment(){
-    float t=floor(age*10.)/10.;
+    float t=floor(age*4.)*.25;
     vec2 p=floor((UV-.5)*56.)/28.;
+    if(kind==3)p=vec2(vapour.x+vapour.z,vapour.y)*1.086;
     float k=freckle(floor(p*11.));
     float d=length(p)+.09*k+.214*freckle(floor(p*4.));
     if(d>1.)discard;
@@ -34,7 +35,7 @@ void fragment(){
     if(kind==3){
         float fleck=freckle(floor(p*7.+vec2(1.18*t,-1.56*t)));
         color=mix(vec3(.204,.334,.488),vec3(.79,.922,1.),floor(fleck*4.)/3.);
-        alpha=clamp(1.-d+.146*k,0.,.873);
+        alpha=clamp(.36-.26*d+.189*k,.13,.61);
     }
     if(kind>=4){
         // Separated toe and heel cuts. A few dark square drips break the edge.

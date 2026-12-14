@@ -5,17 +5,15 @@ varying float brightness;
 varying vec3 light;
 void vertex(){
     float k=UV2.x;
-    float t=cycle.x*(.72+fract(k*23.44)*.56);
+    float t=cycle.x*(.42+fract(k*23.44)*.26);
     vec3 eye=CAMERA_POSITION_WORLD;
     bool fire=UV2.y>.5;
     vec3 p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
     float r=fract(.43*t+k);
-    float size=.013+.012*fract(k*3.47);
     if(fire){
         p+=vec3(.33*sin(k*3.23+t*3.)*r,1.08*r,.12*sin(2.7*t+k));
         brightness=sin(r*3.14);
         light=vec3(1.,.62,.17);
-        size=.009+.01*fract(k*8.65);
     }else{
         p+=vec3(.8*sin(k*4.+t*.63),cos(t*.84+k*4.)*.47+.14*t,.68*cos(t+k));
         p=eye+mod(p-eye+vec3(11.,4.25,11.),vec3(22.,8.5,22.))-vec3(11.,4.25,11.);
@@ -23,6 +21,6 @@ void vertex(){
         light=cycle.w>0.5?vec3(.59,.85,1.):mix(vec3(.93,.86,.49),vec3(1.,.38,.16),cycle.z);
         if(cycle.w<.5)brightness*=.77+cycle.y*.38;
     }
-    VERTEX=p+(mat3(INV_VIEW_MATRIX)*vec3((UV-.5)*size*2.,.0));
+    VERTEX=p;
 }
-void fragment(){ALBEDO=light;ALPHA=brightness;}
+void fragment(){ALBEDO=light;ALPHA=floor(brightness*5.)*.2;}

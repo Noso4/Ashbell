@@ -109,7 +109,9 @@ def blades():
                     dx = round(lean + r.uniform(-3.8, 2.7) + 0.168 * (x - 24))
                     end = max(1, min(46, x + dx))
                     w = r.choice([1, 2, 2, 3])
-                    v = r.randrange(2, 6) + int(layer == 0)
+                    # Join strokes by layer, not per blade. Small families
+                    # of light along a rim, one broad shadow underneath.
+                    v = (6,4,3)[layer]+int(((x+k*7)//15)%4==0)
                     d.polygon(
                         [
                             (x - w, y),
@@ -120,9 +122,10 @@ def blades():
                         ],
                         inks[v],
                     )
-                    d.line((end, y - h, x + dx // 2, y - h // 2), inks[min(v + 2, 8)])
+                    if layer==0:
+                        d.line((end, y-h, x+dx//2, y-h//2),inks[min(v+1,8)],2)
                     d.line((x - 2, y - 1, x + 2, y), inks[max(1, v - 2)], 3)
-                    if r.random() < 0.26:
+                    if r.random() < 0.056 and layer==0:
                         d.point((end, y - h), inks[8])
             if k == 7:
                 for _ in range(6):
@@ -213,7 +216,7 @@ def grow():
             angle = r.uniform(0, np.pi, n)
             width = np.sin(angle) * radius
             depth = np.cos(angle) * radius
-            h = r.uniform(0.291, 0.594, n) * np.clip(
+            h = r.uniform(0.237, 0.461, n) * np.clip(
                 1 + 0.173 * clump - 0.8 * road, 0.48, 1.48
             )
             wet = y < 0.52
@@ -239,7 +242,7 @@ def grow():
             rows[:, [0, 2, 3, 4, 5, 7, 8, 10, 11]] = np.stack(
                 [width, -depth, x, rise, h, y - h * 0.19 - 0.027, depth, width, z], 1
             )
-            # Encode local ground gradient for both endpoints as the clump turns.
+            # The ridge and two flanks rest on the same local slope.
             sx=altitude(x+.5,z)-altitude(x-.5,z)
             sz=altitude(x,z+.5)-altitude(x,z-.5)
             rows[:, 12:] = np.stack([variant / 64,light,.5+sx,.5+sz],1)

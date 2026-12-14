@@ -34,7 +34,7 @@ func prepare(game):
         a.day=_points(src.route)
         a.night=_points(src.late)
         a.high=[1.79,1.87,1.69,1.93,1.82,1.74][a.style]
-        a.node=w.villager(a.style,Vector3.ZERO,a.high,a.zone)
+        a.node=w.performer(a.id,Vector3.ZERO,a.high,a.zone)
         a.shadow=w.shadow_marker(Vector3.ZERO,1.24,a.zone)
         a.salt=float(people.size())*.374
         people[a.id]=a
@@ -123,10 +123,9 @@ func _pose(a:Dictionary):
     a.node.visible=show
     a.shadow.visible=show
     if not show:return
-    var front:float=eye.normalized().dot(a.face)
-    var bearing:=0 if front>.49 else (2 if front<-.49 else (1 if eye.cross(a.face)>0. else 3))
-    var frame:=floori(a.stride*6.44)%8 if a.moving else 8+floori((g.clock+a.salt)*2.41)%4
-    a.node.mesh=w.townsfolk(a.style,bearing,frame,a.dye)
+    var frame:=floori(a.stride*5.) if a.moving else floori(g.clock+a.salt)
+    w.gesture(a.node,"advance" if a.moving else "wait",frame)
+    a.node.rotation.y=atan2(a.face.x,a.face.y)
     var base:Vector3=Vector3(a.p.x,w.ground(a.p),a.p.y)
     a.node.position=base
     a.shadow.position=base+Vector3.UP*.027

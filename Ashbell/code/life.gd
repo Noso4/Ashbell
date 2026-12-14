@@ -634,6 +634,7 @@ func _erase_pool(p:Dictionary):
 
 func _paint_pool(p:Dictionary):
     p.node.basis=Basis.IDENTITY
+    p.node.mesh=w.carvings.aura0.mesh if p.k=="mist" else flat
     _rest_patch(p)
     p.mat.set_shader_parameter("kind",PATCH.find(p.k))
     for m in p.particles:m.queue_free()
@@ -643,6 +644,7 @@ func _paint_pool(p:Dictionary):
     if p.k=="flame":
         for j in range(5):
             var pt:Vector3=p.spot+Vector3(.57*sin(j*2.24),.01,.49*cos(j*2.24))
+            if p.zone==w.zone:pt.y=w.ground(Vector2(pt.x,pt.z))
             p.particles.append(w.thing("fire0",pt,.74+.19*(j%3),5,p.zone))
         p.particles.append(w.thing("halo",p.spot+Vector3.UP*.49,3.27,14,p.zone))
 

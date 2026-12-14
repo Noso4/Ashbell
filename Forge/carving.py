@@ -5,16 +5,14 @@ longitudinal coordinates. The two are rendered by one shader, not by a stack of 
 The rest of the objects use the ordinary world material, except for the carved angel's robe.
 """
 
-from math import sin, cos, pi, hypot, sqrt, floor, atan2
+from math import sin, cos, pi, sqrt, floor
 from pathlib import Path
 from collections import defaultdict
-import random, struct, zstandard, json
+import random, struct, zstandard
 import numpy as np
-from PIL import Image
 
 root = Path(__file__).resolve().parents[1]
 art = root / "Ashbell/art"
-frames = json.loads((art / "things.json").read_text())
 TAU = 2 * pi
 rng = random.Random(1891)
 U = rng.uniform
@@ -455,88 +453,6 @@ def hedges():
             )
 
 
-def statue():
-    # A closed hood, robed body and two swept-back wings. Project the original miniature
-    # on the curved front; use folded fabric on the rear instead of a second face.
-    m = Block("saint", 17, 139)
-    u0, v0, w, h = frames["angel"]
-
-    def tex(u, v):
-        return ((u0 + u) / 1536, (v0 + v) / 1920)
-
-    def strip(profile, n=16, flip=1):
-        prev = []
-        for y, left, right, d, z in profile:
-            row = []
-            for i in range(n):
-                a = TAU * i / n
-                x = (left + right + (right - left) * sin(a)) * 0.5
-                mx = 40 + (x - 40) * flip
-                b = z + cos(a) * d
-                if n == 12:
-                    b -= (x - 9) * 0.38
-                row.append(
-                    (
-                        V((mx - 40) / 163, (163 - y) / 163, b / 163),
-                        tex(x, y),
-                        (0.96 + 0.24 * cos(a + 0.46))
-                        if n == 16
-                        else (0.86 + 0.19 * cos(a - 0.56)),
-                    )
-                )
-            if prev:
-                for i in range(n):
-                    face = [prev[i - 1], prev[i], row[i], row[i - 1]]
-                    k = 1 if cos(TAU * (i - 0.5) / n) > -0.03 or n == 12 else 2
-                    m.q(
-                        [a[0] for a in face],
-                        [(k, a[2]) for a in face],
-                        uv=[a[1] for a in face],
-                    )
-            prev = row
-
-    strip(
-        [
-            (9, 39, 41, 0.12, 0),
-            (11, 34, 45, 6, 0),
-            (17, 30, 49, 10, 1),
-            (24, 29, 50, 10.9, 2),
-            (32, 29, 51, 10, 1),
-            (37, 26, 54, 10, 0),
-            (43, 22, 58, 11, 0),
-            (56, 19, 61, 14, 2),
-            (64, 19, 61, 16, 3),
-            (72, 23, 57, 14, 1),
-            (79, 24, 56, 13, 0),
-            (97, 23, 56, 13, 0),
-            (117, 22, 58, 14, 0),
-            (137, 20, 60, 15, 0),
-            (150, 17, 63, 17, 0),
-            (154, 14, 66, 19, 0),
-            (162, 14, 66, 20, 0),
-            (162, 40, 40, 0, 0),
-        ]
-    )
-    for s in [-1, 1]:
-        strip(
-            [
-                (0, 23, 23, 0.02, -16),
-                (4, 19, 26, 2, -16),
-                (14, 9, 26, 3, -14),
-                (26, 4, 25, 3, -11),
-                (37, 1, 31, 4, -8),
-                (55, 1, 33, 5, -6),
-                (69, 3, 28, 5, -7),
-                (85, 5, 22, 4, -9),
-                (105, 9, 20, 3, -10),
-                (122, 11, 18, 2, -9),
-                (132, 12, 12, 0, -6),
-            ],
-            12,
-            s,
-        )
-
-
 def small_carvings():
     m = Block("lantern", 1, 81)
     m.lathe(
@@ -760,11 +676,12 @@ def create_library():
         tree("pine" + str(i), True)
         tree("ash" + str(i), False, True)
     hedges()
-    statue()
     small_carvings()
     fittings()
     from quay import wares
     wares()
+    import mesh, figures
+    figures.make(mesh.people)
     for key in list(models):
         if models[key].mode == 16:
             for far in (True, False):
@@ -819,6 +736,8 @@ def replace(zone, key, x, h, z, size, flip):
         place(zone, "quartz", x, h, z, size, turn)
     elif key == "bell":
         place(zone, "chime", x, h, z, size)
+    elif key in ('votive','fire0','wheat') or key.startswith(('grass','bloom')):
+        place(zone, key, x, h, z, size, turn)
     elif key == "angel":
         direction = 0
         if zone == 3:
@@ -835,8 +754,7 @@ def replace(zone, key, x, h, z, size, flip):
     elif key.startswith("grave"):
         place(zone, "stone" + key[-1], x, h, z, size, 0.32 * sin(turn))
     else:
-        return False
-    return True
+        raise KeyError("No solid for "+key)
 
 
 def write():
@@ -844,6 +762,7 @@ def write():
     data = bytearray(struct.pack("<I", len(models)))
     names = list(models)
     for name, m in models.items():
+        assert len(name.encode())<16 and m.faces, name
         data.extend(struct.pack("<16s3I", name.encode(), m.mode, m.reach, len(m.faces)))
         for k in range(3):
             a = np.array([face[k] for face in m.faces], dtype="<f")

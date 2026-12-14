@@ -11,7 +11,7 @@ from scipy.spatial import cKDTree
 
 # Each row reads out of cold shadow into sunlight. The top ten are also per-species leaf ramps.
 greens = [
-    "0f1525 121f2b 112e30 183e31 255238 396436 557e34 749636 90b340 b6ce52 dddd72 fff2aa",
+    "0f1529 102134 122c3b 184136 285437 346438 468540 65a638 91c740 bde34c e8f87d fff2aa",
     "0c1221 101b2c 132636 183949 184549 225954 306f5a 458459 619a64 81b969 b0cf73 e5ec96",
     "1e1426 361e2a 542c2a 683c25 824621 a45823 bf7320 dc9229 febd46 fdd65d ffe17e fef2ad",
     "160f25 25162c 421a2d 62202a 7f2728 9a3221 b74521 cf5927 ed7631 fb993b ffbe5d fbe495",
@@ -22,34 +22,20 @@ greens = [
     "171929 18232b 192f2d 223e30 385431 48682f 5d8238 749538 90ad45 b8c655 d9d779 fdebaf",
     "181126 25182d 411c2c 5c252d 7e3527 904324 a55323 b9672b d18134 e89a43 fcb959 fadd80",
 ]
+# Ten eight-ink strips shared by every world material. Brightest chips
+# are reserved for glass, bells, eyes and open sky. Source mixtures above
+# are not extra display colours. No random dithering between two inks.
 ramps = [
-    "040410 090918 101027 131231 1d1842 221e57 2d2c72 373982 48569a 5c75b8 89a4db b8d0f7",
-    "13081b 270b27 450f29 731333 9a162e c73444 f3555c ff7061 ff9786 ffccc4 ffe1dc fffdf1",
-    "150e26 201337 2e214a 482c5b 764973 a15e8c d7799a e695ad f6acbc ffd5c9 fff7e4",
-    "0a0d1d 0a1826 112431 19383a 1b4732 246333 34843c 57aa4b 8cce4d c1e366 fff4c1",
-    "161b3f 1e2955 292f76 374d92 455fc0 857cc6 9b84d4 c2b6e6 e6d7fc",
-    "080819 0e0d1b 121120 171423 1b1827 1f1b2b 262032 30293a 3f3544 554653 655466 837181 a58a91 dcb5ad f9e0c8",
-    "090b1d 0f1122 141727 191e30 1f2436 282d41 32374d 3c4459 4f5569 64708b 8895ab a6b8cc d3dee3 f5eeea",
-    "100e1e 17101e 1f1622 271c27 36212a 462a2c 5b352f 774432 965535 b6693c cd804c eba261 f8c887 ffe8bf",
-    "181121 221421 301725 431a26 602028 852728 a1322a be432a de5e2d f77f3b fba55a ffc27c fde3ab fff6d4",
-    "150f20 201223 381627 58182e 771632 951734 b62537 d53938 ed5a45 f48c60 fcb380 f9dbb3",
-    "110f1f 1d1429 2b1a30 3a2238 4e2b3c 633041 7b384a 9b4654 ba5c59 d07969 e29980 f2b895 fbd1ac",
-    "161328 231a32 35203e 472a49 5a354e 724555 915b62 a56873 ba807a dba091 f5c2a5 fed6b2",
-    "191724 24202c 30262d 403035 513c39 654940 785444 906145 a47552 b58861 cd9767 dda974 e8bc82 f3ce94 ffe2ae",
-    "1e192a 2a222d 3b2e34 4b3939 59453f 6a5549 846854 9c795e af916c bfa079 cfaf83 e3c396 efdaa8 f5e2c2",
-    "1d1623 2a2126 3f3225 574329 775727 987033 b38a43 cea54c ecbd55 ffd676 ffe794 fff4bc fffbe2",
-    "171a27 272732 3c373e 50474a 68585c 796968 908179 a39484 bcab95 d4bea7 e1d0b8 eee0c9",
-    "111924 192330 242e3a 2e3d45 374b50 41585a 506a6b 6a8283 859d99 9db4ae c5d3c7 e7eee0",
-    "171626 20202a 282c28 383d2b 4c532e 626938 757f3c 8b9242 a5a44b beaf5a dec878 f7dc9b",
-    "15222b 1c302f 263f32 365638 49663a 5a763e 6e8d47 83a14b 9bba60 b3ce75 d4d889 ede59f",
-    "151923 24212a 36302f 504036 68503b 865f3a a87739 b88b42 d1a14f eabb6b f8d98a ffe9be",
-    "0a1323 0c1d2d 11293a 143444 1b4653 1e5961 28716f 448a84 539f9b 76b7ab 9fd3bd cce9cf",
-    "091227 0b2134 10304a 13445c 12596e 167287 1a9297 23adac 36c9c4 59e3d8 8bf7e4 d3fff4",
-    "0d1225 122139 19334a 224864 2b5f77 33748b 4388a4 54a2b7 70bbcc 8acddd b3dee5 d4f1e8",
-    "101627 1b2539 243852 334966 445e77 53738d 6b8fa6 86a6b9 9fbed0 c4d4de e8efef ffffe6",
-    "16172d 1c2444 29355c 324a79 395f93 437bb2 4b93c2 5bacd9 77c1e6 96d8f1 c0e8f9",
-    "141124 211c3a 30264e 473765 635282 816f9a 9a89aa b99eb9 d1b6be eed1bd ffdabe",
-    "1c2138 273553 344566 435883 5c72a0 708bc4 889cd5 9fafe0 b5bfdf d4cfe2 eddee3 fef1d3",
+    "090b1d 10152b 181e39 232e52 394374 525e97 707fc3 99ade1",
+    "131020 211528 332137 533149 79475b ab6478 e69396 ffbdad",
+    "2a1425 52182d 872039 b72b40 e24948 ff7260 ff9968 ffd38e",
+    "361d26 623134 8c4530 b55a32 db8037 f6a948 ffd968 ffee98",
+    "453140 69505a 94675e b88968 d0a875 e4c896 f4e3b0 fffad8",
+    "1b2232 30364a 46536a 637384 879795 a8b7b7 c5d5cf e2ebe2",
+    "0c1c31 113344 174947 216050 348054 55a147 83c744 b0e157",
+    "222c39 294132 416038 638032 8e9e37 bdc650 daed7b ecf99e",
+    "132341 1b3859 285574 377899 3b9bdd 63bcf3 96dafa d2f4fd",
+    "143344 21596c 298488 41afb0 57d6d4 89ebdc c6fdf4 fffdf3",
 ]
 
 
@@ -57,7 +43,9 @@ def colors():
     leaf = np.array([pal(row) for row in greens], dtype="uint8")
     img = Image.fromarray(leaf)
     img.save(art / "leafinks.png")
-    palette = np.array(list(dict.fromkeys(pal(" ".join(ramps + greens)))), dtype=float)
+    palette = np.array(list(dict.fromkeys(pal(" ".join(ramps)))), dtype=float)
+
+    assert len(palette) == 80
 
     def percept(a):
         z = a / 255
@@ -251,13 +239,19 @@ def decorate(tile, tiles):
                 tint(c, r.uniform(0.77, 1.18)),
             )
         tile(k, m)
-    m = (
-        Image.open(art / "sky.png")
-        .convert("RGB")
-        .crop((190, 65, 415, 265))
-        .resize((64, 64), Image.Resampling.NEAREST)
-    )
+    # Framed miniature: the three bells at the mouth of the river.
+    m = Image.new("RGB", (64,64), col("7899ac"))
     d = ImageDraw.Draw(m)
+    d.ellipse((31,10,47,26),"#fff2b2")
+    d.polygon([(4,28),(21,16),(40,27),(53,19),(62,28),(61,45),(5,45)],"#515373")
+    d.rectangle((4,36,59,61),"#36818a")
+    for x in [19,27,37]:
+        h=13 if x==27 else 19
+        d.rectangle((x-3,h+4,x+3,38),"#2a233d");d.rectangle((x,h+6,x+3,36),"#ecb774")
+        d.polygon([(x-4,h+5),(x,h-4),(x+4,h+5)],"#a43c3b")
+    for j in range(6):
+        d.line((42-2*j,38+j*2,49-j,38+j*2),"#f4ca8b")
+    d.polygon([(3,26),(12,34),(31,36),(46,41),(21,43),(8,51),(42,59),(8,59)],"#183347")
     for i, c in enumerate(pal("2a1823 64322e be7736 552426 432427 a76437 211827")):
         d.rectangle((i, i, 63 - i, 63 - i), outline=c)
     tile(51, m)

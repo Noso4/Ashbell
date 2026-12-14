@@ -8,15 +8,13 @@ import rooms
 def tree(name, x, z, h, big=True):
     a = name not in ("ash", "thorn")
     t = "oak" if name == "oak" else name
-    sprite(
+    detail(
         t,
         x,
         y(x, z) - 0.12,
         z,
         h,
-        reach=183 if h > 6 else 108,
         flip=R(0, 1) == 0,
-        kind=6,
     )
     if big:
         cyl(x, z, max(0.2, h * (0.025 if name in ["fir", "spruce"] else 0.042)))
@@ -279,7 +277,7 @@ def crossing(x, wood=False):
             c = z + 10 * e
             if not wood:
                 jamb(a, 0.7, c, 1, 1, 4, 2)
-                sprite("angel", a, 4.91, c, 2.46, flip=s == 1)
+                detail("angel", a, 4.91, c, 2.46, flip=s == 1)
             else:
                 face(a, -0.5, c, 0.47, 0.47, 5.27, 24)
             lamp(a - 0.37 * s, 4.24, c + 0.44 * e, 6, sz=0.76)
@@ -326,7 +324,7 @@ def well(x, z):
             (2, 1),
         )
     beam((x - 2, h + 3.45, z), (x + 2, h + 3.45, z), 0.24, 6)
-    sprite("chain", x, h + 1, z, 2.44)
+    detail("chain", x, h + 1, z, 2.44)
     lamp(x, h + 1.51, z, 5.2)
     top(x, z, 2.7, 2.33)
 
@@ -336,12 +334,12 @@ def altar(id, x, z, name):
     prism(x, h - 0.42, z, 1.22, 1.24, 0.63, 2, 9)
     prism(x, h + 0.18, z, 1.1, 0.68, 0.53, 3, 9)
     prism(x, h + 0.68, z, 0.79, 0.88, 0.18, 14, 8)
-    sprite("angel", x, h + 0.73, z, 2.71)
+    detail("angel", x, h + 0.73, z, 2.71)
     cyl(x, z, 0.8)
     glow(x, h + 1.53, z + 0.48, 1.26, True)
     light(x, h + 1.42, z + 0.66, -5.81)
     for s in [-1, 1]:
-        sprite("votive", x + s * 0.87, h + 0.19, z + 0.34, 0.36)
+        detail("votive", x + s * 0.87, h + 0.19, z + 0.34, 0.36)
         glow(x + s * 0.83, h + 0.49, z + 0.37, 0.68)
     top(x, z, 2, 1.4)
     obj("altar", id, x, z + 0.91, name)
@@ -454,14 +452,12 @@ def village():
         (-9.62, 63.46),
         (6.41, 55.1),
     ]:
-        sprite(
+        detail(
             pick(["briar", "rose", "rose"]),
             x,
             y(x, z) - 0.12,
             z,
             U(1.09, 1.73),
-            reach=76,
-            kind=6,
         )
     for t, a, c, h in [
         ("oak", 7.18, 83.18, 10.05),
@@ -499,7 +495,7 @@ def village():
         x = U(-74, -40)
         z = U(61, 74)
         if not roads.getpixel(ip(x, z)):
-            sprite("wheat", x, y(x, z) - 0.16, z, U(0.99, 1.54), reach=69, kind=6)
+            detail("wheat", x, y(x, z) - 0.16, z, U(0.99, 1.54))
 
 
 # Add exposed toes on the distant rim *after* planting. Adding them earlier
@@ -648,7 +644,7 @@ def wild_land():
         h = y(a, b)
         if j < 3:
             for s in [-1, 1]:
-                sprite(
+                detail(
                     "grave" + str(R(0, 2)),
                     a - 0.71 * s,
                     h - 0.09,
@@ -778,8 +774,8 @@ def furnish():
         ]
     ):
         id = "wild" + str(i)
-        sprite("bloom4", x, y(x, z) - 0.05, z, 0.77, reach=47)
-        obj("herb", id, x, z, "Звездоцвет", dy=0.54)
+        detail("bloom4", x, y(x, z) - 0.05, z, 0.77)
+        obj("herb", id, x, z, "Звездоцвет", dy=0.)
         glow(x, y(x, z) + 0.48, z, 1.16, True)
         clear(x, z, 0.96, 0.91)
     for k, x, z in [
@@ -921,7 +917,6 @@ def wilderness():
         b = biome(x, z) + U(-0.083, 0.07)
         c = U(0, 1)
         size = U(0.28, 0.78)
-        r = 41
         if c < 0.136 and not bg and d > 1.42:
             t = (
                 pick(["briar", "rose", "bracken"])
@@ -929,12 +924,10 @@ def wilderness():
                 else pick(["briar", "cinder", "cinder"])
             )
             size = U(0.69, 1.77)
-            r = 63
             top(x, z, size * 0.77, size * 0.55, 153)
         elif c < 0.217:
             t = pick(["stones", "rubble"])
             size = U(0.16, 0.56)
-            r = 46
         elif c < 0.48 and b < 0.34:
             t = pick(["bloom0", "bloom1", "bloom2", "bloom2", "bloom3"])
             size = U(0.34, 0.72)
@@ -946,7 +939,7 @@ def wilderness():
             size *= 0.67
         if i > 49000 and i < 51500 and d > 1.83 and c > 0.29:
             continue
-        sprite(t, x, h - size * 0.173, z, size, reach=r, flip=R(0, 1) == 0, kind=6)
+        detail(t, x, h - size * 0.173, z, size, flip=R(0, 1) == 0)
         n += 1
     print("understorey", n)
 

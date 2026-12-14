@@ -242,7 +242,7 @@ def stronghold():
         brazier(x + s * 3, -92, scale=1.67, rad=9)
         for a in [-79, -85, -91]:
             prism(x + s * 13, h, -0 + a, 1.4, 0.96, 1.76, 3, 7)
-            sprite("angel", x + s * 13, h + 1.7, a, 5.2)
+            detail("angel", x + s * 13, h + 1.7, a, 5.2)
             cyl(x + s * 13, a, 1.35)
     arch(x, h, -71.4, 5.62, 8.2, 2.2, 3, roof=11)
     face(x, h + 10.8, -71, 9, 2.3, 0.54, 3, 2.54, 1.39)
@@ -354,11 +354,11 @@ def manor():
             if j < 3:
                 panel(xx + 2 * side, h, -7, 4.1, 2.85, 36)
                 block(xx + 2 * side, -7, 4, 0.25)
-        sprite("angel", x + side * 4.26, h + 3.2, -7, 2.7, flip=side > 0)
+        detail("angel", x + side * 4.26, h + 3.2, -7, 2.7, flip=side > 0)
         lamp(x + side * 4.26, h + 2, -6.5, 4.72)
         for z0 in [-12, -32]:
             for j in (0, 1):
-                sprite("rose", x + side * (6 + 2 * j), h - 0.15, z0, 1.56)
+                detail("rose", x + side * (6 + 2 * j), h - 0.15, z0, 1.56)
 
 
 def monastery():
@@ -382,7 +382,7 @@ def monastery():
             if i % 2 == 1:
                 panel(x + 10.8 * s, h + 5, z + 3.2, 2.3, 3.88, 37, 1)
         face(x + 10.8 * s, h - 0.2, -79, 1.12, 31, 0.86, 2)
-        sprite("angel", x + 4.7 * s, h + 0.02, -91, 4.6, flip=s < 0)
+        detail("angel", x + 4.7 * s, h + 0.02, -91, 4.6, flip=s < 0)
         cyl(x + 4.7 * s, -91, 0.7)
         tower(x + 12.86 * s, h, -93, 2.74, 14 if s < 0 else 10, 2, 0)
         jamb(x + 7.5 * s, h, -64, 1.2, 1.2, 6.2, 2)
@@ -399,8 +399,8 @@ def monastery():
         for s in (-1, 1):
             jamb(a + s * 1.28, h, b, 0.34, 0.45, 4.24, 2)
             beam((a - 1.6, h + 4.2, b), (a + 1.6, h + 4.2, b), 0.32, 26)
-        sprite("chain", a, h + 3.35, b, 0.9)
-        sprite("bell", a, h + 3.7 - (i + 2) * 0.42 - 1.16, b, 1.18 + 0.42 * (i + 2))
+        detail("chain", a, h + 3.35, b, 0.9)
+        detail("bell", a, h + 3.7 - (i + 2) * 0.42 - 1.16, b, 1.18 + 0.42 * (i + 2))
         top(a, b, 2.4, 1.8)
         glow(a, h + 2.21, b + 0.67, 1.3)
         light(a, h + 2.3, b + 1.6, 4.1)
@@ -416,7 +416,7 @@ def monastery():
         a = x + U(-9, 9)
         b = U(-89, -68)
         if abs(a - x) > 3:
-            sprite(
+            detail(
                 pick(["rubble", "grass0", "briar", "stones"]),
                 a,
                 h - 0.06,
@@ -444,7 +444,7 @@ def necropolis():
             for a in range(3):
                 xx = x + t * (6.05 + 3 * a) + U(-0.38, 0.38)
                 zz = z + 10.2 + 2.47 * j + U(-0.4, 0.4)
-                sprite("grave" + str(R(0, 2)), xx, y(xx, zz) - 0.1, zz, U(1.02, 2.15))
+                detail("grave" + str(R(0, 2)), xx, y(xx, zz) - 0.1, zz, U(1.02, 2.15))
                 top(xx, zz, 0.84, 0.56)
         panel(x + t * 3.1, h + 2, z + 4.66, 2.12, 4.3, 37)
         face(x, h + 6.7, z, 11.6, 10.2, 0.38, 14)
@@ -478,4 +478,4 @@ def necropolis():
                 panel(a + t * 2, h - 0.2, 74, 3.9, 2.7, 36)
                 block(a + t * 2, 74, 4, 0.34)
         lamp(x + t * 3.4, h + 1.9, 74.55, 4)
-        sprite("angel", x + t * 3.4, h + 2.84, 74, 2.33, flip=t == 1)
+        detail("angel", x + t * 3.4, h + 2.84, 74, 2.33, flip=t == 1)

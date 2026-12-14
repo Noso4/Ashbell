@@ -417,7 +417,7 @@ def stairs(a, b):
         panel(c, 0.58, end + 0.262, 0.62, 1.35, 20 if q % 2 else 21)
     resting_bed(a - 1.37, -b + 1.68, high, 28)
     table(-0.65, -b + 0.724, 1.92, 0.83, high)
-    sprite("votive", -1.21, high + 0.92, -b + 0.77, 0.44)
+    detail("votive", -1.21, high + 0.92, -b + 0.77, 0.44)
     glow(-1.21, high + 1.24, -b + 0.77, 1.1)
     light(-1.0, high + 1.51, -b + 1.17, 5.3)
 
@@ -516,12 +516,12 @@ def make_room(i):
                 21 if i < 18 else 20,
             )
     if i in [16, 18]:
-        sprite("angel", 0, 0.12, -b + 0.73, 3.81)
+        detail("angel", 0, 0.12, -b + 0.73, 3.81)
         cyl(0, -b + 0.73, 0.69)
         light(0.2, 2, -b + 1.64, -5.0)
     if i == 18:
-        sprite("chain", 0, 4.18, -2.0, 1.91)
-        sprite("bell", 0, 2.1, -2.0, 2.27)
+        detail("chain", 0, 4.18, -2.0, 1.91)
+        detail("bell", 0, 2.1, -2.0, 2.27)
     if i in [3, 8, 9]:
         for j in range(4):
             panel(
@@ -541,7 +541,7 @@ def make_room(i):
             u = a - 1.06
             z = 2.13 + j * 0.541
             prism(u, 0, z, 0.201, 0.27, 0.461, 42, 7, 1.4)
-            sprite("rose" if j % 2 else "briar", u, 0.404, z, 0.734)
+            detail("rose" if j % 2 else "briar", u, 0.404, z, 0.734)
             cyl(u, z, 0.25)
         for j in range(5):
             panel(-a + 0.245, 1.15 + j * 0.27, 2.5 - j * 0.9, 1.83, 1.17, 45, 1)
@@ -556,7 +556,7 @@ def make_room(i):
         prism(x, 0, z, 1.09, 0.938, 0.71, 30, 12, 1.68)
         cyl(x, z, 1.033)
         if i == 15:
-            sprite("crystal", x, 0.66, z, 2.55)
+            detail("crystal", x, 0.66, z, 2.55)
             glow(x, 2.0, z, 4.0, True)
             light(x, 1.81, z, -6.36)
         else:
@@ -585,7 +585,7 @@ def make_room(i):
     for j in range(2 if i not in [1, 5, 6] else 5):
         x = tx - tw * 0.407 + j * 0.277
         if i in [1, 11]:
-            sprite("votive", x, 0.94, tz - 0.11, 0.44 + 0.028 * j)
+            detail("votive", x, 0.94, tz - 0.11, 0.44 + 0.028 * j)
             glow(x, 1.33, tz, 1.27)
         elif i in [6, 20]:
             prism(x, 0.92, tz - 0.22, 0.138, 0.115, 0.11, 47, 7, 0.41)
@@ -598,7 +598,7 @@ def make_room(i):
             for j in range(4):
                 x = s * 2.5 - 0.74 + j * 0.45
                 if i == 1:
-                    sprite("votive", x, 1.58, wall_z + 0.32, 0.41)
+                    detail("votive", x, 1.58, wall_z + 0.32, 0.41)
                     glow(x, 1.91, wall_z + 0.4, 1.09)
                 else:
                     bottle(
@@ -609,7 +609,7 @@ def make_room(i):
                         0.56 + 0.17 * (j % 2),
                     )
     lamp(tx - 0.37, 2.47, tz, 5.66, 0.82)
-    sprite("chain", tx - 0.37, 2.87, tz, max(1.33, roof - 2.77))
+    detail("chain", tx - 0.37, 2.87, tz, max(1.33, roof - 2.77))
     panel(
         0, 2.92 if not loft else 3.64, -b + 0.113, 1.98, 1.26, 51 if not stone else 19
     )

@@ -74,7 +74,8 @@ func place(e:Dictionary):
             e.node=world.model("cog",p,1.26,e.zone)
             gears.append(e)
         "key":
-            e.node=world.model("passkey",p,.347,e.zone)
+            e.node=world.model("passkey",p+Vector3.UP*.031,.347,e.zone)
+            e.node.rotation=Vector3(PI*.5,1.23,.0)
             e.ray=world.thing("halo",p,1.47,14,e.zone)
             keys.append(e)
 
@@ -119,7 +120,7 @@ func reset():
     rebuild_blocks()
 
 func _pose(e:Dictionary):
-    var u:=smoothstep(.0,1.,e.slide)
+    var u:=snappedf(smoothstep(.0,1.,e.slide),.125)
     if e.k=="chest":e.extra.rotation.x=-1.86*u
     elif e.k=="lever":e.node.rotation.x=.79*u
     else:
@@ -130,12 +131,7 @@ func tick(dt:float):
     if g.mode!="play":return
     time+=dt
     for e in gears:
-        if e.zone==world.zone:e.node.rotation.y=floor(time*14.)*.043
-    for e in keys:
-        if e.active and e.zone==world.zone:
-            e.node.position.y=e.spot.y+.27+.064*sin(time*2.44)
-            e.node.rotation.y=.87*sin(time*1.94)
-            e.ray.position=e.node.position
+        if e.zone==world.zone:e.node.rotation.y=floor(time*5.)*.12
     for list in [grilles,chests,mechanisms]:
         for e in list:
             if e.zone!=world.zone or e.active or e.slide>=1.:continue

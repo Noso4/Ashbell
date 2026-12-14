@@ -443,7 +443,7 @@ def orrery(x, h, z):
         prism(u, h + k - 0.68, v, 0.42, 0.687, 0.58, 14, 8)
         panel(u, h + k - 3.6, v + 0.671, 1.52, 2.76, 60)
         glow(u, h + k, v, 2.7, True)
-        sprite("crystal", u, h + k - 0.14, v, 1.01)
+        detail("crystal", u, h + k - 0.14, v, 1.01)
         cyl(u, v, 0.53)
     rect(x, h + 0.036, z, 12, 12, 63, 1, 3.0)
     rect(x, h + 0.052, z, 6, 6, 61, 1.36, 6.0)
@@ -461,15 +461,19 @@ def orrery(x, h, z):
                     prev, p, 0.181 if i == 0 else 0.101, 42 if i != 1 else 26, 1.43, 125
                 )
             if j % 4 == 2:
-                sprite("crystal", p[0], p[1] - 0.37, p[2], 0.78)
+                detail("crystal", p[0], p[1] - 0.37, p[2], 0.78)
             prev = p
-    sprite("bell", x, h + 4.73, z, 3.26)
-    sprite("chain", x, h + 7.98, z, 4.41)
+    detail("bell", x, h + 4.73, z, 3.26)
+    detail("chain", x, h + 7.98, z, 4.41)
     light(x, h + 4.38, z, -10)
     glow(x, h + 4.39, z, 5.16, True)
     for sign in [-1, 1]:
         tower(x + sign * 18, h - 1.1, z - 3, 2.65, 13.0, 3, 1.28, 19)
         brazier(x + sign * 4.35, z + 7.0, scale=0.98)
+    prism(x,h-.13,z,.53,.278,.65,42,8)  # meridian socket
+    for i in (1,2):
+        beam((x,h+12.34,z),(x,h+12.42-.8*i,z),.17,15,1.,129)
+    beam((x,h+4.52,z),(x,h+5.08,z),.13,15,1.,121)
     obj("wheel", "skywheel", x, z, dy=4.56)
     cargo("firmament", "tone", x, z, 0, name="Небесный камертон", value="sky")
     cargo("astrolabe", "cedar", x - 4, z + 5)
@@ -572,7 +576,7 @@ def viaduct():
         h = y(x, z)
         if j % 3 == 0:
             arch(x, h - 0.61, z - 1, 3.74, 4.88, 1.41, 2, broken=2)
-            sprite("angel", x - 1.63, h - 0.03, z, 2.94)
+            detail("angel", x - 1.63, h - 0.03, z, 2.94)
             panel(x - 1, h + 3.01, z - 0.18, 2.9, 2.19, 59)
         if j % 3 == 1:
             for s in [-1, 1]:
@@ -594,7 +598,7 @@ def viaduct():
         if j % 3 == 2:
             for k in range(4):
                 x1 = x + (k - 1.5) * 1.76
-                sprite(
+                detail(
                     "grave%d" % (k % 3), x1, y(x1, z - 1.21), z - 1.21, U(0.84, 1.75)
                 )
             tree("gold", x + 2.39, z - 2.62, 9.41)
@@ -639,7 +643,7 @@ def gardens():
             panel(x + 7.63 * s, h + 5.47, v, 5.55, 3.32, 59, 1)
             if j % 2 == 1:
                 tree("teal", x + 11.28 * s, v, 11.55)
-            sprite("briar", x + 6.4 * s, h, v - 0.4, 1.51)
+            detail("briar", x + 6.4 * s, h, v - 0.4, 1.51)
         tower(x + 6.31 * s, h, z - 9.32, 2.61, 12, 30, 1, 19)
         prism(x + 3.27 * s, h, z - 5, 0.56, 0.34, 4.2, 14, 6)
         cyl(x + 3.27 * s, z - 5, 0.55)
@@ -648,7 +652,7 @@ def gardens():
     arch(x, h, z - 8, 7.0, 9.91, 2, 30, broken=1)
     for j in range(5):
         rect(x, h + 0.012, z - 4.0 + j * 2.41, 3.0, 2.41, 63, 1.2, 2.4)
-    sprite("angel", x, h, z - 5, 4.22)
+    detail("angel", x, h, z - 5, 4.22)
     light(x, h + 2.36, z - 3, -7.0)
     cargo("pilgrims", "tone", x, z - 1, name="Камертон прилива", value="tide")
     cargo("spring_jar", "water", x + 3.71, z - 1.16)
@@ -667,7 +671,7 @@ def gardens():
             u = x + s * (5.3 + 0.51 * sin(j))
             tree("copper" if j % 3 else "gold", u, a, U(11.5, 15.1))
             lamp(u - s, h + 7.44, a, 5.6, 0.85)
-            sprite("briar", u - s * 0.49, 19.8, a, 1.82)
+            detail("briar", u - s * 0.49, 19.8, a, 1.82)
         if j % 2:
             festoon((x - 5, 25.6, a), (x + 5, 25.6, a), 1.49, j)
     tower(140, 19.0, -169.0, 3.84, 13.0, 2, 0.8)
@@ -685,7 +689,7 @@ def gardens():
             prism(b, u - 0.75, a, 1.11, 0.712, 6.32, 30, 8, 1.97)
             cyl(b, a, 0.821)
             prism(b, u + 5.43, a, 0.831, 1.17, 0.53, 14, 8)
-            sprite("crystal", b, u + 5.97, a, 1.71)
+            detail("crystal", b, u + 5.97, a, 1.71)
             glow(b, u + 6.42, a, 3.17, True)
             if not j % 2:
                 lamp(b - s, u + 1.88, a, 6.0, 0.781)
@@ -725,8 +729,8 @@ def foundry():
             cyl(b, a, 0.9)
             flame(b, h + 1.34, a, 0.74, 5.38)
     rect(x, h + 0.017, -58.0, 6.0, 6.0, 63, 1.18, 2.0)
-    sprite("bell", x, 14.62, -59, 3.14)
-    sprite("chain", x, 17.7, -59, 0.91)
+    detail("bell", x, 14.62, -59, 3.14)
+    detail("chain", x, 17.7, -59, 0.91)
     cargo("forge", "tone", 157, -58.0, name="Камертон жара", value="heat")
     cargo("forge_jar", "oil", 161.26, -54)
     cargo("forge_jar2", "oil", 153.2, -54.3)
@@ -772,7 +776,7 @@ def perfume():
                 1.24,
             )
         for i in range(6):
-            sprite("rose", x - 1.37, 7.85, 153.28 + i * 0.79, 1.296)
+            detail("rose", x - 1.37, 7.85, 153.28 + i * 0.79, 1.296)
     for u, c in [(-103.0, 166.0), (-85.0, 166.0), (-91.0, 161.0)]:
         lamppost(u, c)
     clear(-94, 163, 12, 11)
@@ -807,14 +811,12 @@ def perfume():
         z = U(152.0, 178.0)
         if abs(x + 94) < 6 or abs(z - 160) < 2 or roads.getpixel(ip(x, z)) > 100:
             continue
-        sprite(
+        detail(
             "bloom3" if j % 3 else "bloom0",
             x,
             y(x, z) - 0.11,
             z,
             U(0.47, 0.85),
-            reach=43,
-            kind=6,
         )
 
 
@@ -850,7 +852,7 @@ def first_street():
             if j == 7:
                 continue
             prism(a, h - 0.078, b, 0.321, 0.41, 0.584, 42, 8, 1)
-            sprite("rose", a, h + 0.51, b, 1.42)
+            detail("rose", a, h + 0.51, b, 1.42)
     booth(-5.24, 72.82, 4, True)
     booth(6.62, 68.9, 5, True)
     cargo("first_weight", "cedar", 2.97, 94.41)
@@ -1108,15 +1110,16 @@ def weights_hall():
     cargo("water_carafe", "water", -9.81, 0.44)
     cargo("tithe", "purse", -7.64, 10.99, 0.94, owned=True)
     cargo("bounty", "purse", 5.16, -14.0, owned=True)
+    beam((-3.37,2.49,-2.73),(-3.37,10.8,-2.73),.081,23,.97)
     cargo("alarum", "gong", -3.37, -2.73, name="Сигнальная цепь")
     lamp(-11.61, 2.34, -3.71, 6.42, 0.86)
     lamp(11.6, 4.81, -2.0, 6.27, 0.68)
     rooms.table(0.0, -12.44, 3.91, 1.89)
     cargo("register", "register", 0, -11.92, 0.93, name="Книга долгов", owned=True)
-    sprite("votive", -1.0, 0.947, -12.51, 0.69)
+    detail("votive", -1.0, 0.947, -12.51, 0.69)
     light(-0.26, 2.38, -12.39, 5.94)
     rose(0, 6.41, -15.86, 2.96)
-    sprite("angel", 0, 0.0, -14.75, 3.7)
+    detail("angel", 0, 0.0, -14.75, 3.7)
     cyl(0, -14.72, 0.54)
     obj(
         "memento",
@@ -1183,8 +1186,8 @@ def extra_furnishings():
                     x = s * (2.32 + j * 0.73)
                     h = level - 0.31
                     z = b - 0.519
-                    sprite("chain", x, h - 1.31, z, 1.41)
-                    sprite("rose" if i != 4 else "briar", x, h - 1.56, z, 0.924)
+                    detail("chain", x, h - 1.31, z, 1.41)
+                    detail("rose" if i != 4 else "briar", x, h - 1.56, z, 0.924)
         if i in (0, 21, 22, 26):
             wall_z = -0.73 if loft else -b + 0.27
             for j in range(3):

@@ -1,0 +1,625 @@
+"""Veyran miniature theatre. +Z is forward and Y=0 the sole of the boot.
+
+Each part is a solid. Its faces carry a flat ink and the joint which owns it.
+Rig in world.gdshader: chest 0, arms ±1, boots ±2, hood 3, wings ±4,
+hem 5. All figures of one pose share a material, not geometry or a bearing.
+"""
+
+from math import sin, cos, pi
+from functools import lru_cache
+from carving import V, X, Y, Z, TAU, Block, direction, unit
+from townsfolk import swatch, livery
+import numpy as np
+
+
+@lru_cache(None)
+def rgb(code):
+    return np.array(tuple(bytes.fromhex(code.strip("#")))) / 255
+
+
+class Effigy(Block):
+    joint = 0
+
+    def q(self, points, k, shade=1, uv=None):
+        r, g, b = np.minimum(1, rgb(k) * shade)
+        self.faces.append((points, [(r, g)] * 4, [(b, self.joint)] * 4))
+
+    def layers(self, rows, colors, n=8):
+        """Rings (height, half width, half depth, offset x,z) joined over flat facets."""
+        rings = []
+        for y, w, d, *rest in rows:
+            x, z = rest or (0, 0)
+            rings.append(
+                [
+                    V(x + sin((i + 0.5) * TAU / n) * w, y, z + cos((i + 0.5) * TAU / n) * d)
+                    for i in range(n)
+                ]
+            )
+        for j, (a, b) in enumerate(zip(rings, rings[1:])):
+            k = colors[j] if isinstance(colors, list) else colors
+            for i in range(n):
+                shade = [1.13, 1.04, 0.84, 0.72, 0.69, 0.76, 0.89, 1.09][round((i + 1) * 8 / n) % 8]
+                self.q([a[i - 1], a[i], b[i], b[i - 1]], k, shade)
+        for h, v in [(0, 0.59), (-1, 1.16)]:
+            if not rows[h][1]:
+                continue
+            k = colors[h] if isinstance(colors, list) else colors
+            r = rings[h]
+            for i in range(1, n - 1, 2):
+                self.q([r[0], r[i], r[i + 1], r[(i + 2) % n]], k, v)
+
+    def stone(self, p, w, h, d, k, n=5):
+        x, y, z = p
+        self.layers([(y - h, 0, 0, x, z), (y, w, d, x, z), (y + h, 0, 0, x, z)], k, n)
+
+    def cord(self, ridge, r, c, n=4):
+        for i, (a, b) in enumerate(zip(ridge, ridge[1:])):
+            self.span(V(*a), V(*b), r[i] if isinstance(r, list) else r, c, n=n)
+
+    def vane(self, a, b, w, d, c):
+        # A feather with two faces and a narrow spine. No alpha test.
+        a, b = V(*a), V(*b)
+        axis = unit(b - a)
+        r = unit(np.cross(Z, axis)) * w
+        p = a + (b - a) * 0.42
+        ring = [p + r, p + Z * d, p - r, p - Z * d]
+        for i in range(4):
+            self.q([a, ring[i - 1], b, ring[i]], c, [0.76, 1.14, 0.95, 0.68][i])
+
+
+COAL = "141126"
+TEAR = "56ede4"
+GILT = "f1b75d"
+LIGHT = "ffebae"
+BRONZE = "a36434"
+BOOT = "442333"
+WINE = "8a2534"
+MOSS = "28714b"
+RUST = "cc633b"
+FROST = "abbfcd"
+SILVER = "4d617b"
+MILK = "dfc994"
+
+
+def sitter(key, style=0):
+    m = Effigy(key, 18, 71)
+    keeper = key == "roadkeeper"
+    smith = key == "miller"
+    bride = key == "widow"
+    king = key == "lord"
+    shade = key == "revenant"
+    enemy = king or shade
+    guard = not enemy and style == 3
+    long_dress = bride or style in (0, 2, 5)
+    beard = smith or (style in (1, 4) and key not in ("roan", "brin"))
+    if key in livery:
+        cols = swatch(livery[key])
+        coat, hair, flesh = cols[:7], cols[7:14], cols[14:]
+    else:
+        coat = (
+            "101427 192339 24345b 385483 63769c 8cbac8 cbe1d7"
+            if bride
+            else "101428 191f31 233c4a 316577 4c9982 9ace9d f0d598"
+            if smith
+            else "120f21 27172f 431f3b 72233c a1354b dc5336 f78c38"
+            if enemy
+            else "191026 32152b 702039 ae2935 d84430 f76e34 ffbe59"
+        ).split()
+        hair = (
+            "171429 2b2544 415479 7382a3 acbac7 c5dde1 f8f3dd"
+            if not keeper
+            else "311229 431823 842533 b04432 db6734 fea83d ffeaaa"
+        ).split()
+        flesh = (
+            "160e23 282042 68547c a386ac dbb7b6 e7d2c7 fce9cf"
+            if bride
+            else "220d1d 462236 8e4230 b96243 e58958 ffb878 ffd7a7"
+        ).split()
+    piping = FROST if bride else GILT
+    for s in (-1, 1):
+        m.joint = s * 2
+        x = 0.065 * s if not enemy else 0.096 * s
+        # Heel below the datum so a resting boot still meets a sloping road.
+        m.layers(
+            [
+                (-0.021, 0.049, 0.084, x, 0.023),
+                (0.026, 0.049, 0.084, x, 0.023),
+                (0.07, 0.042, 0.046, x, 0),
+                (0.195, 0.05, 0.051, x, 0),
+                (0.216, 0.053, 0.052, x, 0),
+                (0.452, 0.058, 0.061, x, 0),
+            ],
+            [COAL, BOOT, BOOT, BRONZE, coat[1]],
+            6,
+        )
+        m.box(V(x, 0.085, 0.042), 0.032, 0.022, 0.011, piping)
+    m.joint = 5
+    skirt = 0.037 if long_dress else (0.232 if not enemy else 0.154)
+    radius = 0.187 if long_dress else 0.155
+    m.layers(
+        [
+            (skirt, radius, 0.129),
+            (skirt + 0.028, radius, 0.129),
+            (0.36, 0.145, 0.115),
+            (0.503, 0.111, 0.086),
+        ],
+        [coat[4], coat[2], coat[3]],
+        12,
+    )
+    # Gold edging, pleats and apron. The folds wrap all the way around the body.
+    for j in range(10):
+        t = j * TAU / 10
+        a = direction(t)
+        v = a * V(radius, 0, 0.133) + Y * (skirt + 0.014)
+        m.vane(a * V(0.114, 0, 0.091) + Y * 0.479, v, 0.024, 0.016, coat[1 if j % 3 == 2 else 3])
+        if long_dress:
+            m.stone(v + Y * 0.026, 0.01, 0.018, 0.009, piping)
+    if style in (1, 2, 4) and not enemy:
+        m.layers(
+            [
+                (skirt + 0.03, 0.096, 0.013, 0, 0.119),
+                (0.355, 0.088, 0.018, 0, 0.109),
+                (0.49, 0.081, 0.018, 0, 0.078),
+            ],
+            "ddac77" if style == 2 else "7e4432",
+        )
+    m.joint = 0
+    m.layers(
+        [
+            (0.452, 0.123, 0.094),
+            (0.489, 0.125, 0.097),
+            (0.515, 0.119, 0.093),
+            (0.648, 0.158, 0.113),
+            (0.703, 0.162, 0.107),
+            (0.756, 0.068, 0.061),
+        ],
+        [BOOT, BRONZE, coat[3], coat[4], coat[2]],
+    )
+    m.box(V(0, 0.456, 0.086), 0.064, 0.05, 0.016, GILT)
+    m.box(V(0, 0.465, 0.1), 0.037, 0.028, 0.009, BOOT)
+    m.cord([(-0.146, 0.699, 0.068), (0, 0.594, 0.115), (0.101, 0.51, 0.084)], 0.019, BOOT)
+    m.layers(
+        [(0.694, 0.174, 0.128), (0.736, 0.137, 0.117), (0.757, 0.108, 0.096)], [coat[2], coat[4]], 10
+    )
+    for s in (-1, 1):
+        m.cord([(0.136 * s, 0.702, 0.078), (0.071 * s, 0.676, 0.103), (0, 0.649, 0.117)], 0.008, piping)
+    m.stone(V(0, 0.652, 0.123), 0.041, 0.057, 0.019, piping)
+    m.stone(V(0, 0.652, 0.14), 0.024, 0.036, 0.009, TEAR if not enemy else "fd5136")
+    if style in [0, 3, 5] or enemy:
+        m.joint = 5
+        m.layers(
+            [
+                (0.063 if not enemy else 0.028, 0.207, 0.047, 0, -0.142),
+                (0.114, 0.211, 0.053, 0, -0.138),
+                (0.477, 0.148, 0.036, 0, -0.11),
+                (0.69, 0.179, 0.051, 0, -0.08),
+            ],
+            [coat[3], coat[1], coat[2]],
+        )
+        for j in range(-3, 4):
+            m.vane(
+                (j * 0.036, 0.672, -0.126),
+                (j * 0.066, 0.048 + 0.039 * (j % 2), -0.185),
+                0.037,
+                0.025,
+                coat[3 if j % 2 else 2],
+            )
+        m.stone(V(0, 0.516, -0.155), 0.044, 0.093, 0.011, piping)
+        m.stone(V(0, 0.515, -0.168), 0.026, 0.06, 0.01, coat[2])
+    else:
+        m.box(V(-0.027, 0.361, -0.118), 0.23, 0.202, 0.096, BOOT)
+        m.box(V(-0.027, 0.46, -0.125), 0.233, 0.097, 0.109, "914332")
+        m.box(V(-0.026, 0.441, -0.189), 0.048, 0.05, 0.02, GILT)
+    # Arms have independent joints. A puffed shoulder hides the seam at full extension.
+    for s in (-1, 1):
+        m.joint = s
+        x = 0.165 * s
+        out = 0.219 * s if enemy else 0.18 * s
+        hand = 0.128 * s if (bride or smith) else 0.179 * s
+        forward = 0.137 if not enemy else 0.164
+        m.layers(
+            [
+                (0.42, 0.043, 0.039, hand, forward),
+                (0.474, 0.054, 0.046, out, 0.079),
+                (0.49, 0.063, 0.054, out, 0.066),
+                (0.536, 0.048, 0.047, out, 0.01),
+                (0.665, 0.067, 0.073, x, 0),
+                (0.713, 0.067, 0.089, x, 0),
+                (0.731, 0.031, 0.037, x, 0),
+            ],
+            [BOOT, piping, coat[4], coat[3], SILVER if guard else coat[2], coat[4]],
+            7,
+        )
+        m.layers(
+            [
+                (0.37, 0.032, 0.034, hand, forward + 0.023),
+                (0.398, 0.041, 0.052, hand, forward + 0.017),
+                (0.447, 0.038, 0.046, hand, forward - 0.01),
+            ],
+            [BOOT, BRONZE] if enemy or guard else [flesh[2], flesh[4]],
+            6,
+        )
+        if guard or king:
+            m.layers(
+                [
+                    (0.627, 0.088, 0.09, x, 0),
+                    (0.644, 0.092, 0.099, x, 0),
+                    (0.735, 0.08, 0.074, x, 0),
+                    (0.765, 0.029, 0.044, x, 0),
+                ],
+                [piping, SILVER if guard else "713435", BRONZE],
+                6,
+            )
+        if enemy:
+            for k in range(3):
+                m.vane(
+                    (hand + 0.025 * (k - 1), 0.39, 0.2),
+                    (hand + 0.024 * (k - 1), 0.31 + 0.008 * k, 0.252),
+                    0.014,
+                    0.011,
+                    MILK,
+                )
+                m.vane(
+                    (x, 0.66 + 0.032 * k, 0),
+                    ((0.34 - 0.034 * k) * s, 0.74 + 0.065 * k, -0.069),
+                    0.059,
+                    0.051,
+                    [coat[1], coat[3], BRONZE][k],
+                )
+        elif s > 0 and (style == 5 or smith):
+            m.layers(
+                [
+                    (0.364, 0.052, 0.046, hand, 0.115),
+                    (0.365, 0.052, 0.046, hand, 0.115),
+                    (0.56, 0.048, 0.043, hand, 0.115),
+                ],
+                MILK,
+                6,
+            )
+            m.box(V(hand, 0.514, 0.116), 0.105, 0.022, 0.086, WINE)
+    # Head, hood, tonsure and facial pixels
+    m.joint = 3
+    m.layers(
+        [
+            (0.72, 0.062, 0.052),
+            (0.772, 0.069, 0.08, 0, 0.018),
+            (0.831, 0.096, 0.105, 0, 0.018),
+            (0.914, 0.096, 0.097),
+            (0.951, 0.069, 0.072),
+        ],
+        [flesh[2], flesh[4], flesh[5], hair[1]] if not enemy else [COAL, COAL, "26152a", COAL],
+        8,
+    )
+    if enemy:
+        m.layers(
+            [
+                (0.856, 0.11, 0.105, 0, -0.02),
+                (0.943, 0.101, 0.112, 0, -0.021),
+                (0.977, 0.063, 0.083, 0, -0.01),
+            ],
+            [BOOT if king else coat[3], coat[1]],
+        )
+        for s in (-1, 1):
+            m.vane(
+                (0.11 * s, 0.907, 0.073),
+                (0.064 * s, 0.75, 0.125),
+                0.044,
+                0.026,
+                BRONZE if king else coat[2],
+            )
+            m.vane((0.125 * s, 0.875, 0.061), (0.039 * s, 0.795, 0.136), 0.038, 0.022, MILK)
+            m.vane((0.057 * s, 0.815, 0.112), (0.031 * s, 0.747, 0.173), 0.023, 0.021, "c18750")
+            m.vane((0.071 * s, 0.866, 0.124), (0.015 * s, 0.827, 0.144), 0.018, 0.01, "ff451e")
+            m.box(V(0.043 * s, 0.843, 0.144), 0.018, 0.018, 0.008, "ffe280")
+            if king:
+                m.cord(
+                    [
+                        (0.066 * s, 0.906, -0.039),
+                        (0.162 * s, 0.971, -0.014),
+                        (0.235 * s, 1.089, -0.078),
+                        (0.211 * s, 1.183, -0.106),
+                    ],
+                    [0.04, 0.034, 0.024],
+                    BRONZE,
+                    6,
+                )
+                for j in range(4):
+                    x, y, z = [
+                        (0.158, 0.969, -0.017),
+                        (0.218, 1.071, -0.064),
+                        (0.198, 1.044, -0.04),
+                        (0.22, 1.139, -0.099),
+                    ][j]
+                    a, b = [(0.138, 1.13), (0.336, 1.195), (0.323, 1.031), (0.172, 1.25)][j]
+                    m.vane((x * s, y, z), (a * s, b, z + 0.064), 0.029, 0.023, GILT)
+        m.stone(V(0, 0.806, 0.148), 0.034, 0.076, 0.022, MILK)
+        m.stone(V(0, 0.913, 0.10), 0.054, 0.119, 0.043, GILT)
+        m.stone(V(0, 0.913, 0.13), 0.023, 0.073, 0.027, "f53328")
+    else:
+        m.layers(
+            [
+                (0.735, 0.114, 0.094, 0, -0.056),
+                (0.866, 0.111, 0.095, 0, -0.053),
+                (0.931, 0.089, 0.086, 0, -0.035),
+            ],
+            hair[2] if not keeper else coat[3],
+        )
+        for s in (-1, 1):
+            m.box(V(0.041 * s, 0.846, 0.11), 0.041, 0.022, 0.009, LIGHT)
+            m.box(V(0.038 * s, 0.842, 0.118), 0.018, 0.026, 0.01, COAL)
+            m.box(V(0.043 * s, 0.87, 0.111), 0.042, 0.013, 0.009, hair[1])
+            m.box(V(0.032 * s, 0.851, 0.126), 0.008, 0.008, 0.006, TEAR)
+            m.stone(V(0.102 * s, 0.827, 0), 0.023, 0.036, 0.031, flesh[3])
+            m.vane(
+                (0.078 * s, 0.933, 0.047),
+                (0.103 * s, 0.658 if long_dress else 0.812, 0.052),
+                0.036,
+                0.049,
+                hair[3],
+            )
+            if long_dress:
+                m.stone(V(0.109 * s, 0.782, 0.049), 0.013, 0.034, 0.018, piping)
+        m.stone(V(0, 0.828, 0.118), 0.019, 0.032, 0.022, flesh[4])
+        m.box(V(0, 0.795, 0.105), 0.038, 0.01, 0.007, "903538")
+        if beard:
+            m.layers(
+                [
+                    (0.671, 0.013, 0.023, 0, 0.117),
+                    (0.763, 0.084, 0.053, 0, 0.073),
+                    (0.817, 0.09, 0.054, 0, 0.052),
+                ],
+                [hair[4], hair[3]],
+            )
+            m.box(V(0, 0.78, 0.128), 0.048, 0.012, 0.008, COAL)
+        if smith:
+            for x in (-0.041, 0.041):
+                for i in range(8):
+
+                    def lens(t):
+                        return V(x + 0.036 * sin(t), 0.85 + 0.035 * cos(t), 0.134)
+
+                    m.span(lens(i * pi / 4), lens((i + 1) * pi / 4), 0.005, GILT)
+        hood = keeper or bride or style in (0, 5)
+        main = SILVER if guard else ("e3c699" if style == 2 else coat[4])
+        m.layers(
+            [
+                (0.884, 0.118, 0.122),
+                (0.903, 0.121, 0.126),
+                (0.961, 0.107, 0.113),
+                (0.996, 0.061, 0.064, -0.01, -0.03),
+            ],
+            [piping, main, coat[3] if not guard else FROST],
+        )
+        if guard:
+            m.vane((0, 0.914, 0.075), (0, 1.104, -0.118), 0.021, 0.082, coat[4])
+        elif hood:
+            for s in (-1, 1):
+                m.vane((0.09 * s, 0.941, 0.044), (0.136 * s, 0.694, -0.017), 0.041, 0.119, coat[3])
+                m.cord(
+                    [(0.105 * s, 0.726, 0.1), (0.098 * s, 0.879, 0.115), (0.049 * s, 0.921, 0.113)],
+                    0.008,
+                    piping,
+                )
+            m.stone(V(0, 0.922, 0.126), 0.025, 0.041, 0.015, TEAR)
+        if bride:
+            for side in (-1, 1):
+                for j in range(3):
+                    m.vane(
+                        (side * (0.089 + j * 0.008), 0.861, 0.015 + j * 0.027),
+                        (side * (0.145 + j * 0.017), 0.489 + j * 0.042, -0.131 + j * 0.111),
+                        0.031,
+                        0.053,
+                        hair[5 - j],
+                    )
+                m.stone(V(0.052 * side, 0.902, 0.119), 0.013, 0.025, 0.016, TEAR)
+                m.vane((side * 0.081, 0.853, 0.106), (side * 0.054, 0.738, 0.117), 0.019, 0.012, hair[6])
+        if keeper:
+            for i in range(8):
+                m.stone(
+                    V(-0.112 + 0.018 * (i % 2), 0.795 - 0.035 * i, 0.107), 0.033, 0.039, 0.032, hair[4]
+                )
+            m.vane((-0.079, 0.921, 0.077), (-0.152, 1.039, -0.049), 0.026, 0.012, LIGHT)
+
+
+def flyers():
+    m = Effigy("moth", 18, 64)
+    m.stone(V(0, 0.497, 0), 0.155, 0.179, 0.333, COAL, 8)
+    m.stone(V(0, 0.521, 0.208), 0.107, 0.112, 0.168, WINE)
+    for s in [-1, 1]:
+        m.stone(V(0.066 * s, 0.562, 0.329), 0.039, 0.027, 0.042, "fff087")
+        m.cord(
+            [(0.045 * s, 0.563, 0.224), (0.17 * s, 0.736, 0.318), (0.14 * s, 0.766, 0.334)], 0.012, RUST
+        )
+        m.joint = 4 * s
+        for j in range(6):
+            m.vane(
+                (0.055 * s, 0.541, 0.144),
+                ((1.109 - j * 0.107) * s, 0.824 - j * 0.13, 0.02 - 0.074 * j),
+                0.177,
+                0.084,
+                [RUST, WINE, "942434", "482242", "712634", COAL][j],
+            )
+        for z in (-0.151, 0.045):
+            m.stone(V(0.563 * s, 0.559, z), 0.211, 0.176, 0.028, COAL)
+            m.stone(V(0.563 * s, 0.56, z + 0.022), 0.133, 0.127, 0.029, "ee4f38")
+            m.stone(V(0.563 * s, 0.56, z + 0.049), 0.056, 0.057, 0.018, "ffca62")
+        m.joint = 0
+    for i in range(3):
+        m = Effigy("bird" + str(i), 8, 106)
+        m.stone(V(0, 0.015, 0), 0.131, 0.117, 0.407, COAL, 6)
+        m.stone(V(0, 0.089, 0.25), 0.091, 0.094, 0.149, "23204a")
+        m.vane((0, 0.08, 0.278), (0, 0.079, 0.47), 0.052, 0.036, "be804a")
+        m.vane((0, 0, -0.054), (0, -0.119, -0.56), 0.162, 0.143, COAL)
+        for s in (-1, 1):
+            for j in range(4):
+                m.vane(
+                    (0.031 * s, 0.019, 0.134 - j * 0.053),
+                    ((0.918 - 0.068 * j) * s, [0.483, 0.094, -0.298][i] - 0.05 * j, 0.046 - j * 0.096),
+                    0.082,
+                    0.121,
+                    COAL,
+                )
+
+
+def angel():
+    m = Effigy("saint", 17, 152)
+    stone = "93a7a8"
+    dark = "45627b"
+    white = "f3debd"
+    m.layers(
+        [
+            (-0.068, 0.187, 0.153),
+            (0.027, 0.194, 0.158),
+            (0.055, 0.159, 0.121),
+            (0.086, 0.152, 0.112),
+            (0.448, 0.101, 0.084),
+            (0.619, 0.13, 0.082),
+            (0.693, 0.144, 0.09),
+            (0.773, 0.047, 0.07),
+        ],
+        [dark, white, dark, stone, stone, FROST, stone],
+        10,
+    )
+    m.layers(
+        [(0.699, 0.094, 0.081), (0.821, 0.073, 0.078), (0.922, 0.034, 0.042), (0.933, 0, 0)], dark, 9
+    )
+    m.stone(V(0, 0.8, 0.064), 0.059, 0.09, 0.055, white, 7)
+    for j in range(10):
+        a = direction(j * TAU / 10)
+        m.vane(
+            a * V(0.109, 0, 0.086) + Y * 0.542,
+            a * V(0.161, 0, 0.126) + Y * 0.049,
+            0.032,
+            0.02,
+            FROST if j % 2 else dark,
+        )
+    for s in [-1, 1]:
+        m.vane((s * 0.126, 0.661, 0.022), (0, 0.511, 0.137), 0.05, 0.05, white)
+        m.vane((s * 0.103, 0.506, 0.102), (s * 0.016, 0.675, 0.128), 0.046, 0.042, stone)
+        m.vane((s * 0.061, 0.857, 0.038), (s * 0.078, 0.71, 0.099), 0.021, 0.034, FROST)
+        m.vane((s * 0.04, 0.791, 0.101), (s * 0.011, 0.783, 0.115), 0.006, 0.004, dark)
+        for j in range(8):
+            m.vane(
+                (s * 0.105, 0.567, -0.045),
+                (s * (0.159 + j * 0.026), 0.998 - j * 0.05, -0.114 - 0.012 * j),
+                0.049,
+                0.052,
+                [stone, FROST, white][j % 3],
+            )
+        for j in range(6):
+            m.vane(
+                (s * 0.167, 0.691, -0.078),
+                (s * (0.188 + 0.033 * j), 0.143 + 0.067 * j, -0.176),
+                0.053,
+                0.066,
+                dark if j % 2 else stone,
+            )
+    m.stone(V(0, 0.588, 0.13), 0.035, 0.087, 0.027, GILT)
+    for j in range(16):
+
+        def halo(t):
+            return V(0.138 * sin(t), 0.832 + 0.142 * cos(t), -0.075)
+
+        m.span(halo(j * pi / 8), halo((j + 1) * pi / 8), 0.013, GILT)
+
+
+def sundries():
+    # Axially enclosed ember, with a dark shell and a split heart.
+    for j in range(3):
+        m = Effigy("fire" + str(j), 5, 116)
+        m.layers(
+            [
+                (-0.057, 0.087, 0.089),
+                (0.17, 0.261, 0.227),
+                (0.43, 0.19, 0.16),
+                (0.744, 0.087, 0.093, 0.07, 0),
+                (0.988, 0, 0, -0.02, 0.03),
+            ],
+            ["ffe669", "ffb021", "fc6525", "d43129"],
+            7,
+        )
+        for s in (-1, 1):
+            m.vane((s * 0.132, 0.057, 0.112), (s * 0.287, 0.58, -0.018), 0.131, 0.117, "ff731f")
+            m.vane((0.054, 0.004, s * 0.162), (-0.036, 0.624, s * 0.131), 0.134, 0.132, "fff39c")
+    # Volumetric glows are sampled on the surface of a small convex hull.
+    for j in range(2):
+        m = Block("aura" + str(j), 14 + j, 127)
+        m.lathe(
+            [(0.5 * sin(i * pi / 6), 0.5 * cos(i * pi / 6)) for i in range(-3, 4)], 0, 7, closed=False
+        )
+    m = Effigy("pollen", 8, 67)
+    m.stone(Y * 0.5, 0.341, 0.494, 0.35, TEAR, 6)
+    m = Effigy("balsam", 8, 48)
+    for i in range(7):
+        s = direction(i * 2.4)
+        top = s * 0.31 + Y * (0.48 + 0.196 * sin(i))
+        m.vane(-Y * 0.21, top, 0.132, 0.134, "386c54")
+        m.stone(top, 0.087, 0.134, 0.109, "2eb7ad" if i % 2 else TEAR)
+    m.span(-Y * 0.31, Y * 0.77, 0.049, "40ae82", n=5)
+    m.stone(Y * 0.792, 0.173, 0.25, 0.168, "a1fff2")
+    m = Effigy("page", 8, 44)
+    m.box(-0.03 * Y, 1.21, 0.133, 0.919, BOOT)
+    m.box(Y * 0.095, 1.155, 0.158, 0.874, MILK)
+    m.box(Y * 0.251, 1.193, 0.034, 0.905, "e5c279")
+    for s in [-1, 1]:
+        for i in range(5):
+            m.box(
+                X * s * 0.293 + Z * (i * 0.133 - 0.265) + Y * 0.282,
+                0.36 - 0.058 * (i % 2),
+                0.012,
+                0.033,
+                BRONZE,
+            )
+        m.box(X * s * 0.55 + Y * 0.21, 0.088, 0.099, 0.977, GILT)
+    m.stone(V(0.22, 0.31, 0.196), 0.125, 0.054, 0.128, WINE)
+    m.box(V(0.234, 0.107, 0.414), 0.163, 0.189, 0.078, WINE)
+    m = Effigy("voice", 8, 110)
+    m.layers(
+        [
+            (-0.063, 0.309, 0.309),
+            (0.06, 0.318, 0.318),
+            (0.103, 0.23, 0.23),
+            (0.164, 0.137, 0.137),
+            (0.236, 0.125, 0.125),
+            (0.338, 0.242, 0.242),
+        ],
+        [BOOT, BRONZE, WINE, COAL, GILT],
+    )
+    m.stone(Y * 0.635, 0.185, 0.345, 0.184, TEAR, 6)
+    for j in range(4):
+        a = direction(j * pi / 2)
+        m.vane(Y * 0.296 + a * 0.132, Y * 0.672 + a * 0.318, 0.053, 0.059, GILT)
+        m.vane(Y * 0.594 + a * 0.28, Y * 1.09 + a * 0.025, 0.05, 0.06, BRONZE)
+        m.stone(Y * 0.605 + a * 0.289, 0.059, 0.085, 0.058, LIGHT)
+    m = Effigy("votive", 8, 81)
+    m.box(-0.08 * Y, 1.66, 0.159, 0.587, BRONZE)
+    for i in range(-2, 3):
+        h = 0.586 + 0.083 * cos(i * 3.0)
+        m.layers([(0.041, 0.124, 0.123, i * 0.309, 0), (h, 0.113, 0.116, i * 0.309, 0)], MILK, 6)
+        m.stone(V(i * 0.309, h + 0.14, 0), 0.079, 0.17, 0.076, "ffdc69")
+    # Three-dimensional field flowers and bent, tightly grouped foils.
+    for k, color in enumerate(["d8474e", "ffc860", "ffdba1", "7ba9cb", "df4979", "e5b35b"]):
+        m = Effigy("wheat" if k == 5 else "bloom" + str(k), 6, 49)
+        for i in range(3):
+            tip = direction(i * 2.4) * (0.37 if i else 0) + Y * (0.92 - 0.17 * i)
+            m.vane(-Y * 0.26, tip, 0.053, 0.05, MOSS if k < 5 else "b08a47")
+            m.stone(tip, 0.104 if k == 5 else 0.17, 0.251 if k == 5 else 0.099, 0.129, color, 4)
+            if k < 5:
+                m.vane(-Y * 0.179, tip * 0.58 + direction(i * 2.5 + 2) * 0.312, 0.113, 0.087, "63943b")
+    for k, color in enumerate(["548742", "377053", "ab4c32", "a37b41"]):
+        m = Effigy("grass" + str(k), 6, 41)
+        for i in range(5):
+            t = direction(i * 2.4) * (0.09 + 0.109 * i) + Y * (0.971 - 0.074 * i)
+            m.vane(
+                -Y * 0.41 + direction(i * 2.4) * 0.073, t, 0.137, 0.126, "22423c" if not i % 3 else color
+            )
+
+
+def make(people):
+    for a in people:
+        sitter(a["id"], a["style"])
+    for k, style in [("roadkeeper", 0), ("miller", 1), ("widow", 0), ("lord", 3), ("revenant", 5)]:
+        sitter(k, style)
+    flyers()
+    angel()
+    sundries()
