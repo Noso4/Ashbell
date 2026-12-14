@@ -233,12 +233,20 @@ func projection():
         for tilt in [-1.25,-.22,0.,.33,1.16]:
             g._bearing(.331,tilt,field)
             for uv in [Vector2(.0,.0),Vector2(-.99,.99),Vector2(.99,-.99),Vector2(.63,.91)]:
-                var x:float=uv.x*g.optic.x
-                var y:float=tan(uv.y*g.optic.y)*lerpf(1.,1./cos(x),g.optic.w)
-                var ray:=Vector3(tan(x)*(g.slant.x+y*g.slant.y),-y,-1.)
+                var half:float=tan(deg_to_rad(field*.5))
+                var ray:=Vector3(uv.x*half*16./9.,-uv.y*half,-1.)
                 var ink:Vector2=g.ink_position(w.camera.to_global(ray*6.))
                 var desired:Vector2=(uv+Vector2.ONE)*Vector2(576.,324.)
-                expect(ink.distance_to(desired)<.005 and absf(ray.x)<1.77778*g.optic.z and absf(ray.y)<g.optic.z,'projection and overscan')
+                expect(ink.distance_to(desired)<.006 and w.camera.fov==field,'rectilinear projection and HUD')
+    g._snap_view()
+    for i in range(24):
+        g.combat.roll=.285*i/24.
+        g.pace=i/24.
+        g.stride=float(i)
+        g.impulse=.31
+        g._camera(.01)
+        expect(is_equal_approx(w.camera.fov,g.field_of_view) and Vector2(w.camera.position.x,w.camera.position.z)==g.pos,'constant lens through dash, stride and shake')
+    g.combat.roll=0.
     g._snap_view()
 
 func run():

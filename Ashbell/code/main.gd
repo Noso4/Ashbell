@@ -23,15 +23,12 @@ var pad:=preload("res://code/touch.gd").new()
 var screen:=SubViewport.new()
 var plate:=SubViewport.new()
 var folio:=ShaderMaterial.new()
-var optic:=Vector4.ZERO
-var lens_setting:=-1.
-var slant:=Vector2(1.,0.)
 var testing:=false
 var initialized:=false
 var started:=false
 var save_exists:=false
 var leaving:=false
-var coarse:=false
+var coarse:=true
 var menu_history:="title"
 var mode:="title"
 var tip_timer:=0.
@@ -79,8 +76,8 @@ var lamp:=false
 var lamp_fade:=0.
 var photo:=false
 var sensitivity:=.0026
-var field_of_view:=53.
-var head_motion:=.46
+var field_of_view:=58.
+var head_motion:=.28
 var gentle:=false
 var journal_tab:=0
 var note_page:=0
@@ -92,15 +89,14 @@ var jitter:=Vector3.ZERO
 func _ready():
     Engine.max_fps=90
     pad.prepare(self)
-    coarse=OS.has_feature("android")
     pointer_free=pad.enabled or OS.get_cmdline_user_args().has("--drag-look")
-    # Supersampled geometry → cylindrical pixel plate → nearest-neighbour display and HUD.
-    plate.size=Vector2i(576,324)
+    # Fixed perspective → two-by-two samples per ink cell → integer-scaled display.
+    plate.size=Vector2i(384,216)
     plate.gui_disable_input=true
     plate.disable_3d=true
     plate.render_target_update_mode=SubViewport.UPDATE_ALWAYS
     add_child(plate)
-    screen.size=Vector2i(864,486)
+    screen.size=plate.size*2
     screen.own_world_3d=true
     screen.gui_disable_input=true
     screen.render_target_update_mode=SubViewport.UPDATE_ALWAYS
@@ -108,7 +104,7 @@ func _ready():
     var canvas:=TextureRect.new()
     canvas.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
     canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    canvas.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+    canvas.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
     canvas.texture=screen.get_texture()
     folio.shader=preload("res://shaders/folio.gdshader")
     folio.set_shader_parameter("palette",preload("res://art/inks.png"))
@@ -145,7 +141,7 @@ func _title_view():
     if land.zone!=0:land.set_zone(0)
     var front:=Vector2(-.54,101.39)
     land.camera.position=Vector3(front.x,land.ground(front)+1.6,front.y)
-    _bearing(.234+.024*sin(clock*.141),.061+.006*sin(clock*.19),55.)
+    _bearing(.234+.024*sin(clock*.141),.061+.006*sin(clock*.19),field_of_view)
     land.time_of_day=10.58
 
 func _focus_out():
@@ -174,37 +170,19 @@ func _close():
 
 func _render_size():
     plate.size=Vector2i(384,216) if coarse else Vector2i(576,324)
-    screen.size=Vector2i(576,324) if coarse else Vector2i(864,486)
+    screen.size=plate.size*2
     if initialized and mode!="play" and started:
         screen.render_target_update_mode=SubViewport.UPDATE_ONCE
         plate.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _bearing(turn:float,tilt:float,degrees:float):
-    # Angular pitch is in ink pixels. Do not snap player motion, projectile math or time.
-    if lens_setting!=degrees:
-        lens_setting=degrees
-        var lat:=deg_to_rad(degrees)*.5
-        var lon:=lerpf(lat*16./9.,atan(tan(lat)*16./9.),smoothstep(54.,84.,degrees)*.84)
-        var curve:=lerpf(.48,.22,smoothstep(55.,84.,degrees))
-        var overscan:=1.012*maxf(tan(lon)*9./16.*1.19,tan(lat)*lerpf(1.,1./cos(lon),curve))
-        optic=Vector4(lon,lat,overscan,curve)
-        land.camera.fov=rad_to_deg(atan(overscan))*2.
-        folio.set_shader_parameter("lens",optic)
-    var slope:=snappedf(tilt,optic.y*2./plate.size.y)
-    land.camera.rotation=Vector3(slope,snappedf(turn,optic.x*2./plate.size.x),0.)
-    # Upright parallax: at walking angles a landmark keeps its column under pitch.
-    # Limit the shear before looking steeply upwards, so no guard-band edge can show.
-    var limit:=.188/(tan(optic.y)*lerpf(1.,1./cos(optic.x),optic.w))
-    var correction:=clampf(slope,-limit,limit)
-    slant=Vector2(cos(correction),sin(correction))
-    folio.set_shader_parameter("vertical",slant)
+    # Exactly one rectilinear projection. Walking, looking up, dash and hit reactions
+    # cannot change the focal length. No rolling, snapping or post-process warp.
+    if land.camera.fov!=degrees:land.camera.fov=degrees
+    land.camera.rotation=Vector3(tilt,turn,0.)
 
 func ink_position(pt:Vector3) -> Vector2:
-    # Exact inverse of the same lens for labels above moving figures.
-    var ray:=land.camera.to_local(pt)
-    var a:=atan2(ray.x,-ray.z*slant.x-ray.y*slant.y)
-    var b:=atan2(-ray.y,-ray.z*lerpf(1.,1./cos(a),optic.w))
-    return Vector2(576.*(1.+a/optic.x),324.*(1.+b/optic.y))
+    return land.camera.unproject_position(pt)*Vector2(1152,648)/Vector2(screen.size)
 
 func _place_entities():
     for a in land.data.entities:
@@ -466,7 +444,7 @@ func load_settings():
     sound.gain=clampf(config.get_value("mix","fx",sound.gain),0.,1.)
     sound.fx_level=clampf(config.get_value("mix","effects",sound.fx_level),0.,1.)
     sound.music_level=clampf(config.get_value("mix","music",sound.music_level),0.,1.)
-    coarse=config.get_value("view","coarse",coarse)
+    if config.get_value("view","edition",1)>=3:coarse=config.get_value("view","coarse",coarse)
     # Adopt the new defaults for unmodified v1 profiles, but keep deliberate choices.
     if not config.has_section_key("view","edition"):
         if is_equal_approx(field_of_view,63.):field_of_view=53.
@@ -476,7 +454,7 @@ func load_settings():
 func store_settings():
     if testing:return
     var config:=ConfigFile.new()
-    config.set_value("view","edition",2)
+    config.set_value("view","edition",3)
     config.set_value("view","coarse",coarse)
     config.set_value("view","mouse",sensitivity)
     config.set_value("view","fov",field_of_view)
@@ -772,9 +750,8 @@ func _camera(dt:float):
     cam_floor=lerpf(cam_floor,dh,1.-exp(-dt*9.6))
     var bob:=.021*sin(stride)*pace*head_motion
     avatar_shift=lerpf(avatar_shift,clampf(-mouse_delta.x*.023,-1.,1.),minf(dt*5.,1.))
-    var pulse:=sin(PI*clampf(combat.roll/.285,0.,1.))
-    var shake:=Vector3(sin(clock*137.),sin(clock*87.),cos(clock*81.))*impulse*.063
-    land.camera.position=Vector3(pos.x,cam_floor+1.64+bob-.176*pulse,pos.y)+shake
+    var shake:=Vector2(sin(clock*137.),sin(clock*87.))*impulse*head_motion*.04
+    land.camera.position=Vector3(pos.x,cam_floor+1.64+bob,pos.y)
     _bearing(yaw+shake.y,pitch+shake.x,field_of_view)
     impulse=maxf(0.,impulse-dt*.76)
 

@@ -70,7 +70,7 @@ func create_world() -> void:
     flare_sources.resize(3)
     add_child(camera)
     camera.current=true
-    camera.fov=63.0
+    camera.keep_aspect=Camera3D.KEEP_HEIGHT
     camera.near=.045
     camera.far=490.
     var env:=Environment.new()
