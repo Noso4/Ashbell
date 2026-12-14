@@ -635,7 +635,9 @@ func _tree_cull():
             var start:=0 if distance<first+pad1 else (1 if distance<second+pad2 else 2)
             var end:=0 if distance<first-pad1 else (1 if distance<second-pad2 else 2)
             if pebble:
-                start=0 if distance*scale_factor<grove.radius[j]*40. else 1
+                # The distant version retains all five stones. Pay for the
+                # turned rims only while the tallest stone is ~11 px or more.
+                start=0 if distance*scale_factor<grove.radius[j]*17.6 else 1
                 end=start
             for level in range(start,end+1):
                 var mult:MultiMesh=grove.lod[level]
@@ -777,7 +779,7 @@ var _glints:=PackedVector4Array()
 var _page_dirty:=true
 var light_load:=0
 var wake:=Vector4.ZERO
-func _light_image():
+func _light_image() -> Image:
     var table:=Image.create_empty(LIGHT_BINS*LIGHT_STRIDE,LIGHT_BINS,false,Image.FORMAT_RGBAF)
     var active:Array=_emitters[zone].duplicate()
     for wick_data in active_lamps:
@@ -806,6 +808,7 @@ func _light_image():
     else:light_page.update(table)
     _page_dirty=false
     _last_camera=Vector3(999,999,999)
+    return table
 
 # The simulation reads all nearby sources on the CPU to calculate visibility.
 func _nearby(location:Vector3):

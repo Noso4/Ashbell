@@ -60,13 +60,22 @@ void vertex(){
         spread=seed(floor(root.xz*9.));
         center=1.-UV.y;
         meta=vec2(INSTANCE_CUSTOM.g,spread);
-        vec2 side=rooted_side(root,CAMERA_POSITION_WORLD,(spread-.5)*1.32);
-        vec2 dx=side*length(MODEL_MATRIX[0].xz)*(UV.x-.5);
-        p.xz=root.xz+dx;
-        p.y=root.y+MODEL_MATRIX[1].y*center+dot(dx,INSTANCE_CUSTOM.ba-.5);
-        float gust=sin(floor(cycle.x*9.)*.19+p.x*.638+p.z*.48+spread*.43);
-        p.xz+=vec2(.054,.017)*gust*center*center;
-        p.xz+=vec2(side.y,-side.x)*MODEL_MATRIX[1].y*center*(.18+.24*spread);
+        // Taper whole clumps at a slightly different range per root. This
+        // avoids a screen-door band across distant slopes. Fully retired
+        // clumps collapse to one vertex and cost no fragment work.
+        float range=distance(root,CAMERA_POSITION_WORLD)*tier_scale;
+        float tips=1.-smoothstep(14.+spread*5.,23.+spread*10.,range);
+        p=root;
+        if(tips>0.){
+            vec2 side=rooted_side(root,CAMERA_POSITION_WORLD,(spread-.5)*1.32);
+            vec2 dx=side*length(MODEL_MATRIX[0].xz)*(UV.x-.5);
+            float stalk=MODEL_MATRIX[1].y*center*tips;
+            p.xz+=dx;
+            p.y+=stalk+dot(dx,INSTANCE_CUSTOM.ba-.5);
+            float gust=sin(floor(cycle.x*9.)*.19+p.x*.638+p.z*.48+spread*.43);
+            p.xz+=vec2(.054,.017)*gust*center*center;
+            p.xz+=vec2(side.y,-side.x)*stalk*(.18+.24*spread);
+        }
         VERTEX=p;
         UV=(vec2(mod(tile_id,8.),floor(tile_id*.125))+mix(vec2(.016,.018),vec2(.984,.982),UV))/vec2(8.,6.);
     }
@@ -136,7 +145,6 @@ void fragment(){
         vec4 a=vec4(mod(xy,2.),mod(floor(xy*.5),2.));
         float rank=(8.*abs(a.x-a.y)+4.*a.y+2.*abs(a.z-a.w)+a.w+.5)/16.;
         float coverage=.124+.876*smoothstep(.09,mode==16?1.63:1.07,dist);
-        if(mode==22)coverage*=1.-smoothstep(16.,32.,dist*tier_scale+spread*3.);
         if(rank>=coverage)discard;
     }
     float speckle=seed(floor(world.xz*7.));
@@ -192,7 +200,7 @@ void fragment(){
     }else if(mode==22){
         base=texture(figures,UV);
         if(base.a<.43)discard;
-        base.rgb*=vec3(.777,.944,1.);
+        base.rgb*=vec3(.74,.906,.967);
         lightness=(.61+.424*smoothstep(.37,.913,meta.x))*(.773+.241*smoothstep(.12,.64,center)+.071*meta.y);
     }else if(mode==1){
         float k=floor(meta.x+.1);

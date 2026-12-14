@@ -1,5 +1,6 @@
 """Scattered hamlets, crossings, wild land and its inhabitants."""
 
+from collections import Counter
 from stone import *
 import rooms
 
@@ -501,43 +502,83 @@ def village():
             sprite("wheat", x, y(x, z) - 0.16, z, U(0.99, 1.54), reach=69, kind=6)
 
 
+# Add exposed toes on the distant rim *after* planting. Adding them earlier
+# would change the exclusions and reroll every tree and rock on the map.
+rim = []
+
+
 def crag(x, z, r, h, k=11, cl=True, ofs=0):
-    # A weathered outcrop cut from six irregular cross sections. The toe
-    # follows the bank even on the downhill side; both ends are closed fans.
-    # Triangles sharing the pole also share its UV, avoiding radial streaks.
-    count = 14 if r>2.5 else 11
-    gen = random.Random('%0.4f/%0.4f' % (x,z))
-    twist = gen.uniform(.38, .91)
-    vx, vz = gen.uniform(-.29,.29)*r, gen.uniform(-.23,.23)*r
-    baseH = y(x,z) if ofs==0 else ofs
-    ribs = [gen.uniform(.81,1.12) for _ in range(count)]
-    axis = [twist+j*TAU/count+gen.uniform(-.072,.072) for j in range(count)]
-    rings=[]
-    for part,(t,width,cut) in enumerate([(-.27,.87,.0),(-.015,1.08,.035),(.38,.946,.106),(.69,.77,.064),(.915,.531,.152),(1.,.277,.194)]):
-        ring=[]
-        for j,bearing in enumerate(axis):
-            a=bearing+cut
-            w=r*width*ribs[j]*gen.uniform(.934,1.074)
-            px=x+w*sin(a)+t*vx
-            pz=z+w*cos(a)+t*vz
-            py=baseH+h*(t+gen.uniform(-.073,.073))
-            if part==0:py=min(py,y(px,pz)-.43)
-            ring.append((px,py,pz))
+    # Six cross sections, a skirt behind the bank and two closed fans.
+    # The silhouette may bulge a little beyond the solid core, but never
+    # far enough for a crouching player to put their eye through the cliff.
+    count = 14 if r > 2.5 else 11
+    gen = random.Random("%0.4f/%0.4f" % (x, z))
+    twist = gen.uniform(0.38, 0.91)
+    vx, vz = gen.uniform(-0.29, 0.29) * r, gen.uniform(-0.23, 0.23) * r
+    base = y(x, z) if ofs == 0 else ofs
+    ribs = [gen.uniform(0.81, 1.12) for _ in range(count)]
+    axis = [twist + j * TAU / count + gen.uniform(-0.072, 0.072) for j in range(count)]
+    profile = [
+        (-0.27, 0.87, 0.0), (-0.015, 1.08, 0.035), (0.38, 0.946, 0.106),
+        (0.69, 0.77, 0.064), (0.915, 0.531, 0.152), (1.0, 0.277, 0.194),
+    ]
+    solid = r * 0.91
+    shoulder = r * 0.72
+    lip = solid + 0.145 - shoulder
+    rings = []
+    for part, (t, width, cut) in enumerate(profile):
+        ring = []
+        for j, bearing in enumerate(axis):
+            a = bearing + cut
+            w = r * width * ribs[j] * gen.uniform(0.934, 1.074)
+            dx, dz = w * sin(a) + t * vx, w * cos(a) + t * vz
+            d = hypot(dx, dz)
+            if d > shoulder:
+                taper = (shoulder + lip * math.tanh((d - shoulder) / lip)) / d
+                dx *= taper
+                dz *= taper
+            px, pz = x + dx, z + dz
+            py = base + h * (t + gen.uniform(-0.073, 0.073))
+            if part == 0:
+                py = min(py, y(px, pz) - 0.43)
+            ring.append((px, py, pz))
         rings.append(ring)
-    for belt,(a,b) in enumerate(zip(rings,rings[1:])):
+
+    # Check the actual output triangles, not just the number of rings.
+    # A degenerate half-quad is how the compiler stores a single triangle.
+    edges = Counter()
+
+    def facet(quad, uv, shade):
+        a, b, c, d = quad
+        for u, v, w in ((a, b, c), (a, c, d)):
+            if u == v or v == w or w == u:
+                continue
+            for edge in ((u, v), (v, w), (w, u)):
+                edges[tuple(sorted(edge))] += 1
+        q(quad, k, uv, shade)
+
+    for belt, (a, b) in enumerate(zip(rings, rings[1:])):
         for j in range(count):
-            th=axis[j]-pi/count
-            tone=.792-.226*sin(th)+.073*cos(th*3)+.072*belt
-            side=[b[j-1],b[j],a[j],a[j-1]]
-            uv=[((px-x)*cos(th)*.293-(pz-z)*sin(th)*.293,(baseH-py)*.273) for px,py,pz in side]
-            q(side,k,uv,tone*gen.uniform(.91,1.09))
-    for rim,hub,tone in [(rings[0],(x,min(p[1] for p in rings[0])-.31,z),.43),
-                         (rings[-1],(x+vx,baseH+h*1.037,z+vz),1.26)]:
+            th = axis[j] - pi / count
+            tone = 0.792 - 0.226 * sin(th) + 0.073 * cos(th * 3) + 0.072 * belt
+            side = [b[j - 1], b[j], a[j], a[j - 1]]
+            uv = [(((px - x) * cos(th) - (pz - z) * sin(th)) * 0.293,
+                   (base - py) * 0.273) for px, py, pz in side]
+            facet(side, uv, tone * gen.uniform(0.91, 1.09))
+    # Both halves of the fan share planar UVs, including at the hub.
+    for ring, hub, tone in [
+        (rings[0], (x, min(p[1] for p in rings[0]) - 0.31, z), 0.43),
+        (rings[-1][::-1], (x + vx, base + h * 1.037, z + vz), 1.26),
+    ]:
         for j in range(count):
-            patch=[hub,hub,rim[j],rim[j-1]]
-            q(patch,k,[((px-x)*.31,(pz-z)*.31) for px,py,pz in patch],tone)
+            patch = [hub, hub, ring[j], ring[j - 1]]
+            uv = [((px - x) * 0.31, (pz - z) * 0.31) for px, py, pz in patch]
+            facet(patch, uv, tone)
+    assert len(edges) == 18 * count and set(edges.values()) == {2}, (x, z)
     if cl:
-        cyl(x, z, r * 0.91, h if h <= 1.14 else 99)
+        cyl(x, z, solid, h if h <= 1.14 else 99)
+    elif 202 < max(abs(x), abs(z)) < 202.31 + solid:
+        rim.append((x, z, solid))
     top(x, z, r * 1.41, r * 1.15, 123)
 
 
@@ -923,3 +964,5 @@ def build():
 
     outer_towns()
     wilderness()
+    for x, z, r in rim:
+        cyl(x, z, r)

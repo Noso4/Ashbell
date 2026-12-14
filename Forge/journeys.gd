@@ -22,6 +22,7 @@ func run():
     w=g.land;b=g.combat;v=g.watch
     g.begin(false)
     terrain()
+    lamp_page()
     travel()
     bystanders()
     store_and_spend()
@@ -53,14 +54,52 @@ func terrain():
     for j in range(n-1):
         for i in range(n-1):
             var k:=j*n+i
-            var x:float=w.heightmap[k+1]
-            var z:float=w.heightmap[k+n]
-            for y:float in [w.heightmap[k],w.heightmap[k+n+1]]:
-                worst=maxf(worst,Vector2(x-y,z-y).length()/1.5)
+            var nw:float=w.heightmap[k]
+            var se:float=w.heightmap[k+n+1]
+            for corner:float in [w.heightmap[k+1],w.heightmap[k+n]]:
+                worst=maxf(worst,Vector2(nw-corner,se-corner).length()/1.5)
     check(worst<.62 and worst>.3,'maximum slope of the shipped terrain: %.4f'%worst)
+    # Cross the four spans end to end; the other four decks are jetties.
+    for item in w.data.bridges:
+        if item[3]<10.:continue
+        var p:=Vector2(item[0],item[1])
+        locate(p+Vector2(0.,12.1))
+        var dry:=true
+        for j in range(242):
+            g.walk(Vector2(0,-.1),.033)
+            dry=dry and g.landed and not g.swimming and g.feet>2.58
+        check(dry and g.pos.y<p.y-12.,'on foot across the whole span: '+str(p))
     check(w.sward_count>250000 and w.blades.size()>=450,'planted low grass layer')
     w.atmosphere_update(2.)
     check(w.light_load<=20 and w.light_load>0,'lamp grid density: '+str(w.light_load))
+
+func in_bin(frame:Image,wick:Dictionary) -> bool:
+    var x:=floori((wick.spot.x+w.HALF)/6.)*int(w.LIGHT_STRIDE)
+    var y:=floori((wick.spot.z+w.HALF)/6.)
+    var count:=int(frame.get_pixel(x,y).r)
+    for i in range(1,count+1):
+        var pix:=frame.get_pixel(x+i,y)
+        if Vector4(pix.r,pix.g,pix.b,pix.a).is_equal_approx(wick.source):return true
+    return false
+
+func lamp_page():
+    g.begin(false)
+    var lamp:Dictionary=w.wick_index.signal_21
+    var page:Image=w._light_image()
+    check(not lamp.lit and not in_bin(page,lamp),'unlit wick absent from its surface bin')
+    w.wick(lamp,true)
+    check(w._page_dirty and in_bin(w._light_image(),lamp),'relighting dirties the page even far from the camera')
+    locate(Vector2(-157.06,78.42));w.atmosphere_update(21.)
+    page=w._light_image()
+    var dense:bool=w.light_load>=12 and w.light_load<w.LIGHT_STRIDE
+    for source in w.active_lamps:
+        if source.lit and not in_bin(page,source):dense=false
+    check(dense and in_bin(page,lamp),'all lit lamps remain represented beyond the closest eight')
+    var old:=page.get_data()
+    g.pos=Vector2(23.,-84.);g._snap_view();w.atmosphere_update(21.)
+    check(old==w._light_image().get_data(),'changing viewpoint cannot evict or reorder a lamp')
+    w.wick(lamp,false)
+    check(not in_bin(w._light_image(),lamp) and not lamp.ray.visible,'extinction removes the light and the halo')
 
 func travel():
     for hz:int in [20,30,60]:

@@ -166,7 +166,9 @@ def grow():
     blocked = Image.new("L", (1080, 1080))
     ink = ImageDraw.Draw(blocked)
     for x, z, rx, rz, _ in scene["zones"][0]["obs"] + scene["bridges"]:
-        if rx < 0.89:
+        # Out-of-bounds cliffs are not houses. Keep the old random stream
+        # when a rim collider is added at the edge of the playable area.
+        if rx < 0.89 or max(abs(x), abs(z)) > 202:
             continue
         rz = rz or rx
         ink.rectangle(
