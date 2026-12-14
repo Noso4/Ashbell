@@ -6,7 +6,6 @@ uniform sampler2D brush : filter_nearest_mipmap,repeat_enable;
 uniform sampler2D leafinks : source_color,filter_nearest,repeat_disable;
 uniform sampler2D tiles : source_color, filter_nearest_mipmap, repeat_disable;
 uniform sampler2D field : filter_nearest, repeat_disable;
-uniform sampler2D figures : source_color, filter_nearest_mipmap, repeat_disable;
 uniform int mode=0;
 uniform vec4 motion; // stride, gesture, breath, farewell
 uniform sampler2D floor_plate : filter_linear,repeat_disable;
@@ -43,24 +42,44 @@ vec4 tile(float i,vec2 v){
 }
 
 mat2 spin(float t){return mat2(vec2(cos(t),sin(t)),vec2(-sin(t),cos(t)));}
+// Pivot chains operate on the original model positions. The lower limbs
+// change angle relative to the upper limbs, then inherit the parent hinge.
 vec3 articulate(vec3 p,float joint,vec4 pose){
     float side=sign(joint);
     float j=abs(joint);
     if(j>1.5&&j<2.5){
         float leg=pose.x*side;
-        p.z+=max(0.,.439-p.y)*.448*leg;
-        p.y+=max(0.,.314-p.y)*.115*max(0.,-leg);
+        vec2 knee=vec2(.243,0.);
+        float fold=smoothstep(.0,.69,-leg)*.591*(1.-smoothstep(.192,.28,p.y));
+        p.yz=knee+spin(fold)*(p.yz-knee);
+        vec2 hip=vec2(.489,.0);
+        p.yz=hip+spin(-.321*leg)*(p.yz-hip);
     }else if(j>3.5&&j<4.5){
         vec2 hinge=vec2(.056*side,.51);
         p.xy=hinge+spin(side*pose.x*.83)*(p.xy-hinge);
     }else{
         if(j>.5&&j<1.5){
-            vec2 hinge=vec2(.674,.0);
-            p.yz=hinge+spin(.58*side*pose.x-1.51*pose.y)*(p.yz-hinge);
+            // A lead hand offers while the other remains by the belt.
+            float say=pose.y*(side>0.?1.19:.47);
+            float bend=(1.-smoothstep(.561,.632,p.y))*(.93*say+.166*max(0.,-side*pose.x));
+            vec2 elbow=vec2(.607,.012);
+            p.yz=elbow+spin(-bend)*(p.yz-elbow);
+            vec2 hinge=vec2(.761,.0);
+            p.yz=hinge+spin(.52*side*pose.x-.71*say)*(p.yz-hinge);
+            vec2 shoulder=vec2(side*.114,.765);
+            p.xy=shoulder+spin(side*(.074+.42*say))*(p.xy-shoulder);
         }
-        if(j>2.5&&j<3.5)p.z+=.018*pose.y+.009*pose.z;
-        if(j>4.5)p.z-=.064*abs(pose.x)*max(0.,1.-p.y*2.);
-        p.y+=smoothstep(.38,.81,p.y)*pose.z*.011;
+        if(j>2.5&&j<3.5||j>5.5){
+            vec2 neck=vec2(.835,.0);
+            p.yz=neck+spin(.071*pose.z-.152*pose.y)*(p.yz-neck);
+            p.xz=spin(.082*pose.z-.126*pose.y)*p.xz;
+            if(j>5.5)p.y-=.009*max(0.,pose.y);
+        }
+        if(j>4.5&&j<5.5){
+            p.z-=.046*abs(pose.x)*max(0.,1.-p.y*1.9);
+            p.x+=.019*pose.x*(1.-smoothstep(.0,.511,p.y));
+        }
+        p.y+=smoothstep(.38,.81,p.y)*pose.z*.007;
     }
     p.y*=1.-.977*pose.w;
     p.xz*=1.-.68*pose.w;
@@ -77,10 +96,10 @@ void vertex(){
     normal_plane=vec2(0.);
     stipple=1.;
     if(mode==22){
-        float tile_id=floor(INSTANCE_CUSTOM.r*64.+.49);
+        float variety=floor(INSTANCE_CUSTOM.r*64.+.49);
         spread=seed(floor(root.xz*9.));
-        center=1.-UV.y;
-        meta=vec2(INSTANCE_CUSTOM.g,spread);
+        center=UV.y;
+        meta=vec2(INSTANCE_CUSTOM.g,floor(variety/8.));
         // Taper whole clumps at a slightly different range per root. This
         // avoids a screen-door band across distant slopes. Fully retired
         // clumps collapse to one vertex and cost no fragment work.
@@ -88,16 +107,15 @@ void vertex(){
         float tips=1.-smoothstep(14.+spread*5.,23.+spread*10.,range);
         p=root;
         if(tips>0.){
-            // VERTEX already includes the fixed fan and its terrain slope.
+            // Custom BA contains both the x and z local derivatives.
             vec2 delta=VERTEX.xz-root.xz;
-            float stalk=MODEL_MATRIX[1].y*center*tips;
+            float stalk=MODEL_MATRIX[1].y*center*tips*(.88+.03*mod(variety,8.));
             p.xz+=delta;
             p.y+=stalk+dot(delta,INSTANCE_CUSTOM.ba-.5);
             float gust=floor(2.5*sin(cycle.x*.793+root.x*.46+root.z*.381)+.5);
             p.xz+=vec2(.012,.004)*gust*center;
         }
         VERTEX=p;
-        UV=(vec2(mod(tile_id,8.),floor(tile_id*.125))+mix(vec2(.016,.018),vec2(.984,.982),UV))/vec2(8.,6.);
     }
     if(mode==16){
         if(cycle.w<.5){
@@ -129,7 +147,7 @@ void vertex(){
             VERTEX.xz+=vec2(sway,sway*.42)*smoothstep(.0,7.,p.y-root.y);
         }
     }
-    if(mode>=18 && mode<=20){
+    if((mode>=18 && mode<=20)||mode==23){
         // Each actor has a uniform scale, so the transpose recovers local space.
         mat3 basis=mat3(MODEL_MATRIX);
         vec3 local=transpose(basis)*(p-root)/max(.0001,dot(basis[0],basis[0]));
@@ -254,11 +272,15 @@ void fragment(){
         lightness=shade<.466?.57:(shade<.728?.789:1.03);
         if(world.y<.1)lightness*=.64;
     }else if(mode==22){
-        base=texture(figures,UV);
-        if(base.a<.43)discard;
-        base.rgb*=vec3(.858,1.,1.047);
-        lightness=meta.x<.53?.52:(meta.x<.73?.77:1.02);
-        if(center<.35)lightness*=.76;
+        vec3 blade=vec3(.339,.557,.243);
+        if(meta.y>.5)blade=vec3(.268,.514,.267);
+        if(meta.y>1.5)blade=vec3(.289,.497,.299);
+        if(meta.y>2.5)blade=vec3(.531,.554,.241);
+        if(meta.y>3.5)blade=vec3(.703,.406,.2);
+        if(meta.y>4.5)blade=vec3(.414,.523,.267);
+        float high=center+UV.x+spread*.18;
+        base.rgb=high<.487?vec3(.097,.213,.203):high<.816?blade*.71:(high<1.113?blade:blade+vec3(.185,.144,.06));
+        lightness=meta.x<.53?.56:(meta.x<.73?.81:1.06);
     }else if(mode==1){
         float k=floor(meta.x+.1);
         base=tile(k,UV);
@@ -390,6 +412,17 @@ void fragment(){
         if(mode==20){base.rgb+=vec3(.37,.074,.031);emit=.72;}
         if((base.r>.935&&base.g>.492)||(base.b>.82&&base.g>.75))emit=max(emit,.748);
     }
+    if(mode==18||mode==23){
+        // Cloth, skin and travelling light have a real common surface normal,
+        // including the newly posed fingers, braids and the back of a mantle.
+        vec3 norm=normalize(cross(dFdx(world),dFdy(world)));
+        norm*=dot(norm,-d)<0.?-1.:1.;
+        float sunlit=clamp(dot(norm,vec3(-.54,.58,.61)),0.,1.);
+        float rim=max(0.,dot(norm,vec3(.72,.31,-.57)));
+        lightness*=.754+.325*sunlit;
+        base.rgb+=vec3(.076,.123,.148)*rim*rim;
+        if(mode==23)base.rgb=mix(base.rgb*vec3(.716,.738,.971),base.rgb*vec3(1.17,1.04,.873),sunlit);
+    }
     if(base.a<.49)discard;
     if(room<.5 && gloom<.93 && (mode<8||mode>15)){
         float penumbra=sin(.086*world.x+.14*world.z-.057*floor(t))+.48*sin(.261*world.x-.085*world.z+.039*floor(t));
@@ -512,5 +545,6 @@ void fragment(){
         color=mix(color,haze+vec3(.124,.17,.167),fog*.71*(1.-.72*emit));
     }
     color=min(color,vec3(.831))+.185*(1.-exp(-max(color-.831,vec3(0.))*5.37));
+    if(mode==23)color=floor(42.*base.rgb+.5)/42.;
     ALBEDO=max(color,vec3(.018,.015,.043));
 }

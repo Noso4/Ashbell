@@ -3,7 +3,6 @@ extends Node3D
 const GROUND = preload("res://shaders/world.gdshader")
 const HALO = preload("res://shaders/halo.gdshader")
 const HEAVEN = preload("res://shaders/sky.gdshader")
-var players_tex:ImageTexture
 var floor_plate:ImageTexture
 const TILES = preload("res://art/tiles.png")
 const FIELD = preload("res://art/field.png")
@@ -48,41 +47,13 @@ var _last_camera := Vector3(999,999,999)
 var _closest := []
 var tint := Vector4.ZERO
 
-# A portrait is four idle cels. Translate alpha indices into the same cloth,
-# hair and skin ramps used by the model maker. Do this once per conversation partner.
-var portraits:Dictionary={}
-var fabric:Image
 var livery:Dictionary
-func portrait(a:Dictionary) -> ImageTexture:
-    if portraits.has(a.id):return portraits[a.id]
-    var image:=fabric.get_region(Rect2i(8*72,a.style*312,4*72,104))
-    for y in range(104):
-        for x in range(288):
-            var key:=image.get_pixel(x,y).a8-208
-            if key>=0 and key<21:image.set_pixel(x,y,fabric.get_pixel(key,1872+a.dye))
-    portraits[a.id]=ImageTexture.create_from_image(image)
-    return portraits[a.id]
-
-func _atlas(filename:String) -> ImageTexture:
-    var sheet:=Image.new()
-    if sheet.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/"+filename))!=OK:
-        push_error("Missing animation atlas: "+filename)
-        return null
-    if filename=="citizens.png":
-        fabric=sheet
-        livery=JSON.parse_string(FileAccess.get_file_as_string("res://art/livery.json"))
-        return ImageTexture.create_from_image(sheet)
-    sheet.fix_alpha_edges()
-    return ImageTexture.create_from_image(sheet)
 
 func create_world() -> void:
     data=JSON.parse_string(FileAccess.get_file_as_string("res://world/map.json"))
     assert(data.grid==GRID and data.radius==HALF and data.limit==LIMIT)
     frames=JSON.parse_string(FileAccess.get_file_as_string("res://art/things.json"))
-    clips=JSON.parse_string(FileAccess.get_file_as_string("res://art/players.json"))
-    # UI portraits only. All in-world figures are solids.
-    players_tex=_atlas("players.png")
-    _atlas("citizens.png")
+    livery=JSON.parse_string(FileAccess.get_file_as_string("res://art/livery.json"))
     for area in data.zones:
         var node:=Node3D.new()
         add_child(node)
@@ -216,7 +187,6 @@ func material(kind:int,pose_id:=0,pose:=Vector4.ZERO) -> ShaderMaterial:
         mat.set_shader_parameter("leafinks",preload("res://art/leafinks.png"))
         mat.set_shader_parameter("field",FIELD)
         mat.set_shader_parameter("span",2.*HALF)
-        if kind==22:mat.set_shader_parameter("figures",preload("res://art/tufts.png"))
     mat.set_shader_parameter("mode",kind)
     surface[slot]=mat
     return mat
@@ -466,12 +436,6 @@ func model(key:String,p:Vector3,size:float=1.,id:int=-1) -> MeshInstance3D:
     levels[zone if id<0 else id].add_child(m)
     return m
 
-# Two-dimensional drawings are confined to the dialogue panel.
-var clips:Dictionary={}
-func cel(clip:String,index:int) -> Array:
-    var seq:Array=clips[clip]
-    return seq[posmod(index,seq.size())]
-
 # A small pose cache shared by different costumes. Never rebuild the geometry
 # on a change of view, nor turn a figure towards a camera for presentation.
 const CEL_COUNT={"wait":4,"speak":4,"advance":8,"flap":6,"hurt":2,"summon":5,"release":5,"fade":8}
@@ -525,16 +489,29 @@ var last_lens:=-1.
 # A clump is rooted at both ends on the same surface used for walking.
 var blades:=[]
 var sward_count:=0
+# Each leaf is a closed tetrahedron, rooted at three different points in
+# the local slope. One shared mesh, no alpha cutouts or view-facing normals.
+func rye() -> ArrayMesh:
+    var corners:=PackedVector3Array()
+    var uv:=PackedVector2Array()
+    for i in range(6):
+        var s:=Vector3.FORWARD.rotated(Vector3.UP,2.4*i+.8)
+        var n:=s.cross(Vector3.UP)
+        var p:Vector3=s*[.015,.17,.29,.36,.132,.278][i]
+        var tip:Vector3=p+s*(.073+.016*(i%3))+Vector3.UP*[1.,.92,.79,.67,.86,.714][i]
+        var a:=p-n*.058-s*.025
+        var b:=p+n*.058-s*.025
+        var c:=p+s*.043
+        for point in [a,b,tip,c,b,a,c,tip]:
+            corners.append(point)
+            uv.append(Vector2((i%4)*.11+(0. if point==c else .115),point.y))
+    return _make_mesh(corners,uv,uv)
+
 func _sow():
     var file:=FileAccess.get_file_as_bytes('res://world/sward.dat')
     var bytes:=file.slice(4).decompress(file.decode_u32(0),FileAccess.COMPRESSION_ZSTD)
     assert(bytes.slice(0,4).get_string_from_ascii()=='SOD1')
-    # A bent fan. The ridge has real depth; both ends keep the bearing
-    # authored in the field, including on an orbit around the clump.
-    var corners:=PackedVector3Array([Vector3(-.5,1,-.08),Vector3(.0,1,.18),Vector3(.0,0,.18),Vector3(-.5,0,-.08),
-        Vector3(.0,1,.18),Vector3(.5,1,-.08),Vector3(.5,0,-.08),Vector3(.0,0,.18)])
-    var uvs:=PackedVector2Array([Vector2.ZERO,Vector2(.5,0.),Vector2(.5,1.),Vector2.DOWN,Vector2(.5,0.),Vector2.RIGHT,Vector2.ONE,Vector2(.5,1.)])
-    var brushstroke:=_make_mesh(corners,uvs,uvs)
+    var brushstroke:=rye()
     var offset:=4
     while offset<bytes.size():
         var count:=bytes.decode_u32(offset)

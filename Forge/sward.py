@@ -1,7 +1,7 @@
 """Author pigment masks, short brush strokes and the near meadow layer.
 
 Run after vaults.py. Positions are sampled from the *shipped* height data with
-its exact diagonal. One instanced clump is a drawing of 15–40 blades. No
+its exact diagonal. Instance data for the closed solids in land.gd. No
 geometry is rerolled as the camera turns. The grid is only for frustum culling.
 """
 
@@ -80,66 +80,6 @@ def washes():
         "RGB", (Image.fromarray(np.uint8(np.clip(wash * 255, 0, 255))), tile, pebbles)
     )
     out.save(ART / "washes.png", optimize=True)
-
-
-def blades():
-    rows = [
-        "151c29 1b302b 21412e 2b5935 397337 578e3e 7da344 a6b752 b8ce72",
-        "121f2a 132b2e 153e33 1d553b 2b6b3c 3e8543 589944 8aaf55 b8c861",
-        "171c2d 1b2e34 1c403a 255345 366e4e 508849 689c52 96b654 b9c164",
-        "231d29 343329 45442e 565630 707037 898c39 ada14a cdb45d e1d479",
-        "281b27 422227 653129 834126 9f5429 b16b34 cf8f3d d8a94a f1cd64",
-        "191c29 1c302b 264135 2c5b43 436f42 568246 819851 a8a962 d8bf78",
-    ]
-    r = random.Random(21231)
-    sheet = Image.new("RGBA", (384, 192))
-    for j, row in enumerate(rows):
-        inks = ["#" + x for x in row.split()]
-        for k in range(8):
-            tile = Image.new("RGBA", (48, 32))
-            d = ImageDraw.Draw(tile)
-            lean = r.uniform(-3, 5)
-            for layer in range(3):
-                for _ in range(16 if k < 6 else 10):
-                    x = r.randrange(3, 45)
-                    y = r.randrange(26, 31)
-                    h = int(
-                        (1 - abs(x - 24) / 43) * r.uniform(14, 29) * (1 - 0.29 * layer)
-                    )
-                    dx = round(lean + r.uniform(-3.8, 2.7) + 0.168 * (x - 24))
-                    end = max(1, min(46, x + dx))
-                    w = r.choice([1, 2, 2, 3])
-                    # Join strokes by layer, not per blade. Small families
-                    # of light along a rim, one broad shadow underneath.
-                    v = (6,4,3)[layer]+int(((x+k*7)//15)%4==0)
-                    d.polygon(
-                        [
-                            (x - w, y),
-                            (x - 1 + dx // 2, y - h // 2),
-                            (end, y - h),
-                            (end + 1, y - h + max(1, h // 4)),
-                            (x + w, y),
-                        ],
-                        inks[v],
-                    )
-                    if layer==0:
-                        d.line((end, y-h, x+dx//2, y-h//2),inks[min(v+1,8)],2)
-                    d.line((x - 2, y - 1, x + 2, y), inks[max(1, v - 2)], 3)
-                    if r.random() < 0.056 and layer==0:
-                        d.point((end, y - h), inks[8])
-            if k == 7:
-                for _ in range(6):
-                    x = r.randrange(4, 43)
-                    y = r.randrange(2, 15)
-                    d.line((x, y, x - 2, 25), inks[5])
-                    d.line((x, y + 1, x + 2, y + 1), inks[2])
-                    d.line(
-                        (x - 1, y, x + 1, y),
-                        r.choice(["#ffda67", "#ffebbe", "#a7d884", "#8fd2cc"]),
-                    )
-                    d.point((x, y - 1), "#f0b368")
-            sheet.alpha_composite(tile, (48 * k, j * 32))
-    sheet.save(ART / "tufts.png", optimize=True)
 
 
 def grow():
@@ -242,7 +182,7 @@ def grow():
             rows[:, [0, 2, 3, 4, 5, 7, 8, 10, 11]] = np.stack(
                 [width, -depth, x, rise, h, y - h * 0.16 - 0.024, depth, width, z], 1
             )
-            # The ridge and two flanks rest on the same local slope.
+            # All six blades rest on the same local slope.
             sx=altitude(x+.5,z)-altitude(x-.5,z)
             sz=altitude(x,z+.5)-altitude(x,z-.5)
             rows[:, 12:] = np.stack([variant / 64,light,.5+sx,.5+sz],1)
@@ -257,6 +197,5 @@ def grow():
 
 
 if __name__ == "__main__":
-    blades()
     washes()
     grow()

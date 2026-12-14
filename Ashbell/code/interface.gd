@@ -44,7 +44,36 @@ func prepare(game):
     texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
     mouse_filter=Control.MOUSE_FILTER_IGNORE
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _dais()
     reset_focus()
+
+# A real close-up of the *same* animated mesh, not another set of profile
+# drawings. A separate tiny transparent stage can frame the speaker even
+# when the player stands with their back against a wall or a shop counter.
+var stage:=SubViewport.new()
+var bust:=MeshInstance3D.new()
+var lens:=Camera3D.new()
+func _dais():
+    stage.size=Vector2i(128,176)
+    stage.gui_disable_input=true
+    stage.transparent_bg=true
+    stage.own_world_3d=true
+    stage.render_target_update_mode=SubViewport.UPDATE_DISABLED
+    add_child(stage)
+    stage.add_child(lens)
+    stage.add_child(bust)
+    lens.current=true
+    lens.near=.03
+    lens.position=Vector3(.0,.812,.772)
+    lens.rotation.x=-.041
+    lens.fov=35.
+
+func _likeness(key:String,y:float):
+    bust.mesh=g.land.shape(key)
+    g.land.gesture(bust,"speak",floori(t*4.),23)
+    bust.rotation.y=.33+.15*sin(t*1.13)
+    stage.render_target_update_mode=SubViewport.UPDATE_ONCE
+    draw_texture_rect(stage.get_texture(),Rect2(75,y,256,352),false)
 
 func reset_focus():
     selected=0
@@ -506,7 +535,7 @@ func _ways():
     _rule(365,136,422)
     var rows:=[
         ["low","Ctrl  /  B","Красться","В темноте закройте фонарь. Глаз показывает освещённость, штрихи рядом — шум."],
-        ["throw","T","Отвлечь","Пустая рука бросает камешек. Звук заставит стража отвернуться. Со спины можно снять ключ."],
+        ["throw","T","Отвлечь","Пустая рука бросает камешек. Звук заставит стража отвернуться. Со спины можно снять отмычки."],
         ["carry","G","Переносить","Смотрите на предмет. Возьмите или поставьте его. Ящик удержит чашу весов."],
         ["jump","Пробел","Прыжок и плавание","Пробел или V — прыгнуть на ящик или через изгородь. В глубокой воде — гребок."],
         ["act","E","Действовать","Посмотрите на пламя, чтобы погасить его. Вновь зажечь сухой фитиль поможет фонарь."],
@@ -743,7 +772,7 @@ func _dialogue():
         var rise:=50. if story.actions.size()>=5 else .0
         _frame(Rect2(65,187-rise,1022,427+rise))
         _glow(211,423,367,Color(.92,.63,.26,.107))
-        draw_texture_rect_region(g.land.portrait(a),Rect2(68,208,288,416),Rect2((floori(t*3.)%4)*72,0,72,104))
+        _likeness(a.get("model",a.id),232.-rise*.56)
         _line(335,225,335,584,TAUPE)
         _big(story.heading,374,239-rise,43,HONEY,false,650.)
         _prose(story.body,375,291-rise,661.,20,PAPER,false,1.23)
@@ -755,10 +784,7 @@ func _dialogue():
         var rise:=96. if story.actions.size()>=5 else (56. if story.actions.size()==4 else .0)
         _frame(Rect2(65,225-rise,1022,384+rise))
         _glow(211,418,388,Color(.92,.63,.26,.08))
-        var f:Array=g.land.cel(portrait+"/speak",floori(t*5.))
-        var scale:float=324./f[6]
-        var dst:=Rect2(roundf(211.-f[4]*scale),roundf(579.-f[5]*scale),roundf(f[2]*scale),roundf(f[3]*scale))
-        draw_texture_rect_region(g.land.players_tex,dst,Rect2(f[0],f[1],f[2],f[3]))
+        _likeness(portrait,242.-rise*.56)
         _line(336,265,336,577,TAUPE)
         _big(story.heading,374,276-rise,46,HONEY,false,590.)
         _prose(story.body,375,330-rise,661.,20,PAPER,false,1.213)
