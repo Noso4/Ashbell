@@ -4,12 +4,12 @@ extends RefCounted
 ## but a pan across the staff never fires. Walking and looking can run concurrently.
 const CENTRE=Vector2(144,494)
 const BUTTONS={
-    "menu":[1089,56,32],"map":[1009,56,32],"book":[929,56,32],"lamp":[849,56,32],
+    "menu":[1089,56,32],"map":[1009,56,32],"book":[929,56,32],"lamp":[849,56,32],"bag":[769,56,32],
     "photo":[281,47,25],"drink":[68,126,35],
     "low":[68,225,33],"carry":[68,312,33],"throw":[155,274,34],"jump":[1093,585,36],
     "cast":[1056,472,52],"block":[935,449,42],"dodge":[986,580,41],"ring":[874,552,39],
     "act":[1054,340,43]}
-const ACTIONS={"low":KEY_B,"carry":KEY_G,"throw":KEY_T,"jump":KEY_SPACE,"drink":KEY_Q,"lamp":KEY_F,"ring":KEY_R,"dodge":KEY_ALT,"act":KEY_E,"cast":KEY_Z,"block":KEY_X,"photo":KEY_H,"map":KEY_M,"book":KEY_J,"menu":KEY_P}
+const ACTIONS={"low":KEY_B,"carry":KEY_G,"throw":KEY_T,"jump":KEY_SPACE,"drink":KEY_Q,"lamp":KEY_F,"ring":KEY_R,"dodge":KEY_ALT,"act":KEY_E,"cast":KEY_Z,"block":KEY_X,"photo":KEY_H,"map":KEY_M,"book":KEY_J,"bag":KEY_I,"menu":KEY_P}
 const HINTS=["Слева — движение. Проведите справа, чтобы осмотреться.","Ведите левый палец дальше от центра, чтобы бежать.","Ладонь — нести. Дуга — бросить. Фигура — красться."]
 var enabled:=false
 var anchor:=CENTRE
@@ -79,8 +79,8 @@ func consume(event):
         var action:=_decide(at)
         fingers[id]={"role":action,"path":.0}
         if action=="stick":anchor=at
-        elif action in ["menu","map","book"]:
-            g.command({"menu":"pause","map":"map","book":"journal"}[action])
+        elif action in ["menu","map","book","bag"]:
+            g.command({"menu":"pause","map":"map","book":"journal","bag":"bag"}[action])
         elif ACTIONS.has(action):
             g.play_action(ACTIONS[action])
         return
@@ -107,6 +107,9 @@ func emblem(ui,key:String,at:Vector2,c:Color,scale:float=1.):
             lines=[[[-16,-10],[-5,-15],[6,-10],[16,-15],[16,10],[6,15],[-5,10],[-16,15],[-16,-10]],[[-5,-15],[-5,10]],[[6,-10],[6,15]]]
         "book":
             lines=[[[-13,-14],[11,-14],[11,14],[-13,14],[-13,-14]],[[-7,-14],[-7,14]],[[0,-14],[0,1],[4,-2],[7,1],[7,-14]],[[-13,10],[11,10]]]
+        "bag":
+            lines=[[[ -16,-9],[16,-9],[16,14],[-16,14],[-16,-9]], [[-16,-6],[0,3],[16,-6]], [[-8,-9],[-6,-15],[6,-15],[8,-9]]]
+            ui._diamond(0,4,4,c)
         "lamp":
             lines=[[[-14,-7],[0,-17],[14,-7],[-14,-7]],[[-10,-7],[-9,11],[9,11],[10,-7]],[[-13,15],[13,15]]]
             ui._star(0,2,4.6,c)
@@ -172,8 +175,8 @@ func paint(ui):
         var r:float=v[2]
         var flash:bool=_held(id) or id=="lamp" and g.lamp or id=="act" or id=="low" and g.low or id=="carry" and not g.life.hand.is_empty()
         var cold:bool=id=="cast" or id=="block" or id=="dodge"
-        var col:Color=ui.CYAN if cold else ui.HONEY
-        var cool:float=b.roll_cd/.92 if id=="dodge" else (b.wave_cd/4.2 if id=="ring" else 0.)
+        var col:Color=ui.CYAN if cold or (id=="bag" and g.bag.points()>0) else ui.HONEY
+        var cool:float=b.roll_cd/g.bag.dash_delay() if id=="dodge" else (b.wave_cd/g.bag.wave_delay() if id=="ring" else 0.)
         var inactive:bool=cool>0. or (id=="drink" and (g.vials<=0 or g.hp>=g.max_hp())) or (id=="cast" and g.mana<7.) or (id=="ring" and g.mana<31.)
         ui.draw_circle(p,r+3,Color("08081155"))
         ui.draw_circle(p,r,Color("175567cb" if cold else "803e23dc") if flash else Color("100e2098"))

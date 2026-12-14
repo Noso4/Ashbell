@@ -207,25 +207,25 @@ func cast_spell():
         var err:=Vector3.ZERO
         if target.k=="moth" and target.angry:err=right*.048*target.left
         forward=(forward+err).normalized()
-    var power:float=22.+g.power*5.
+    var power:float=g.bag.attack()
     _orb(src,forward,32.5,power,true)
     g.sound.play("cast",.48,randf_range(.94,1.09))
 
 func start_ward():
     if blocked>0. or g.mana<6. or roll>.01: return
     if not ward:
-        perfect=.32
+        perfect=.42 if g.bag.worn(2) else .32
         g.sound.play("ward",.25,.76)
     ward=true
     guarding=true
 
 func sprint(d:Vector2):
-    if roll_cd>.01 or not spend(16.):return
+    if roll_cd>.01 or not spend(13. if g.bag.worn(8) else 16.):return
     if d.length()<.01:d=-g.forward()
     roll_vector=d.normalized()
     g.life.sound_at(g.pos,13.11,true)
     roll=.285
-    roll_cd=.92
+    roll_cd=g.bag.dash_delay()
     ward=false
     stun=maxf(stun,.358)
     g.sound.play("dash",.53)
@@ -236,7 +236,7 @@ func drink():
         return
     if medicine_cd>0. or g.hp>=g.max_hp():return
     g.vials-=1
-    g.hp=minf(g.max_hp(),g.hp+58.)
+    g.hp=minf(g.max_hp(),g.hp+g.bag.medicine())
     healing=.74
     medicine_cd=1.19
     g.sound.play("heal",.55)
@@ -248,7 +248,7 @@ func ring():
         return
     resonance=.76
     g.life.bell()
-    wave_cd=4.2
+    wave_cd=g.bag.wave_delay()
     stun=maxf(stun,.41)
     g.sound.play("wave",.87)
     g.impulse=.15
@@ -256,7 +256,7 @@ func ring():
     for a in units:
         if a.area==world.zone and a.alive and a.p.distance_to(g.pos)<7.2 and world.can_see(g.pos,a.p):
             a.p=world.move(a.p,g.pos.direction_to(a.p)*1.44,.32)
-            strike(a,35.+g.power*6.,.89)
+            strike(a,35.+g.power*6.+(10. if g.bag.worn(3) else 0.),.89)
     for b in orbs:
         if not b.ally and b.at.distance_to(world.camera.position)<8.2:
             b.expire=0.
@@ -317,7 +317,7 @@ func _depart(a:Dictionary,p:Vector3,gently:=false):
     g.dirty=true
     var drop:int=9 if a.k=="lord" else 2
     g.ash+=drop
-    g.mana=minf(100.,g.mana+21.)
+    g.mana=minf(g.max_mana(),g.mana+21.)
     burst(p,false,16)
     if gently:
         for b in orbs:
@@ -364,7 +364,7 @@ func hurt(value:float,source:Vector3,attacker:Dictionary={}) -> bool:
     if ward and facing>-.05:
         if perfect>.0:
             stun=.31
-            g.mana=minf(100.,g.mana+24.)
+            g.mana=minf(g.max_mana(),g.mana+24.)
             g.sound.play("ward",.9,1.08)
             resonance=.35
             g.impulse=.055
@@ -378,6 +378,7 @@ func hurt(value:float,source:Vector3,attacker:Dictionary={}) -> bool:
             ward=false
             blocked=1.88
             g.toast("Оберег погас",1.3)
+    value*=1.-g.bag.mitigation()
     if g.gentle:value*=.44
     g.hp=maxf(0.,g.hp-value)
     g.impulse=clampf(value*.007,.04,.22)
@@ -585,13 +586,13 @@ func advance(dt:float):
     if not guarding:ward=false
     guard_blend=move_toward(guard_blend,1. if ward else 0.,dt*(9.7 if ward else 6.3))
     if ward:
-        g.mana=maxf(0.,g.mana-dt*10.)
+        g.mana=maxf(0.,g.mana-dt*(5. if g.bag.worn(2) else 10.))
         if g.mana<=0.:
             ward=false
             blocked=1.07
             spent=.4
     elif spent<=0.:
-        g.mana=minf(100.,g.mana+dt*(22.6 if danger<=0. else 17.6))
+        g.mana=minf(g.max_mana(),g.mana+dt*((22.6 if danger<=0. else 17.6)+g.bag.recovery()))
     target=aim()
     if held and not ward and lock<=0. and g.mana>=7.:cast_spell()
     boss={}

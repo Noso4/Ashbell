@@ -189,7 +189,7 @@ func altar(id:String):
     g.flags[key]=true
     g.checkpoint=id
     g.hp=g.max_hp()
-    g.mana=100.
+    g.mana=g.max_mana()
     g.vials=maxi(g.vials,g.capacity())
     if fresh:g.sound.play("awakening",.56)
     g.save_game()
@@ -247,16 +247,13 @@ func interact(a:Dictionary):
             g.sync_entities()
             g.dirty=true
         "herb":
-            if g.vials>=g.capacity() and g.hp>=g.max_hp():
-                g.toast("Фляга полна",1.3)
-                return
             g.flags[id]=true
             if g.vials<g.capacity():
                 g.vials+=1
                 g.toast("Звездоцвет   ·   Настой  +1")
             else:
-                g.hp=minf(g.max_hp(),g.hp+27.)
-                g.toast("Звездоцвет согрел ладони")
+                g.bag.add(15)
+                g.toast("В сумку  ·  Звездоцвет +1")
             g.sound.play("found",.46)
             g.sync_entities()
             g.dirty=true

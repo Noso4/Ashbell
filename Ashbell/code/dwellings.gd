@@ -247,7 +247,7 @@ func interact(e:Dictionary):
             g.sound.play("leaf",.46)
         "rest":
             g.hp=g.max_hp()
-            g.mana=100.
+            g.mana=g.max_mana()
             g.sound.play("heal",.43)
             g.toast("Силы вернулись",2.17)
             g.fade=.57

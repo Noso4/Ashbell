@@ -3,9 +3,7 @@ extends Control
 const FACE=preload("res://fonts/pixel.ttf")
 const BOOK=preload("res://fonts/book.ttf")
 const CARRY=preload("res://art/carried.png")
-const STAFF=preload("res://art/dusk_staff.png")
-const HAND=preload("res://art/grasp.png")
-const DRAUGHT=preload("res://art/draught.png")
+const LININGS=preload("res://art/linings.png")
 const LAMP=preload("res://art/handlamp.png")
 const DRINK=preload("res://art/vial.png")
 const FIG=preload("res://art/things.png")
@@ -236,7 +234,7 @@ func _gauges():
     var a:=Color("c0343d")
     if g.hp<.31*g.max_hp():a=a.lerp(BLOOD,.5+.44*sin(t*5.))
     _bar(60,32,157,12,g.hp/g.max_hp(),a,Color("f76c53"))
-    _bar(62,50,126,8,g.mana*.01,Color("188795"),Color("73dcd0"))
+    _bar(62,50,126,8,g.mana/g.max_mana(),Color("188795"),Color("73dcd0"))
     _diamond(48,44,24,Color("14101e"))
     _diamond(48,44,21,BRASS,false)
     _diamond(48,44,17,TAUPE,false)
@@ -251,10 +249,14 @@ func _gauges():
         _text(str(g.vials),64,85,22,PAPER,false,FACE,3)
         _text("Q",103,85,18,GOLD,true,FACE,3)
         if c.wave_cd<=0. and g.mana>=31.:_text("R",145,85,18,CYAN,true,FACE,3)
-        if c.wave_cd>.01:_bar(136,82,46,6,1.-c.wave_cd/4.2,BRASS,HONEY)
-        if c.roll_cd>.01:_bar(136,94,46,4,1.-c.roll_cd/.92,Color("388a94"),CYAN)
+        if c.wave_cd>.01:_bar(136,82,46,6,1.-c.wave_cd/g.bag.wave_delay(),BRASS,HONEY)
+        if c.roll_cd>.01:_bar(136,94,46,4,1.-c.roll_cd/g.bag.dash_delay(),Color("388a94"),CYAN)
     if g.save_flash>.05:
         _stamp("page",349 if g.pad.enabled else 1106,60,27,Color(1.,.91,.67,minf(1.,g.save_flash*2.)))
+
+func _sleeve(pos:Vector2,drinking:bool,tint:Color):
+    var cloth:int=g.bag.slots[1]-4 if g.bag.slots[1]>=4 else 4
+    draw_texture_rect_region(LININGS,Rect2(pos,Vector2(162,249)),Rect2(cloth*162,464 if drinking else 215,162,249),tint)
 
 func _hands():
     var b=g.combat
@@ -267,7 +269,7 @@ func _hands():
             var above:float=snappedf((.52+.5*cos(phase))*g.pace,.083)
             var hand:=Vector2(576.+side*(348.-145.*reach),642.-110.*above+19.*sin(cycle*2.))
             draw_set_transform(hand,side*(.25+.53*reach),Vector2(-side,1.)*1.76)
-            draw_texture(HAND,Vector2(-112,-54),Color(.65,.813,1.))
+            _sleeve(Vector2(-112,-54),false,Color(.65,.813,1.))
             draw_set_transform(Vector2.ZERO)
             for j in range(7):
                 _rect(hand.x+side*(10*j-36),609.-above*(48+j*7),float(4+j%3*5),3.,Color(CYAN,.82*above))
@@ -292,17 +294,21 @@ func _hands():
     sx=snappedf(sx+15.*g.crouch,3.)
     sy=snappedf(sy+22.+132.*g.crouch,3.)
     var mid:=Vector2(sx+75,sy+75)
-    _glow(mid.x,mid.y,221.,Color(.1,.91,1.,.19+.029*sin(cycle*4.)))
+    var jewel:int=posmod(g.bag.slots[0],5)
+    var gleam:Color=[Color("25ecff"),Color("ff5532"),Color("c2d3ff"),Color("ce71ff"),Color("8ba6c9")][jewel]
+    _glow(mid.x,mid.y,221.,Color(gleam,.19+.029*sin(cycle*4.)))
     var angle:float=-.237*cast-.38*ward+.015*sin(ft+.6)*sway
     if absf(angle)>.01:draw_set_transform(mid,angle,Vector2.ONE)
     var p:=Vector2(sx,sy) if absf(angle)<=.01 else Vector2(-73,-74)
-    draw_texture_rect(STAFF,Rect2(p-Vector2(69,0),Vector2(471,645)),false,tint)
+    var cloth:int=g.bag.slots[1]-4 if g.bag.slots[1]>=4 else 4
+    draw_texture_rect_region(LININGS,Rect2(p-Vector2(69,0),Vector2(471,162)),Rect2(jewel*162,0,157,54),tint)
+    draw_texture_rect_region(LININGS,Rect2(p+Vector2(-69,162),Vector2(471,483)),Rect2(cloth*162,54,157,161),tint)
     if absf(angle)>.01:draw_set_transform(Vector2.ZERO)
-    _glow(mid.x+5,mid.y-5,123.,Color(.16,.971,1.,.183+ward*.26+cast*.39))
+    _glow(mid.x+5,mid.y-5,123.,Color(gleam,.183+ward*.26+cast*.39))
     for i in range(8):
         var phase:=fposmod(cycle*(.39+.036*i)+i*1.284,1.)
         var dx:=sin(phase*4.5+i*1.73)*58.
-        _rect(mid.x+dx,mid.y+34-131.*phase,2.+2.*(i%2),3,CYAN*Color(1.,1.,1.,sin(phase*PI)*.87))
+        _rect(mid.x+dx,mid.y+34-131.*phase,2.+2.*(i%2),3,gleam*Color(1.,1.,1.,sin(phase*PI)*.87))
     if g.life.hand:
         var item:int=["water","oil","cedar"].find(g.life.hand.k)
         var x:=snappedf((55. if not g.pad.enabled else 153.)+k*.64,3.)
@@ -321,7 +327,7 @@ func _hands():
         var tilt:=snappedf((.353 if drinking else -.173)*reach,.048)
         if drinking:_glow(hand_x,hand_y-30.,218.,Color(1.,.29,.1,.3*reach))
         draw_set_transform(Vector2(hand_x,hand_y),tilt,Vector2.ONE*(2.47 if drinking else 2.))
-        draw_texture(DRAUGHT if drinking else HAND,Vector2(-101,-52),tint)
+        _sleeve(Vector2(-101,-52),drinking,tint)
         draw_set_transform(Vector2.ZERO)
     if ward>.5:
         var c:Color=CYAN if b.perfect<=0. else HONEY
@@ -395,6 +401,7 @@ func _game():
     if g.mode!="play":return
     _compass()
     _instinct()
+    _reward_note()
     if g.place_time>.04 and not g.combat.boss:
         var k:=minf(1.,minf(g.place_time*1.58,(4.22-g.place_time)*2.2))
         var y:=77.-9.*(1.-k)
@@ -499,8 +506,9 @@ func _pause():
     _button("resume","Вернуться в путь",576,257,315,47,0,24)
     var safe:bool=g.combat.danger<=0. and not g.watch.hunting and g.landed and not g.life.thrown
     _button("save" if safe else "","Сохранить" if safe else "Сохранение недоступно",576,304,315,46)
-    _button("map","Карта",576,350,315,46)
-    _button("journal","Дневник",576,396,315,46)
+    _button("map","Карта",483,350,177,46)
+    _button("journal","Дневник",669,350,177,46)
+    _button("bag","Сумка и навыки" if g.pad.enabled else "Сумка и навыки   ·   I",576,396,335,46)
     _button("help","Управление",576,442,315,46)
     _button("settings","Настройки",576,488,315,46)
     _button("title","Главное меню",576,534,315,46)
@@ -549,10 +557,10 @@ func _help():
         return
     _big("Управление",576,98,51)
     _rule(361,137,430)
-    var controls:=[[["WASD","Идти"],["Мышь","Осмотреться"],["Shift","Бежать"],["E","Действие и разговор"],["F","Поднять фонарь"],["M   /   J","Карта и дневник"],["Пробел / V","Прыжок или гребок в воде"],["Esc   /   P","Привал, назад"]],[["ЛКМ  /  Z","Выпустить свет посоха"],["ПКМ  /  X","Держать оберег"],["Alt  /  1","Рывок в сторону движения"],["R","Звон: оглушить врагов"],["Q","Выпить настой"],["C","Убрать метку / найти путь"],["F5","Быстрое сохранение"],["Стрелки","Обзор без мыши"]]]
+    var controls:=[[["WASD","Идти"],["Мышь","Осмотреться"],["Shift","Бежать"],["E","Действие и разговор"],["F","Поднять фонарь"],["M   /   J","Карта и дневник"],["Пробел / V","Прыжок или гребок в воде"],["Esc   /   P","Привал, назад"]],[["ЛКМ  /  Z","Выпустить свет посоха"],["ПКМ  /  X","Держать оберег"],["Alt  /  1","Рывок в сторону движения"],["R","Звон: оглушить врагов"],["Q","Выпить настой"],["C","Убрать метку / найти путь"],["F5","Быстрое сохранение"],["I  /  Tab","Сумка, одежда и навыки"]]]
     if g.pointer_free:controls[0][1]=["Колесо","Зажать и двигать для обзора"]
     if g.pad.enabled:
-        controls=[[["Слева","Ведите пальцем, чтобы идти"],["Дальше","За кольцом начинается бег"],["Справа","Ведите пальцем для обзора"],["act","Действие или разговор"],["lamp","Поднять или убрать фонарь"],["map","Открыть карту"],["book","Заглянуть в дневник"],["menu","Привал и сохранение"]],[["cast","Удерживать: посох и прицел"],["block","Удерживать: оберег"],["dodge","Рывок в сторону движения"],["ring","Звон: оглушить врагов"],["drink","Выпить настой"],["photo","Скрыть руки и интерфейс"],["jump","Прыжок или гребок в воде"],["Метка","Нажмите на место на карте"]]]
+        controls=[[["Слева","Ведите пальцем, чтобы идти"],["Дальше","За кольцом начинается бег"],["Справа","Ведите пальцем для обзора"],["act","Действие или разговор"],["lamp","Поднять или убрать фонарь"],["map","Открыть карту"],["book","Заглянуть в дневник"],["menu","Привал и сохранение"]],[["cast","Удерживать: посох и прицел"],["block","Удерживать: оберег"],["dodge","Рывок в сторону движения"],["ring","Звон: оглушить врагов"],["drink","Выпить настой"],["photo","Скрыть руки и интерфейс"],["jump","Прыжок или гребок в воде"],["bag","Сумка, одежда и навыки"]]]
     for col in range(controls.size()):
         for i in range(controls[col].size()):
             var row=controls[col][i]
@@ -772,6 +780,148 @@ func _ending():
     _button("after","Остаться в долине",576,537,405,54,1,27)
     _button("title","Главное меню",576,594,349,44,0,19)
 
+# All miniatures come from a shared 48 px atlas.
+const SATCHEL=preload("res://art/satchel.png")
+func _icon(id:int,x:float,y:float,side:float,tint:=Color.WHITE):
+    var src:=Rect2((id%6)*48,(id/6)*48,48,48)
+    draw_texture_rect_region(SATCHEL,Rect2(roundf(x-side*.5),roundf(y-side*.5),side,side),src,tint)
+
+func _satchel():
+    var bag=g.bag
+    var level:int=bag.level()
+    var points:int=bag.points()
+    draw_rect(ALL,Color("040510c7"))
+    _frame(Rect2(49,25,1054,598))
+    _glow(119,93,245,Color(.71,.35,.18,.12))
+    _icon(28,104,78,62.)
+    _big("Дорожная сумка",148,77,42,HONEY,false,273.)
+    var amount:float=1.
+    var label:="Опыт   %d"%bag.xp
+    if level<bag.LEVELS.size():
+        var from_xp:int=bag.LEVELS[level-1]
+        var span:int=bag.LEVELS[level]-from_xp
+        amount=float(bag.xp-from_xp)/span
+        label="Опыт   %d / %d"%[bag.xp-from_xp,span]
+    _text("Ур. %d"%level,455,64,20,HONEY)
+    _text(label,605,65,16,PAPER,true)
+    _bar(456,87,220,9,amount,Color("b36f34"),GOLD)
+    _icon(24,733,66,28.)
+    _text("%d / %d"%[ceili(g.hp),g.max_hp()],754,66,16,PAPER)
+    _icon(25,733,93,24.)
+    _text("%d / %d"%[int(g.mana),g.max_mana()],754,93,16,CYAN)
+    _icon(29,869,77,40.)
+    _text(str(g.ash),893,77,21,GOLD)
+    _button("back","Назад",1013,78,115,47,2,19)
+    _rule(85,119,982)
+    for j in range(3):
+        var x:=243.+j*333.
+        var tab:String=["Снаряжение","Припасы","Навыки"][j]
+        if j==2 and points:tab+="   +%d"%points
+        _button("bag:page:"+str(j),tab,x,153,305.,49.,0,23)
+        if bag.page==j:
+            _line(x-121,178,x+121,178,CYAN,2.)
+            _diamond(x,178,6.,CYAN)
+            _diamond(x,178,3.,COAL)
+    if bag.page==2:_talents()
+    else:_stacks()
+    _rule(85,539,982,TAUPE)
+    var hand:Dictionary=g.life.hand
+    var hint:String=bag.message
+    if hint=="" and bag.page==2:hint="Получайте опыт за открытия, поручения и победы. Мирно отпущенные духи тоже дают опыт."
+    if hint=="" and bag.page==1:hint="Запасы можно найти в ларцах. Цветы собирайте на лугах."
+    if hint=="" and bag.page==0:
+        hint="Сила искры  %d     ·     Защита  %d%%     ·     Шум шага  %d%%     ·     Ходьба  %d%%"%[bag.attack(),roundi(bag.mitigation()*100.),roundi(bag.footfall()*100.),roundi(bag.pace()*100.)]
+    if hand and hand.k in ["water","oil"]:
+        _text(hint,421,577,17,CYAN if bag.message else MUTED,true,FACE,0,669.)
+        _button("bag:stash","Убрать кувшин в сумку",936,577,266,47,2,17)
+    else:_text(hint,576,577,18,CYAN if bag.message else MUTED,true,FACE,0,964.)
+
+func _stacks():
+    var bag=g.bag
+    var gear:bool=bag.page==0
+    for row in range(3):
+        var y:=251.+row*110.
+        var name_slot:String=bag.SLOT[row] if gear else ["Припасы","В дорогу","Особое"][row]
+        _text(name_slot,89,y-12,20,HONEY,false,FACE,0,135.)
+        var sub:String=["Здоровье и свет","Путь и уловки","По сюжету"][row]
+        if gear:sub=bag.ITEMS[bag.slots[row]][0] if bag.slots[row]>=0 else "Пусто"
+        _text(sub,89,y+15,15,CYAN if gear else MUTED,false,FACE,0,131.)
+        if row<2:_line(89,y+54,212,y+54,Color("463244"))
+        for col in range(4):
+            var id:int=row*4+col+12*bag.page
+            var x:=277.+col*104.
+            var rect:=Rect2(x-46.,y-46.,92,92)
+            var hover_now:=_hot(rect,"bag:look:"+str(id))
+            var chosen:bool=id==bag.item
+            var equipped:bool=gear and bag.worn(id)
+            var n:int=bag.quantity(id)
+            var rim:Color=GOLD if hover_now or chosen else (Color("589188") if equipped else Color("594438"))
+            draw_rect(rect,Color("352128") if chosen else (Color("132126") if equipped else Color("100e19")))
+            draw_rect(rect,rim,false,2. if chosen or hover_now else 1.)
+            draw_rect(rect.grow(-5.),Color(rim,.32),false,1.)
+            if n>0:_glow(x,y,112,Color(rim,.138))
+            if chosen:
+                for end in [-46.,46.]:_diamond(x+end,y,5.,HONEY)
+            _icon(id,x,y,72,Color.WHITE if n>0 else Color(.51,.49,.62,.66))
+            if equipped:
+                _diamond(x-34,y-33,9.,COAL)
+                _diamond(x-34,y-33,6.,CYAN)
+                _diamond(x-34,y-33,3.,Color("215564"))
+            if n<1 and gear:_icon(27,x+28,y+27,32.)
+            if not gear and (id<=20 or n>0):
+                var text:=str(n)+(" / %d"%g.capacity() if id==12 else "")
+                _text(text,x+(15 if id==12 else 29),y+30,18,HONEY if n>0 else MUTED,true,FACE,5)
+    _line(657,206,657,513,TAUPE)
+    var id:int=bag.item
+    var have:bool=bag.quantity(id)>0
+    var worn:bool=gear and bag.worn(id)
+    var info:Array=bag.ITEMS[id]
+    var cx:=866.
+    _glow(cx,248,253,Color(.34,.75,.71,.15) if have else Color(.64,.32,.25,.18))
+    _icon(id,cx,247,96.)
+    _big(info[0],cx,318,35,HONEY,true,378.)
+    var yy:=_prose(bag.details(),cx,359.,370.,18,PAPER,true,1.17)
+    if gear and not have:
+        _prose("Где найти: "+info[2],cx,maxf(446.,yy+13.),354.,16,MUTED,true,1.18)
+    elif gear:
+        var old:int=bag.slots[id/4]
+        var note:String="Сейчас надето" if worn else ("Сменит: "+bag.ITEMS[old][0] if old>=0 else "Место свободно")
+        _text(note,cx,445,17,CYAN,true,FACE,0,363.)
+        _button("bag:use","Снять" if worn else "Надеть",cx,492,292,50,2,22)
+    elif id>=20:_text("При себе" if have else "Нет в сумке",cx,472,20,CYAN if have else MUTED,true)
+    elif have:_button("bag:use",info[2],cx,489,310,52,2,21)
+    else:_text("Запас иссяк",cx,474,20,MUTED,true)
+
+func _talents():
+    var bag=g.bag
+    var left:int=bag.points()
+    _text("Свободные очки навыков: %d"%left,576,211,20,CYAN if left else MUTED,true)
+    for i in range(3):
+        var x:=243.+i*333.
+        var rank:int=bag.ranks[i]
+        var color:Color=[BLOOD,CYAN,Color("aed881")][i]
+        _glow(x,277,211,Color(color,.193))
+        _icon(24+i,x,275,86.)
+        _big(bag.RANKS[i],x,337,36,PALE)
+        for j in range(4):
+            var px:=x+(j-1.5)*38.
+            _diamond(px,377,11,BRASS,false)
+            _diamond(px,377,7,color if j<rank else COAL)
+            if j<rank:_star(px,377,5,PALE)
+        _prose(bag.ATTR[i],x,408,298.,17,PAPER,true,1.16)
+        var label:="Развить   ·   1 очко" if rank<4 else "Постигнуто"
+        var command_id:="bag:skill:"+str(i) if rank<4 and left>0 else ""
+        _button(command_id,label,x,491,254.,48.,2,19)
+        if i<2:_line(x+166,247,x+166,507,TAUPE)
+
+func _reward_note():
+    if g.bag.banner_time<=0.:return
+    var x:=921. if not g.pad.enabled else 878.
+    var y:=109. if g.pad.enabled else 97.
+    var label:String=g.bag.banner
+    _ribbon(x,y,423,53,.8)
+    _text(label,x,y,17,HONEY,true,FACE,3,368.)
+
 func _draw():
     if not g or not g.initialized:return
     hits.clear()
@@ -786,6 +936,7 @@ func _draw():
         "confirm":_confirm()
         "map":_map()
         "journal":_journal()
+        "bag":_satchel()
         "talk":_dialogue()
         "fallen":_fall()
         "epilogue":_ending()

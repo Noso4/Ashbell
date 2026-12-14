@@ -12,7 +12,7 @@ var INDOOR_SPAWN=[Vector2.ZERO,Vector2(0.,21.21),Vector2(0.,12.9),Vector2(0.,22.
 var ENTRIES=["","crypt","manor","crown","grotto"]
 var ROOM_NAMES=["Вейра","Склеп девяти свечей","Поместье Мирены","Тронный собор","Лазурный провал"]
 var DESCRIPTORS=["ДОЛИНА","ЗАЛ КАМЕННОГО ЯЗЫКА","СЕВЕРНАЯ ГАЛЕРЕЯ","ИГЛЫ ЗАТМЕНИЯ","ЗА СИНЕЙ ЧАШЕЙ"]
-const TIPS=["W A S D   идти      ·      Мышь   осмотреться      ·      Shift   бежать", "E   взаимодействовать      ·      M   карта      ·      J   дневник", "B   красться     ·     G   взять    ·    T   бросить    ·    Пробел   прыжок    ·    F   свет"]
+const TIPS=["W A S D   идти      ·      Мышь   осмотреться      ·      Shift   бежать", "E   действие    ·    I   сумка и навыки    ·    M   карта    ·    J   дневник", "B   красться     ·     G   взять    ·    T   бросить    ·    Пробел   прыжок    ·    F   свет"]
 var land:=LAND.new()
 var sound:=SOUND.new()
 var story:=TALES.new()
@@ -21,6 +21,7 @@ var combat:=BATTLE.new()
 var life:=preload("res://code/life.gd").new()
 var watch:=preload("res://code/vigil.gd").new()
 var pact:=preload("res://code/pact.gd").new()
+var bag:=preload("res://code/satchel.gd").new()
 var low:=false
 var crouch:=0.
 var feet:=0.
@@ -140,6 +141,7 @@ func _ready():
     pact.prepare(self)
     watch.prepare(self)
     life.prepare(self)
+    bag.prepare(self)
     add_child(ui)
     ui.prepare(self)
     save_exists=not testing and FileAccess.file_exists(SAVE)
@@ -305,7 +307,8 @@ func animate_entities():
             "herb":e.node.position.y=e.spot.y+.14+.09*sin(2.58*clock+e.xy.x)
 
 func forward() -> Vector2:return Vector2(-sin(yaw),-cos(yaw))
-func max_hp() -> float:return 100.+relics*12.
+func max_hp() -> float:return 100.+relics*12.+bag.ranks[0]*10.
+func max_mana() -> float:return 100.+bag.ranks[1]*12.
 func capacity() -> int:return 6 if flags.has("savva_done") else 4
 func upgrade_cost() -> int:return [6,10,14,18,999][clampi(power,0,4)]
 func has_ending() -> bool:return flags.has("freed") or flags.has("oath")
@@ -446,7 +449,7 @@ func transport(id:String,from_death:=false):
     checkpoint=id
     hp=max_hp()
     vials=capacity()
-    mana=100.
+    mana=max_mana()
     sound.play("travel",.71)
     landmark(entity_by_id[id].name if entity_by_id.has(id) else "Златолесье","СВЯТИЛИЩЕ" if not from_death else "СВЕТ ВЕРНУЛСЯ")
     save_game()
@@ -510,7 +513,8 @@ func save_game(announced:=false) -> bool:
     if not initialized or not started or hp<=0. or combat.danger>0. or watch.hunting or life.thrown or not landed:
         if announced:toast("Сохранение недоступно в прыжке, при броске, в бою и в погоне")
         return false
-    var record={"v":1,"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark,"living":life.state(),"watch":watch.state(),"low":low}
+    bag.settle()
+    var record={"v":1,"satchel":bag.state(),"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark,"living":life.state(),"watch":watch.state(),"low":low}
     if not testing:
         var handle:=FileAccess.open(SAVE,FileAccess.WRITE)
         if not handle:
@@ -540,7 +544,9 @@ func _read_game() -> bool:
     elapsed=info.elapsed
     land.time_of_day=info.time
     hp=info.health
-    mana=info.mana
+    bag.restore(info.get("satchel",{}))
+    hp=clampf(hp,.01,max_hp())
+    mana=clampf(info.mana,0.,max_mana())
     tracking=info.get("tracking","")
     if info.has("custom"):waypoint=Vector2(info.custom[0],info.custom[1])
     has_mark=info.get("mark",false)
@@ -558,6 +564,7 @@ func begin(load_saved:=false):
     elapsed=0.
     lamp=false
     power=0
+    bag.restore({})
     relics=0
     hp=100.
     mana=100.
@@ -594,6 +601,11 @@ func begin(load_saved:=false):
 func menu(next:String):
     pad.reset()
     if next in ["help","settings"]:menu_history=mode
+    if next=="bag":
+        bag.old_mode="pause" if mode=="pause" else "play"
+        bag.settle()
+        bag.message=""
+        bag.banner_time=.0
     if mode=="talk" and next=="play":sync_entities()
     if next!="play":
         combat.held=false
@@ -605,9 +617,10 @@ func menu(next:String):
         Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
     mouse_delta=Vector2.ZERO
     mode=next
-    screen.render_target_update_mode=SubViewport.UPDATE_ONCE if started and mode in ["pause","map","journal","settings","help","fallen"] else SubViewport.UPDATE_ALWAYS
+    screen.render_target_update_mode=SubViewport.UPDATE_ONCE if started and mode in ["pause","map","journal","settings","help","fallen","bag"] else SubViewport.UPDATE_ALWAYS
     plate.render_target_update_mode=screen.render_target_update_mode
     ui.reset_focus()
+    if next=="bag":ui.selected=1+bag.page
     if mode=="title":
         sound.offstage()
         started=false
@@ -633,6 +646,7 @@ func back():
             store_settings()
             menu(menu_history)
         "play":menu("pause")
+        "bag":menu(bag.old_mode)
         "confirm":menu("title")
         "epilogue":
             leave_room()
@@ -647,6 +661,9 @@ func command(id:String):
     if id=="":return
     sound.start()
     if id!="quit":sound.play("hint",.16,1.1 if id!="resume" else .84)
+    if id.begins_with("bag:"):
+        bag.action(id.trim_prefix("bag:"))
+        return
     if id.begins_with("v:"):
         pact.action(id.trim_prefix("v:"))
         return
@@ -681,7 +698,7 @@ func command(id:String):
         "tricks","how":
             ui.tricks=id=="tricks"
             ui.reset_focus()
-        "settings","map","journal","pause":menu(id)
+        "settings","map","journal","pause","bag":menu(id)
         "resume":menu("play")
         "back":back()
         "journal_pages":
@@ -777,11 +794,32 @@ func _input(event):
     if key==KEY_ESCAPE or key==KEY_P and mode in ["play","pause"]:
         back()
         return
-    if key==KEY_M and mode in ["play","map","journal"]:
+    if key==KEY_I and mode in ["play","map","journal","pause","bag"]:
+        if mode=="bag":back()
+        else:menu("bag")
+        return
+    if key==KEY_TAB and mode in ["play","bag"]:
+        if mode=="play":menu("bag")
+        else:command("bag:page:"+str((bag.page+1)%3))
+        return
+    if key==KEY_M and mode in ["play","map","journal","bag"]:
         menu("play" if mode=="map" else "map")
         return
-    if key==KEY_J and mode in ["play","map","journal"]:
+    if key==KEY_J and mode in ["play","map","journal","bag"]:
         menu("play" if mode=="journal" else "journal")
+        return
+    if mode=="bag" and key==KEY_E and bag.page!=2:
+        if ui.selected>=4 and ui.selected<16:bag.item=bag.page*12+ui.selected-4
+        command("bag:use")
+        return
+    if mode=="bag" and bag.page!=2 and key in [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_W,KEY_A,KEY_S,KEY_D]:
+        var index:int=bag.item%12
+        if key in [KEY_UP,KEY_W]:index=posmod(index-4,12)
+        if key in [KEY_DOWN,KEY_S]:index=posmod(index+4,12)
+        if key in [KEY_LEFT,KEY_A]:index=posmod(index-1,12)
+        if key in [KEY_RIGHT,KEY_D]:index=posmod(index+1,12)
+        ui.selected=4+index
+        command("bag:look:"+str(index+12*bag.page))
         return
     if mode!="play":
         if key in [KEY_UP,KEY_W,KEY_LEFT,KEY_A]:ui.change_focus(-1)
@@ -853,7 +891,7 @@ func jump():
         buffer=.138
         return
     low=false
-    air_speed=6.14 if life.hand.get("k","")!="cedar" else 4.34
+    air_speed=(6.58 if bag.worn(11) else 6.14) if life.hand.get("k","")!="cedar" else 4.34
     buffer=0.
     coyote=0.
     landed=false
@@ -941,6 +979,7 @@ func adventure(dt:float):
     if low:max_speed=1.61
     if swimming:max_speed=(3.07 if max_speed>5. else 2.36)+2.17*stroke
     elif land.zone==0 and feet<.0:max_speed*=1.+.285*feet
+    max_speed*=(1.4 if bag.worn(11) else 1.) if swimming else bag.pace()
     if life.hand.get("k","")=="cedar":max_speed*=.76
     if combat.ward:max_speed*=.48
     vel=vel.lerp(_move_dir()*max_speed,1.-exp(-dt*(4.86 if swimming else (13.87 if landed else 5.8))))
@@ -989,7 +1028,10 @@ func _process(delta:float):
     sound.mix_scene(dt,land,mode=="play",combat.danger>0. or watch.hunting)
     save_flash=maxf(0.,save_flash-dt)
     fade=maxf(0.,fade-dt*1.34)
-    if mode=="play":reach_time=maxf(.0,reach_time-dt)
+    if mode=="play":
+        reach_time=maxf(.0,reach_time-dt)
+        bag.banner_time=maxf(.0,bag.banner_time-dt)
+        if bag.observed!=flags.size():bag.settle()
     houses.tick(dt)
     if mode!="talk":toast_time=maxf(0.,toast_time-dt)
     ui.queue_redraw()

@@ -272,6 +272,7 @@ func footstep(rate:float):
     var factor:float=.215 if g.low else (1.82 if rate>4.48 else 1.)
     if hand and hand.k=="cedar":factor*=1.38
     if wet_time>.0:factor*=1.19
+    factor*=g.bag.footfall()
     sound_at(g.pos,volume*factor,true)
     g.sound.footfall(w,g.pos,clampf(factor,.36,1.22))
     _print_step()
@@ -302,6 +303,7 @@ func _lights():
     strength+=bright
     var conceal:float=.57 if g.low else 1.
     if g.low and bound==0 and ink.r<.41 and ink.g<.67:conceal*=.57
+    if g.bag.worn(5):conceal*=.72
     exposure=clampf((.13+.87*strength)*conceal+.12*g.pace,.063,1.)
 
 func _reach(at:Vector3,distance:float,slack:float,trim:=.27) -> float:
