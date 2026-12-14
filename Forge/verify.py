@@ -70,11 +70,11 @@ def main():
             "3147 / 3147  errors: 0",
         )
         walks = ["-s", "../Forge/expedition.gd"]
-        run("Sandbox: seven voices and two worlds", walks, "246 / 246  errors: 0")
+        run("Sandbox: seven voices and two worlds", walks, "252 / 252  errors: 0")
         run(
             "Cold restart: fronts and torn save",
             walks + ["--", "reload"],
-            "34 / 34  errors: 0",
+            "40 / 40  errors: 0",
         )
         run(
             "Stereo capture",

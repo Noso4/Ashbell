@@ -46,7 +46,22 @@ func button(id:String):
     for hit in g.ui.hits:
         if hit.id==id:xy=hit.r.get_center();break
     check(xy!=Vector2.ZERO,'button '+id)
+    var old:WeakRef=weakref(g.land) if g.land.frontier else null
     tap(xy)
+    if g.mode=='passage':await transition(old)
+
+func transition(old:WeakRef=null):
+    key(KEY_F5);key(KEY_ESCAPE);tap(Vector2(389,551));g.back()
+    check(g.mode=='passage' and not g.started and g.screen.render_target_update_mode==SubViewport.UPDATE_DISABLED,'input and viewport frozen while building')
+    var count:=0
+    var proper:=true
+    while g.mode=='passage' and count<11:
+        await process_frame
+        if count==1 and old!=null and is_instance_valid(old.get_ref()):proper=false
+        step(1)
+        if count in [1,2,3,4,5,6] and (not g.land.frontier or g.land.chunks.size()!=(count-1)*5):proper=false
+        count+=1
+    check(proper and count==9 and g.mode=='play' and g.started and g.screen.render_target_update_mode==SubViewport.UPDATE_ALWAYS,'old world freed before five terrain strips and arrival')
 
 func step(n:=2):
     for i in range(n):g._process(.048)
@@ -391,7 +406,7 @@ func reload():
     g.menu('title')
     var cut:=FileAccess.open(current,FileAccess.WRITE);cut.store_string('interrupted');cut.close()
     check(b.latest(2).revision==good and b.latest(2).hero.ash==81,'reject torn generation')
-    g.command('w:list');g.command('w:open:2');w=g.land
+    g.command('w:list');g.command('w:open:2');await transition();w=g.land
     check(g.ash==81 and b.serial==good and w.ebon_sky,'recover complete earlier generation')
     check(g.save_game() and b.latest(2).revision==good+1,'repair damaged sibling')
     g.command('title');g.command('w:list');await button('w:hide:2');await button('back')
@@ -409,7 +424,7 @@ func run():
         print('Use Forge/verify.py with an isolated save directory.');quit(2);return
     seed(1928)
     g=load('res://valley.tscn').instantiate();g.testing=true
-    root.add_child(g);g.set_process(false);a=g.atlas;b=g.book
+    root.add_child(g);g.set_process(false);a=g.atlas;b=g.book;b.staged=true
     var reloading:bool='reload' in OS.get_cmdline_user_args()
     original=FileAccess.get_sha256(g.SAVE) if FileAccess.file_exists(g.SAVE) else ''
     if reloading:await reload()

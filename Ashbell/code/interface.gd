@@ -1039,7 +1039,7 @@ func _draw():
     else:draw_texture_rect(SHADOW,ALL,false)
     match g.mode:
         "title":_title()
-        "worlds","genesis","shelve","depart":g.book.draw(self)
+        "worlds","genesis","shelve","depart","passage":g.book.draw(self)
         "pause":_pause()
         "help":_help()
         "settings":_settings()

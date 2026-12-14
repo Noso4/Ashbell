@@ -340,6 +340,12 @@ func _survey():
     floor_plate.update(plateau)
     _ink_frame()
 
+# Spread the initial 25 playable lots over five frames. centre() reuses
+# them, assembles the collision map and queues the horizon as in a slide.
+func first_row(at:Vector2i,index:int):
+    origin=at
+    for x in range(-2,3):_square(origin+Vector2i(x,index-2))
+
 # Hysteresis at ±52 avoids rebuilding a grazing boundary. One leading
 # strip of distant lots is prefetched over the following frames. All
 # playable ground is resident before this method returns, even on a jump.

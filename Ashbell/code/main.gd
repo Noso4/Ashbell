@@ -648,12 +648,15 @@ func menu(next:String):
         combat.guarding=false
         combat.ward=false
         web_drag=false
-        if not testing:Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+        if not testing:
+            # Request capture on the actual click, not from a later frame.
+            Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if next=="passage" and not pointer_free else Input.MOUSE_MODE_VISIBLE
     elif not testing and not pointer_free:
         Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
     mouse_delta=Vector2.ZERO
     mode=next
     screen.render_target_update_mode=SubViewport.UPDATE_ONCE if started and mode in ["pause","map","journal","settings","help","fallen","bag","worlds","genesis","shelve","depart"] else SubViewport.UPDATE_ALWAYS
+    if mode=="passage":screen.render_target_update_mode=SubViewport.UPDATE_DISABLED
     plate.render_target_update_mode=screen.render_target_update_mode
     ui.reset_focus()
     if next=="bag":ui.selected=1+bag.page
@@ -681,7 +684,7 @@ func menu(next:String):
 
 func back():
     match mode:
-        "title","fallen":pass
+        "title","fallen","passage":pass
         "worlds":menu(book.source)
         "depart":menu("pause")
         "genesis","shelve":
@@ -703,7 +706,7 @@ func back():
         _:menu("play")
 
 func command(id:String):
-    if id=="":return
+    if id=="" or mode=="passage":return
     sound.start()
     if id!="quit":sound.play("hint",.16,1.1 if id!="resume" else .84)
     if id.begins_with("w:"):
@@ -811,7 +814,7 @@ func _move_dir() -> Vector2:
     return -pad.axes.y*f+pad.axes.x*Vector2(-f.y,f.x)
 
 func _input(event):
-    if not initialized:return
+    if not initialized or mode=="passage":return
     if event is InputEventScreenTouch or event is InputEventScreenDrag:
         pad.consume(event)
         return
@@ -1086,6 +1089,10 @@ func _process(delta:float):
     if not initialized:return
     var dt:=minf(delta,.1)
     real_time+=dt
+    if mode=="passage":
+        atlas.assemble()
+        ui.queue_redraw()
+        return
     if mode=="play" or not started:clock+=dt
     if not started:_title_view()
     elif mode=="play" and houses.moving.is_empty():adventure(dt)

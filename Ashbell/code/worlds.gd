@@ -28,11 +28,13 @@ var headline:=""
 var word:=""
 var selected:={}
 var source:="title"
+var staged:=true
 var no_disk:=false
 var ram:Dictionary={}
 
 func prepare(game):
     g=game
+    staged=not g.testing
     no_disk=g.testing and OS.get_environment("ASHBELL_SAVE_QA")!="1"
 
 func _name(id:int,k:int) -> String:return ROOT+str(id)+"."+str(k)+".world"
@@ -214,7 +216,28 @@ func action(cmd:String):
             scan();g.menu("worlds")
             if trouble:warning=trouble
 
+# The diamonds represent real finished terrain strips, not a timer.
+func _passage(u):
+    var built:int=g.atlas.strip
+    u.draw_rect(u.ALL,Color("0c0914ca"))
+    u._frame(Rect2(224,107,704,434))
+    u._text("П Е С О Ч Н И Ц А",576,163,16,u.GOLD,true)
+    u._big(headline,576,219,49,u.HONEY,true,607.)
+    u._rule(315,263,522)
+    for row in range(5):
+        for col in range(5):
+            var ink:Color=u.CYAN if row<built else (u.HONEY if row==built else u.TAUPE)
+            var x:=576.+(col-row)*21.
+            var y:=342.+(col+row-4)*11.
+            u._diamond(x,y,8.2,ink,row<built)
+    var line:="Готовим дорогу…" if built<0 else "Наносим на карту горы и города…"
+    if built==5:line="Открываем ворота…"
+    if built==6:line="Зажигаем огни…"
+    u._text(line,576,439,21,u.PAPER,true)
+    u._text("Зерно: "+word,576,487,17,u.MUTED,true,u.FACE,0.,578.)
+
 func draw(u):
+    if g.mode=="passage":_passage(u);return
     u.draw_rect(u.ALL,Color("090914ba"))
     if g.mode=="depart":
         u._frame(Rect2(242,124,668,396))

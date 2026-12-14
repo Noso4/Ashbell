@@ -32,7 +32,37 @@ var loss_count:=0
 func prepare(owner):
     g=owner;trail.g=g;desk.g=g
 
+# Staged in the normal event loop, never in a worker touching the scene.
+# Let the old world's deferred frees run before reserving the next window.
+var incoming:Dictionary={}
+var strip:=-2
+var address:=Vector2i.ZERO
+
 func start(data:Dictionary):
+    incoming=data
+    address=Chart.parse(data.get("address","0.0"))
+    strip=-2
+    g.menu("passage")
+    # Movie Maker and deterministic screenshots can consume exactly the
+    # same steps synchronously, without injecting frames into a take.
+    if not g.book.staged:
+        while g.mode=="passage":assemble()
+
+func assemble():
+    if strip==-1:
+        _prepare(incoming)
+    elif strip>=0 and strip<5:
+        w.first_row(address,strip)
+    elif strip==5:
+        w.centre(address)
+        if under:w.interior(Chart.parse(under))
+    elif strip==6:
+        _settle(incoming)
+        incoming={}
+        return
+    strip+=1
+
+func _prepare(data:Dictionary):
     # Park Veyra intact. It keeps its own fixed cast and 33 zones. Bind the
     # same input, camera pipeline, equipment and combat to a fresh simulation.
     assert(parked.is_empty())
@@ -73,11 +103,10 @@ func start(data:Dictionary):
     g.watch=preload("res://code/vigil.gd").new();g.watch.prepare(g)
     g.names=preload("res://code/names.gd").new();g.names.g=g
     g.life=preload("res://code/life.gd").new();g.life.prepare(g)
-    var address:=Chart.parse(data.get("address","0.0"))
-    var spawn:Array=data.get("here",[START.x,START.y,.0,.108])
     var out:Array=data.get("exit",[.0,.0]);outside=Vector2(out[0],out[1])
-    w.centre(address)
-    if under:w.interior(Chart.parse(under))
+
+func _settle(data:Dictionary):
+    var spawn:Array=data.get("here",[START.x,START.y,.0,.108])
     g.pos=Vector2(spawn[0],spawn[1]);g.feet=w.ground(g.pos)
     _join()
     g.watch.load_state(data.get("watch",{}))
