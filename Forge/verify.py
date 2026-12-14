@@ -60,7 +60,7 @@ def main():
         run("Residents, weathering and contracts", scene, "501 / 501  errors: 0")
         run("Store", scene + ["--", "store"], "2 / 2  errors: 0")
         run("Cold restart", scene + ["--", "reload"], "6 / 6  errors: 0")
-        run("Journeys", ["-s", "../Forge/journeys.gd"], "36 / 36  errors: 0")
+        run("Journeys", ["-s", "../Forge/journeys.gd"], "47 / 47  errors: 0")
         run(
             "Stereo capture",
             ["--audio-driver", "Dummy", "-s", "../Forge/panning.gd"],

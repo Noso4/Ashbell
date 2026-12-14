@@ -192,7 +192,7 @@ func cast_spell():
         if held:lock=.17
         return
     held=true
-    g.life.sound_at(g.pos,14.2)
+    g.life.sound_at(g.pos,14.2,true)
     g.life.bright=1.
     cast=.31
     lock=.355
@@ -223,7 +223,7 @@ func sprint(d:Vector2):
     if roll_cd>.01 or not spend(16.):return
     if d.length()<.01:d=-g.forward()
     roll_vector=d.normalized()
-    g.life.sound_at(g.pos,13.11)
+    g.life.sound_at(g.pos,13.11,true)
     roll=.285
     roll_cd=.92
     ward=false

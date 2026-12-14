@@ -638,6 +638,7 @@ func back():
             leave_room()
             menu("play")
         "talk":
+            if story.actions.any(func(row):return row[0]=="v:run"):watch.escape()
             if not story.actions.is_empty() and story.actions[0][0]=="journal_notes":menu("journal")
             else:menu("play")
         _:menu("play")
@@ -846,7 +847,7 @@ func jump():
         if stroke<=0.:
             stroke=.71
             sound.play('splash',.41,1.13)
-            life.sound_at(pos,8.)
+            life.sound_at(pos,8.,true)
         return
     if combat.roll>.0 or (not landed and coyote<=0.):
         buffer=.138
@@ -856,7 +857,7 @@ func jump():
     buffer=0.
     coyote=0.
     landed=false
-    life.sound_at(pos,2.64)
+    life.sound_at(pos,2.64,true)
     sound.play('earth',.22,1.31)
 
 func walk(step:Vector2,dt:float):
@@ -882,7 +883,7 @@ func walk(step:Vector2,dt:float):
         var floor_y:=maxf(FLOAT_LINE,bed) if land.zone==0 else bed
         if feet<=floor_y or (landed and feet-floor_y<.17):
             if not landed and air_speed< -3.9:
-                life.sound_at(pos,absf(air_speed)*1.75)
+                life.sound_at(pos,absf(air_speed)*1.75,true)
                 if floor_y>=0.:sound.footfall(land,pos,1.14)
             feet=floor_y
             landed=true
@@ -893,7 +894,7 @@ func walk(step:Vector2,dt:float):
         if was_wet!=swimming:
             life.wet_time=4.
             life.oil_time=0.
-            life.sound_at(pos,8.7)
+            life.sound_at(pos,8.7,true)
             splash=.94
             stroke=.0
             step_time=.0
@@ -912,7 +913,7 @@ func walk(step:Vector2,dt:float):
             wet_stride+=metres
             if wet_stride>1.61:
                 wet_stride-=1.61
-                life.sound_at(pos,7.2)
+                life.sound_at(pos,7.2,true)
                 sound.play('splash',.255,randf_range(.89,1.11))
         last_floor=bed
 

@@ -453,7 +453,7 @@ func _instinct():
         if g.life.wet_time>.0:state="ВОДА"
         if g.life.oil_time>.0:state="МАСЛО";c=BLOOD
         if g.swimming:state="ПЛЫВУ";c=CYAN
-        if g.watch.heat>0:state="РОЗЫСК";c=BLOOD
+        if g.watch.heat>0:state="РОЗЫСК %d с"%ceili(g.watch.expires);c=BLOOD
         _text(state,x+76,y,15,c,false,FACE,3)
     if g.life.hand:
         var cargo:String={"water":"Вода","oil":"Масло","cedar":"Ящик"}[g.life.hand.k]

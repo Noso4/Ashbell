@@ -91,8 +91,8 @@ func patrol_entry() -> Array:
         text="Услуга за услугу. Дозор вернул долг. Сейчас на дорогах горит огней: %d из %d."%[fires(),g.land.signals.size()]
     elif favour():text="Пока горят три сигнала, любой стражник выдаст грамоту в Палату мер или спишет штраф. Выбирайте."
     if g.watch.heat>0:
-        tag="Розыск  ·  штраф %d"%g.watch.fee()
-        text="Свидетель: %s. " % g.watch.last_crime.get_slice(",",0)
+        tag="Розыск: %d с   ·   штраф %d"%[ceili(g.watch.expires),g.watch.fee()]
+        text="Свидетель: %s. Можно переждать розыск. " % g.watch.last_crime.get_slice(",",0)
         text+=("Попросите прощения у дозора за три огня." if favour() else ("Уплатите штраф или верните книгу." if g.flags.has("favour") else "Платите, верните книгу или зажгите три жаровни на трактах."))
     return [tag,text,target,g.flags.has("favour") and g.watch.heat==0]
 
@@ -231,7 +231,7 @@ func action(cmd:String):
             _flag("promise")
             _say("Голос с пристани","Ищите лоцмана Энну у западной кромки рынка в Порту Соли. После заката она оставляет причал и уходит к торговым рядам.",[["track:harbor","Отметить на карте"],BYE])
         "routes":_say("Двери Палаты мер","С площади виден главный вход, на восточной стене есть трап. Внутри найдёшь весы, ключника и старый засов. Писарь выдаёт разрешение за шесть искр или за копию из лоцманской.",[["track:harbor","Отметить порт"],BYE])
-        "code":_one("Дозор","Свидетели зовут стражу, но для этого им надо увидеть тебя. Прячься в тени, пригнись и погаси фонарь. Шум отвлечёт дозор. Штраф останется, даже если уйти от погони.")
+        "code":_one("Дозор","Свидетели зовут стражу, но для этого им надо увидеть тебя. Прячься в тени, пригнись и погаси фонарь. Отвлеки стражу камешком. Когда выйдет время розыска, штраф сгорит.")
         "writ","buy":
             if g.flags.has("mandate"):return
             if cmd=="writ" and not g.flags.has("story_pilot"):return
@@ -267,7 +267,10 @@ func action(cmd:String):
             g.ash-=fee
             _finish({"water":"В руках кувшин воды","oil":"В руках масло","heal":"Настой получен"}[cmd])
         "pay":
-            if g.ash<g.watch.fee():_finish("Мало искр. Скройтесь и вернитесь позже.");return
+            if g.ash<g.watch.fee():
+                g.watch.escape()
+                _finish("Мало искр. Скройтесь и переждите розыск.")
+                return
             g.ash-=g.watch.fee()
             g.watch.clear_record()
             _finish("Дозор отозван")
@@ -281,8 +284,7 @@ func action(cmd:String):
             g.watch.clear_record()
             _finish("Книга возвращена в архив. Розыск снят.")
         "run":
-            for a in g.watch.local:
-                if a.guard:a.pause=1.87;a.mood=6.32;a.chase=.0;a.suspicion=.12
+            g.watch.escape()
             _finish("Скройтесь за стеной или в пару")
 
 func contracts() -> Array:

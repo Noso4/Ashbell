@@ -253,11 +253,11 @@ func _lamp(e:Dictionary,on:bool,hiss:=false):
     if hiss:_pool("mist",e.spot-Vector3.UP*.76,4.4)
     g.dirty=true
 
-func sound_at(p:Vector2,loud:float):
+func sound_at(p:Vector2,loud:float,passing:=false):
     if loud<=.1:return
     noise=maxf(noise,clampf(loud/12.,0.,1.))
     last_noise=p
-    g.watch.hear(p,loud)
+    g.watch.hear(p,loud,passing)
     for a in g.combat.units:
         if a.area!=bound or a.angry or not a.alive or a.k=="lord":continue
         var r:float=a.p.distance_to(p)
@@ -272,7 +272,7 @@ func footstep(rate:float):
     var factor:float=.215 if g.low else (1.82 if rate>4.48 else 1.)
     if hand and hand.k=="cedar":factor*=1.38
     if wet_time>.0:factor*=1.19
-    sound_at(g.pos,volume*factor)
+    sound_at(g.pos,volume*factor,true)
     g.sound.footfall(w,g.pos,clampf(factor,.36,1.22))
     _print_step()
 

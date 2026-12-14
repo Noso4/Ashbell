@@ -23,6 +23,7 @@ func run():
     g.begin(false)
     terrain()
     travel()
+    bystanders()
     root.remove_child(g);g.free()
     print('JOURNEYS: ',checks-errors,' / ',checks,'  errors: ',errors)
     quit(1 if errors>0 else 0)
@@ -94,3 +95,57 @@ func travel():
         check(not g.swimming and g.pos.y>34.6 and g.feet>0.,'leave by the bank')
         locate(Vector2(3.,17.1))
         check(not g.swimming and g.feet>2.8,'walk over rather than in the river on a bridge')
+
+func bystanders():
+    g.begin(false)
+    locate(Vector2(.7,88.6))
+    # No group huddles around a runner on a perfectly lawful street.
+    var first:Dictionary=v.people.roan
+    var second:Dictionary=v.people.watch
+    first.p=Vector2(1.44,83.52);second.p=first.p
+    first.pause=2.;second.pause=2.
+    v.update(.05)
+    check(first.p.distance_to(second.p)>.81,'uncouple coincident villagers, including idle actors')
+    var close:=99.
+    var near:=99.
+    var chased:=false
+    var route:float=first.stride
+    for hour in [11.,20.]:
+        w.time_of_day=hour
+        for j in range(524):
+            if j%5==0:g.life.footstep(5.1)
+            v.update(.05)
+            close=minf(close,first.p.distance_to(second.p))
+            for a in v.local:
+                near=minf(near,g.pos.distance_to(a.p))
+                if a.seek>0. or a.chase>0.:chased=true
+    check(not chased and first.stride-route>16.,'footsteps do not recruit an entourage')
+    check(close>.808 and near>.80,'courier and patrol pass one another, including a stationary visitor')
+    v.hear(Vector2(0.,84.),14.8)
+    check(v.people.lute.seek==0.,'merchant does not pursue an impact')
+    # A new offence issues one challenge. Visibility, returning, escaping,
+    # or a save and reload may not reset the time or force dialogue again.
+    var guard:Dictionary=v.people.watch
+    guard.p=g.pos+Vector2.RIGHT*1.05;guard.face=Vector2.LEFT
+    g.lamp=true;g.life.exposure=1.
+    v.crime(g.pos,2,guard)
+    v.update(.05)
+    check(g.mode=='talk' and v.challenged and v.heat==2,'one challenge per incident')
+    g.command('v:run')
+    check(not v.hunting and v.respite>5.,'decline the fine and get a head start')
+    wait_for(3.)
+    var left:float=v.expires
+    check(persist() and left<30.,'finite search while out of immediate pursuit')
+    g.begin(true)
+    check(absf(left-v.expires)<.03 and v.challenged,'restoring does not renew the fine')
+    g.lamp=true
+    wait_for(32.,.05)
+    check(g.mode=='play' and v.heat==0 and not v.hunting and v.alarm<=0. and v.last_crime=='','seen continuously, still no repeating prompt or indefinite bounty')
+    locate(Vector2(0,-8.3),32)
+    v.crime(g.pos,1,v.people.duty)
+    v.expires=.12
+    v.escape()
+    wait_for(8.,.05)
+    check(v.restricted() and v.heat==0,'one trespass does not become an infinite loop')
+    locate(Vector2(0,11.),32);v.update(.05)
+    check(not v.warned_inside,'archive now armed for another entry')
