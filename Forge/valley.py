@@ -547,10 +547,11 @@ def crag(x, z, r, h, k=11, cl=True, ofs=0):
 def wild_land():
     # basalt walls, mountain rim and ruins
     for s in (-1, 1):
-        for j in range(32):
-            c = j * 8.6 - 136
-            for x, z in [(s * U(132, 143), c), (c, s * U(133, 144))]:
-                crag(x, z, U(7, 15), U(6, 19), cl=False)
+        for j in range(47):
+            c = j * 8.6 - 192
+            for x, z in [(s * U(207, 216), c), (c, s * U(207, 216))]:
+                if x > -172:
+                    crag(x, z, U(7, 15), U(8, 29), cl=False)
         for j in range(8):
             z = -29 - j * 3.5
             x = 16 + 18 * s + U(-2, 4)
@@ -796,9 +797,9 @@ def wilderness():
         return float(distance[j, i])
 
     trees = []
-    for _ in range(3980):
-        x = U(-130, 130)
-        z = U(-130, 130)
+    for _ in range(9600):
+        x = U(-202, 202)
+        z = U(-202, 202)
         h = y(x, z)
         if h < 0.57 or radius(x, z) < 1.67 or forbid(x, z):
             continue
@@ -822,7 +823,13 @@ def wilderness():
             and 32 < z < 48
         ):
             continue
-        if b > 0.5 and z < 0 and x < 60:
+        if -177 < x < -125 and 53 < z < 112:
+            continue
+        if z > 126 and x < 91:
+            t = pick(["oak", "gold", "gold", "teal", "oak", "copper"])
+        elif z < -126 and x < 45:
+            t = pick(["spruce", "teal", "fir", "fir", "spruce"])
+        elif b > 0.5 and z < 0 and x < 60:
             t = pick(["thorn", "ash", "spruce", "fir", "thorn"])
         elif x > 48:
             t = pick(["ash", "gold", "gold", "copper", "copper", "spruce", "thorn"])
@@ -839,9 +846,9 @@ def wilderness():
         tree(t, x, z, H)
         trees.append([x, z, H])
     print("trees", len(trees))
-    for i in range(430):
-        x = U(-128, 128)
-        z = U(-128, 128)
+    for i in range(693):
+        x = U(-196, 196)
+        z = U(-196, 196)
         if (
             radius(x, z) > 4.4
             and not forbid(x, z)
@@ -852,21 +859,25 @@ def wilderness():
             crag(x, z, r, U(0.68, 1.64) * r, cl=r > 0.64)
     # Tall grass, berry bushes, rocks, wildflowers. Extra mix along paths.
     n = 0
-    for i in range(27580):
-        x = U(-130, 130)
-        z = U(-130, 130)
-        if 18500 < i <= 23700:
+    for i in range(58900):
+        x = U(-202, 202)
+        z = U(-202, 202)
+        if 43700 < i <= 49000:
             x = U(-70, 63)
             z = U(37, 115)
-        if 23700 < i <= 25700:
+        if 49000 < i <= 51500:
             x = U(-11, 11)
             z = U(56, 102)
-        if i > 25700:
+        if 51500 < i <= 53700:
             x = U(-103, -36)
             z = U(20, 55)
         h = y(x, z)
         d = radius(x, z)
-        if h < 0.08 or d <= U(0.01, 0.56):
+        if (
+            h < 0.08
+            or d <= U(0.01, 0.56)
+            or (-175 < x < -134 and 51 < z < 111 and forbid(x, z))
+        ):
             continue
         bg = forbid(x, z)
         b = biome(x, z) + U(-0.083, 0.07)
@@ -895,7 +906,7 @@ def wilderness():
             t = pick(["grass0", "grass1", "grass0", "grass1"])
         if d < 0.46:
             size *= 0.67
-        if i > 23700 and i < 25700 and d > 1.83 and c > 0.29:
+        if i > 49000 and i < 51500 and d > 1.83 and c > 0.29:
             continue
         sprite(t, x, h - size * 0.173, z, size, reach=r, flip=R(0, 1) == 0, kind=6)
         n += 1
@@ -911,4 +922,7 @@ def build():
     wild_land()
     furnish()
     rooms.towers()
+    from reaches import outer_towns
+
+    outer_towns()
     wilderness()

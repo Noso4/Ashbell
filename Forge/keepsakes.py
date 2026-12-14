@@ -5,7 +5,7 @@ from mesh import *
 
 def chart():
     # Coordinates cover exactly the playable world and the outer ridge.
-    R0 = 288
+    R0 = B * 2
     road = np.asarray(road_image(3))
     road = Image.fromarray(road).resize((R0, R0), Image.Resampling.LANCZOS)
     a = lambda f: np.asarray(
@@ -21,8 +21,8 @@ def chart():
     light = a1 * 0.19 + b * 0.23
     land = ss(0.12, 0.69, coast)
     iz, ix = np.indices(land.shape)
-    edge = ss(101, 148, np.maximum(abs(iz - 144), abs(ix - 144)))
-    east = ss(178, 235, ix) + ss(100, 37, iz) * 0.36
+    edge = ss(165, 217, np.maximum(abs(iz - B), abs(ix - B)))
+    east = ss(B + 34, B + 91, ix) + ss(100, 37, iz) * 0.36
     noise = rng.random((R0, R0))
     grain = light + noise * 0.44 + (0.18 * dirt) - 0.6 * edge
     base0 = np.stack(
@@ -37,12 +37,15 @@ def chart():
     im = Image.fromarray(np.clip(rgb, 0, 255).astype("uint8"))
     p = pal("312025 51302a 694433 95633d b58e56 edcf88 ffe2a6")
     d = ImageDraw.Draw(im)
-    for n in range(1120):
-        x = R(0, 287)
-        y = R(0, 287)
+    for n in range(2460):
+        x = R(0, (B * 2 - 1))
+        y = R(0, (B * 2 - 1))
         co = coast[y, x]
         if co < 0:
-            d.line((x, y, min(287, x + R(2, 6)), y), "#577476" if y % 2 else "#375957")
+            d.line(
+                (x, y, min((B * 2 - 1), x + R(2, 6)), y),
+                "#577476" if y % 2 else "#375957",
+            )
             continue
         if ht[y, x] > 8 and R(0, 2) == 0 and (edge[y, x] > 0.1 or y < 95 or x > 201):
             h = R(4, 9)
@@ -59,18 +62,18 @@ def chart():
             d.point((x, y + 1), p[1])
     for n in range(4):
         a = R(4, 7)
-        for y in range(0, 288, 24):
+        for y in range(0, (B * 2), 24):
             d.point((a, y), p[2])
-            d.point((287 - a, y), p[2])
+            d.point(((B * 2 - 1) - a, y), p[2])
             d.point((y, a), p[2])
-            d.point((y, 287 - a), p[2])
-    im.paste(p[0], (0, 0, 288, 288), road.point(lambda t: min(209, t * 2)))
-    im.paste(p[6], (0, 0, 288, 288), road.point(lambda t: max(0, t * 2 - 303)))
+            d.point((y, (B * 2 - 1) - a), p[2])
+    im.paste(p[0], (0, 0, (B * 2), (B * 2)), road.point(lambda t: min(209, t * 2)))
+    im.paste(p[6], (0, 0, (B * 2), (B * 2)), road.point(lambda t: max(0, t * 2 - 303)))
     d = ImageDraw.Draw(im)
-    for x, z in [(3, 16), (-34, 16), (72, 18), (-83, 32)]:
-        d.rectangle((x + 142, z + 138, x + 146, z + 150), p[4], p[1])
-        for yy in range(z + 140, z + 150, 3):
-            d.line((x + 142, yy, x + 146, yy), p[2])
+    for x, z in [(3, 17), (-34, 16), (72, 18), (166, 17)]:
+        d.rectangle((x + B - 2, z + B - 6, x + B + 2, z + B + 6), p[4], p[1])
+        for yy in range(z + B - 4, z + B + 6, 3):
+            d.line((x + B - 2, yy, x + B + 2, yy), p[2])
 
     def stamp(x, y, w, h, k):
         d.rectangle((x - w, y - h, x + w, y), p[2], p[1])
@@ -86,9 +89,17 @@ def chart():
         (23, -85),
         (-64, 83),
         (100, -92),
+        (-157, 82),
+        (-117, -120),
+        (-23, -162),
+        (157, -52),
+        (8, 158),
+        (-94, 163),
+        (139, -156),
+        (150, 152),
     ]:
-        u = x + 144
-        v = y + 144
+        u = x + B
+        v = y + B
         d.ellipse((u - 7, v - 4, u + 8, v + 4), p[3], p[2])
         if x != 100:
             for s in [-1, 1]:
@@ -112,9 +123,9 @@ def chart():
         )
     d.ellipse((u - 2, v - 2, u + 2, v + 2), p[1])
     for b in [1, 3]:
-        d.rectangle((b, b, 287 - b, 287 - b), outline=p[1])
-    im.convert("RGB").quantize(43, dither=Image.Dither.NONE).convert("RGB").save(
-        art / "chart.png"
+        d.rectangle((b, b, (B * 2 - 1) - b, (B * 2 - 1) - b), outline=p[1])
+    im.convert("RGB").quantize(43, dither=Image.Dither.NONE).save(
+        art / "chart.png", optimize=True
     )
 
 
@@ -184,7 +195,10 @@ def regalia():
 
 
 def skyfire():
-    # Semi-graphic layered banks of cloud to the north.
+    # Keep the eclipse plate independent of future resizing of the world.
+    # Its original stream started after the 193² terrain, 748 samples of
+    # paper grain and the 288² map. Chart ink now uses a much larger field.
+    rng = np.random.Generator(np.random.PCG64(2025).advance(193**2 + 748 + 288**2))
     W, H = 864, 288
     yy, xx = np.indices((H, W), dtype=float)
 

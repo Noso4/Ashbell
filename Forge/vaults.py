@@ -383,4 +383,6 @@ if __name__ == "__main__":
     throne()
     cavern()
     rooms.build_interiors()
+    from reaches import finish
+    finish()
     write()

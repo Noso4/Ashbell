@@ -422,17 +422,29 @@ def hedges():
     m.crown(Y * 6.21, 5.22, 4.68, 5.91, 0.16, 3, n=6)
     for j in range(2):
         m = Block("rock" + str(j), 1, 56)
+        chips = Block("rock" + str(j) + "_mid", 1, 56)
         for i in range(5):
             t = U(0, TAU)
             p = direction(t) * U(0.18, 0.97) if i else Y * 0
             h = U(0.32, 0.67) if i else 0.95
             r = h * U(0.54, 0.86)
+            value = U(0.68, 0.97)
+            # At only a few pixels high retain the same five stone centres,
+            # palette, silhouettes and tints, without the turned bevels.
+            for face in range(4):
+                a = TAU * (face + 0.5) / 4
+                b = a + TAU / 4
+                radius = r * 1.24
+                axis = p + Y * (0.46 * h)
+                u, v = [axis + radius * V(sin(t), 0, 0.79 * cos(t)) for t in [a, b]]
+                shade = value * (0.96 + 0.24 * cos((a + b) * 0.5 + 0.92))
+                chips.q([u, p + Y * h, v, p - Y * 0.37], 11 if not j else 14, shade, (r, h))
             m.lathe(
                 [(-0.37, r * 1.16), (h * 0.62, r), (h, r * 0.46)],
                 11 if not j else 14,
                 4,
                 p,
-                U(0.68, 0.97),
+                value,
                 0.79,
             )
 
@@ -745,6 +757,8 @@ def create_library():
     statue()
     small_carvings()
     fittings()
+    from quay import wares
+    wares()
     for key in list(models):
         if models[key].mode == 16:
             for far in (True, False):
@@ -834,6 +848,7 @@ def write():
         data.extend(struct.pack("<3I", zone, names.index(key), len(rows)))
         a = np.asarray(rows, dtype="<f")
         a[:, :3] = np.rint(a[:, :3] * 512) / 512
+        a[:, 3:] = np.rint(a[:, 3:] * 1024) / 1024
         data.extend(a.astype("<f").tobytes())
     target = root / "Ashbell/world/objects.dat"
     target.write_bytes(struct.pack("<I", len(data)) + zstandard.ZstdCompressor(level=19).compress(data))

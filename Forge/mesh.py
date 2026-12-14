@@ -21,10 +21,10 @@ U = random.uniform
 R = random.randint
 pick = random.choice
 TAU = 2 * pi
-B = 144
-N = 193
+B = 216
+N = 289
 grid = 2 * B / (N - 1)
-res = 6
+res = 4
 F = 2 * B * res
 V = np.linspace(-B, B, N)
 X, Z = np.meshgrid(V, V)
@@ -52,7 +52,16 @@ def lake(x, z):
 
 
 def pools(x, z):
-    return np.minimum(lake(x, z), np.abs(z - river(x)) - 5.18)
+    sea = x + 178 + 7 * np.sin(z * 0.089) + 4 * np.sin(z * 0.161)
+    # Harbour front, indented fjord, eastern hot spring and the white mere.
+    sea = sea + ss(40, 3, abs(z - 80)) * (x + 176.5 - sea)
+    sea -= np.maximum(0, 29.0 - 0.75 * np.abs(z + 63))
+    springs = np.hypot(x - 150, (z - 128) * 1.25) - 17
+    mere = np.hypot((x + 71) * 0.91, (z + 153) * 1.23) - 23
+    return np.minimum(
+        np.minimum(sea, np.minimum(springs, mere)),
+        np.minimum(lake(x, z), np.abs(z - river(x)) - 5.18),
+    )
 
 
 def biome(x, z):
@@ -85,10 +94,16 @@ H += (
     + ga(35, 62, 13, 22, 4.15)
 )
 H += ss(0, -86, Z) * ss(65, 27, np.abs(X - 21)) * 17 + ga(-71, -39, 21, 16, 14)
-cliffs = ss(113, 147, np.maximum(np.abs(X), np.abs(Z)))
+# The road now crosses the old boundary into a ring of high moors, port
+# terraces, warm springs and open western water. Do not wall off the passes.
+H += ga(-24, -164, 51, 27, 16) + ga(131, -157, 43, 41, 17) + ga(-125, -127, 27, 26, 13)
+H += ga(-98, 144, 36, 23, 8) + ga(11, 169, 42, 33, 7) + ga(150, -49, 38, 34, 6)
+H += ga(79, 162, 23, 36, 12) + ga(176, 74, 18, 14, 7) + ga(-150, 35, 21, 8, 6)
+cliffs = ss(186, 216, np.maximum(X, np.abs(Z)))
 H += cliffs * (
-    19 + 6 * np.sin(Z * 0.27) + 7 * np.cos(X * 0.22) + 7 * rng.random(H.shape)
+    16 + 4 * np.sin(Z * 0.27) + 4 * np.cos(X * 0.22) + 4 * rng.random(H.shape)
 )
+H = np.maximum(H, 1.31)
 D = pools(X, Z)
 H = np.minimum(D * 0.47 + 0.53, H) * (1 - ss(1, 22, D)) + H * ss(1, 22, D)
 H = np.maximum(H, -4)
@@ -149,6 +164,18 @@ level(-68, -48, 9, 4, 16, 6)
 level(101, -95, 11, 12, 15.8, 8)
 level(-9, 68, 20, 8, 4.4, 5)
 level(45, 99, 10, 9, 6, 6)
+# The port is cut into two terraces. The tide stops beyond the retaining wall.
+level(-154, 82, 20, 29, 2.33, 7)
+level(-118, -121, 13, 12, 15, 9)
+level(-22, -162, 18, 15, 21, 12)
+level(-94, 163, 13, 11, 8, 7)
+level(8, 158, 19, 14, 11, 8)
+level(157, -52, 18, 17, 10, 8)
+level(139, -156, 13, 17, 20, 12)
+level(150, 152, 14, 7, 4.3, 5)
+level(166, river(166), 7, 15, 2.9, 6)
+level(166, river(166), 7, 4, -1.9, 3)
+# Bridge approaches taper toward water; the deck is compiled separately.
 # Catmull-like interpolating paths form the continuous road graph.
 paths = []
 
@@ -281,12 +308,95 @@ path(
 )
 
 
+# Long-distance bridle paths, not just scattered props in a larger box.
+path(3.1, (-92, 88), (-115, 99), (-137, 86), (-155, 85), (-172, 82))
+path(
+    3.3,
+    (-157, 111),
+    (-157, 88),
+    (-157, 71),
+    (-158, 58),
+    (-145, 38),
+    (-119, 37),
+    (-115, 42),
+)
+path(2.3, (-136, 88), (-137, 67), (-155, 66), (-174, 69))
+path(
+    2.4,
+    (-158, 103),
+    (-138, 133),
+    (-94, 158),
+    (-62, 154),
+    (-28, 141),
+    (-16, 132),
+    (-12, 119),
+)
+path(2.7, (-94, 158), (-90, 138), (-65, 112), (-65, 88))
+path(
+    2.5,
+    (-16, 132),
+    (0, 154),
+    (26, 163),
+    (62, 152),
+    (93, 135),
+    (130, 141),
+    (150, 152),
+    (181, 155),
+)
+path(2.1, (8, 185), (9, 157), (12, 132), (47, 103))
+path(2.7, (95, 91), (119, 100), (147, 103), (170, 112), (175, 135), (152, 154))
+path(
+    2.2,
+    (74, 75),
+    (119, 62),
+    (143, 45),
+    (166, 32),
+    (166, 3),
+    (158, -17),
+    (157, -48),
+    (158, -86),
+    (139, -154),
+)
+path(2.54, (172, 112), (159, 77), (142, 47), (117, 27), (115, 10), (122, -3))
+path(3.0, (103, -32), (138, -44), (159, -52), (180, -49))
+path(
+    2.1,
+    (154, -67),
+    (124, -79),
+    (109, -100),
+    (135, -149),
+    (123, -167),
+    (84, -152),
+    (50, -136),
+    (-20, -162),
+    (-40, -147),
+    (-71, -118),
+    (-91, -88),
+)
+path(
+    2.6,
+    (-24, -165),
+    (-49, -181),
+    (-89, -184),
+    (-117, -138),
+    (-118, -120),
+    (-106, -86),
+    (-104, -54),
+    (-128, -28),
+    (-134, 1),
+)
+path(2.3, (-150, -153), (-122, -120), (-88, -97), (-71, -88))
+path(2.7, (-119, -120), (-146, -95), (-127, -57), (-103, -53))
+path(2.0, (-17, -166), (-12, -130), (-4, -99), (-28, -70), (-42, -68))
+path(2.0, (63, -148), (56, -128), (74, -93))
+
+
 def ip(x, z):
     return round((x + B) * res), round((z + B) * res)
 
 
 def road_image(scale=res):
-    m = Image.new("L", (288 * scale,) * 2)
+    m = Image.new("L", (2 * B * scale,) * 2)
     d = ImageDraw.Draw(m)
     for width, pts in paths:
         n = len(pts)
@@ -319,6 +429,12 @@ for vals in [
     (89, -24, 11, 10),
     (-70, -79, 18, 10),
     (-67, 83, 5, 5),
+    (-157, 82, 9, 13),
+    (-157, 67, 5, 5),
+    (-172, 82, 3, 24),
+    (-22, -162, 13, 12),
+    (157, -52, 9, 7),
+    (8, 158, 7, 5),
 ]:
     road_rect(*vals)
 ZONES = [{"id": k, "obs": [], "rooms": []} for k in range(5)]
@@ -330,6 +446,9 @@ spawns = []
 pins = []
 bridges = []
 skip = []
+lanterns = []
+people = []
+stock = []
 
 
 def setzone(k):
@@ -609,6 +728,9 @@ def glow(x, h, z, size, blue=False, reach=65):
 
 
 def flame(x, h, z, size=0.68, rad=6):
+    if rad and 0.38 < h - floor(x, z) < 2.38:
+        lanterns.append([zone, x, h + size * 0.45, z, rad, size, True])
+        return
     sprite("fire0", x, h, z, size, kind=5)
     glow(x, h + 0.35 * size, z, size * 3.4)
     if rad:
@@ -616,6 +738,9 @@ def flame(x, h, z, size=0.68, rad=6):
 
 
 def lamp(x, h, z, rad=5.4, sz=0.86):
+    if rad and h - floor(x, z) < 3.04:
+        lanterns.append([zone, x, h, z, rad, sz, False])
+        return
     sprite("lamp", x, h - sz * 0.5, z, sz)
     glow(x, h - 0.04, z, sz * 2.16)
     if rad:
@@ -651,15 +776,8 @@ def terrain():
     lt = (0.58 - (-0.54 * normx + 0.36 * normz)) / np.sqrt(1 + normz**2 + normx**2)
     sh = np.clip(0.79 + 0.325 * lt, 0.48, 1.13)
     rough = ss(0.44, 1.1, np.hypot(normz, normx))
-    positions = np.stack((X, H, Z), 2)
-    attrs = np.stack((sh, rough), 2)
-    for j in range(N - 1):
-        for i in range(N - 1):
-            ids = [(j, i), (j, i + 1), (j + 1, i + 1), (j + 1, i)]
-            p = [positions[t] for t in ids]
-            q(p, [attrs[t] for t in ids], [(a[0] / 2.8, a[2] / 2.8) for a in p], mode=0)
-    for x in range(-144, 144, 16):
-        for z in range(-144, 144, 16):
+    for x in range(-B, B, 16):
+        for z in range(-B, B, 16):
             if min(pools(x + u, z + v) for u in [0, 8, 16] for v in [0, 8, 16]) < 10:
                 q(
                     [(x, 0, z), (x + 16, 0, z), (x + 16, 0, z + 16), (x, 0, z + 16)],
@@ -667,10 +785,23 @@ def terrain():
                     mode=3,
                 )
 
+    # Heights are shared with collision, the two pigment channels only need
+    # one byte each. Land rebuilds UVs and tile indices from grid coordinates.
+    return np.rint(sh * 128).astype("u1"), np.rint(rough * 64).astype("u1")
+
 
 def write():
     setzone(0)
-    terrain()
+    relief, steepness = terrain()
+    # Sea meets the sky instead of stopping at a square tile edge.
+    for edge in [-B, B + 8]:
+        rect_z = -540 if edge < 0 else 540
+        q(
+            [(-704, 0, edge), (-103, 0, edge), (-103, 0, rect_z), (-704, 0, rect_z)],
+            0,
+            mode=3,
+        )
+    q([(-704, 0, -B), (-B, 0, -B), (-B, 0, B + 8), (-704, 0, B + 8)], 0, mode=3)
     size = F
     zz, xx = np.indices((F, F), dtype="f") / res - B
 
@@ -703,17 +834,26 @@ def write():
         [red, green, blue], 2
     )  # deliberately compact to stable lighting levels
     a = np.uint8(np.rint(rgb * 15) * 17)
-    Image.fromarray(a).resize((1152, 1152), Image.Resampling.NEAREST).save(
-        art / "field.png"
-    )
+    # An indexed mask takes little space in the four distribution formats.
+    # Use nearest sampling in the game: gameplay exposure reads this same field.
+    mask = Image.fromarray(a).resize((B * 5, B * 5), Image.Resampling.BILINEAR)
+    mask.quantize(112, dither=Image.Dither.NONE).save(art / "field.png", optimize=True)
     carving.write()
-    data = bytearray(H.astype("<f").tobytes())
+    data = bytearray((np.rint(H * 1024) / 1024).astype("<f").tobytes())
+    data.extend(b"INK3")
+    data.extend(relief.tobytes())
+    data.extend(steepness.tobytes())
     data.extend(struct.pack("<I", len(pages)))
     for (z, k, r, _, __), batch in pages.items():
         data.extend(struct.pack("<4I", z, k, r, len(batch)))
         for i in range(3):
             values = np.array([p[i] for p in batch], dtype="<f")
-            step = 1024 if i == 0 else (65536 if k in [2, 6, 5] and i == 1 else 4096)
+            steps = (1024, 65536, 4096)
+            if k == 6:
+                steps = (128, 65536, 64)  # roots and lengths of the small grass strokes
+            elif k == 1:
+                steps = (1024, 1024, 256)  # preserve all architectural edges
+            step = steps[i]
             data.extend((np.rint(values * step) / step).astype("<f").tobytes())
     (dst / "valley.dat").write_bytes(
         struct.pack("<I", len(data)) + zstandard.ZstdCompressor(level=19).compress(data)
@@ -721,8 +861,8 @@ def write():
     print(
         "Batches",
         len(pages),
-        "quads",
-        sum(map(len, pages.values())),
+        "+ 64 terrain tiles; quads",
+        sum(map(len, pages.values())) + (N - 1) ** 2,
         "raw",
         len(data),
         "packed",
@@ -746,6 +886,12 @@ def write():
             foes=spawns,
             pins=pins,
             bridges=bridges,
+            radius=B,
+            limit=202,
+            grid=N,
+            lanterns=lanterns,
+            people=people,
+            stock=stock,
         )
     )
     (dst / "map.json").write_text(

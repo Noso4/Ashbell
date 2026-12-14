@@ -381,6 +381,8 @@ def main():
     cobble.pave(1, "514035 846146 9c7651 b98c5d d0a36d e0bd82 f0d8a4")
     import pigment
     pigment.decorate(tile,tiles)
+    from quay import textiles
+    textiles(tile)
     pigment.stipple()
     pigment.colors()
     tiles.save(art / "tiles.png")
