@@ -84,6 +84,97 @@ SILVER = "4d617b"
 MILK = "dfc994"
 
 
+def keepsake(figure, key, dye):
+    """A real prop, not a decal. Model it once at rest on the memorial.
+    Bake the same facets into the living figure's left hand or belt so that
+    the object animates with its owner, without another draw call per person.
+    """
+    m = Effigy("mark_" + key, 8, 54)
+    hand = key in ("roadkeeper", "mint", "cherry", "dove", "host_baker", "roan", "toma")
+    if key == "roadkeeper":
+        m.layers(
+            [
+                (0, 0.103, 0.103),
+                (0.029, 0.119, 0.119),
+                (0.048, 0.091, 0.091),
+                (0.207, 0.099, 0.099),
+                (0.233, 0.126, 0.126),
+                (0.299, 0.036, 0.036),
+                (0.322, 0.022, 0.022),
+            ],
+            [BOOT, BRONZE, "ffda63", GILT, BRONZE, WINE],
+            6,
+        )
+        for j in range(6):
+            d = direction((j + 0.5) * TAU / 6)
+            m.span(d * 0.092 + Y * 0.037, d * 0.106 + Y * 0.218, 0.012, BOOT)
+        m.cord([(-0.064, 0.264, 0), (-0.042, 0.374, 0), (0.042, 0.374, 0), (0.064, 0.264, 0)], 0.014, BRONZE)
+    elif key in ("dove", "host_baker", "toma"):
+        m.layers(
+            [(0, 0.11, 0.059), (0.091, 0.162, 0.121), (0.16, 0.127, 0.088), (0.185, 0.086, 0.04)],
+            [dye, "bf6534", "dc8746"],
+        )
+        for j in (-1, 0, 1):
+            m.vane((j * 0.072 - 0.035, 0.118, 0.113), (j * 0.072 + 0.017, 0.19, -0.013), 0.019, 0.018, MILK)
+    elif key in ("cherry", "mint"):
+        for i in range(6):
+            top = direction(i * 2.41) * 0.092 + Y * (0.229 + (i % 3) * 0.053)
+            m.span(Y * 0.01, top, 0.011, MOSS, n=3)
+            m.stone(top, 0.052, 0.043, 0.047, ("ec4971", "f5db93", dye)[i % 3])
+        m.box(Y * 0.111, 0.105, 0.038, 0.11, dye)
+    elif key in ("widow", "enna", "iona", "host_pilot", "ashore", "host_haven"):
+        # Set glass, a moonstone or a brass compass with a raised needle.
+        m.vane((0, 0, 0), (0, 0.131, 0), 0.036, 0.035, BRONZE)
+        m.stone(V(0, 0.151, 0), 0.133, 0.134, 0.061, GILT, 8)
+        m.stone(V(0, 0.151, 0.032), 0.108, 0.109, 0.051, "a9f2f7" if key == "widow" else dye, 8)
+        if key != "widow":
+            m.vane((-0.071, 0.072, 0.071), (0.071, 0.228, 0.071), 0.027, 0.022, LIGHT)
+            m.stone(V(0, 0.152, 0.089), 0.023, 0.025, 0.023, WINE)
+    elif key in ("watch", "vela", "ram", "fil", "duty", "keeper"):
+        m.layers([(0.022, 0.047, 0.026), (0.191, 0.127, 0.04), (0.209, 0.112, 0.045)], [dye, GILT], 6)
+        for j in range(5):
+            a = j * TAU / 5
+            m.vane((0, 0.136, 0.038), (0.107 * sin(a), 0.133 + 0.096 * cos(a), 0.051), 0.024, 0.015, "f8cc76")
+        if key == "keeper":
+            m.span(V(-0.071, 0.16, 0.058), V(0.063, 0.028, 0.058), 0.018, GILT)
+            m.box(V(0.019, 0.018, 0.058), 0.084, 0.027, 0.034, GILT)
+    elif key in ("roan", "brin", "kus", "scribe", "miller", "ava", "snail"):
+        m.box(Y * 0.006, 0.281, 0.199, 0.064, dye)
+        m.box(V(0, 0.027, 0.036), 0.258, 0.162, 0.018, MILK)
+        if key == "roan":
+            for sign in (-1, 1):
+                m.span(V(0.128 * sign, 0.192, 0.041), V(0, 0.076, 0.05), 0.009, BRONZE)
+            m.stone(V(0, 0.081, 0.055), 0.039, 0.044, 0.019, WINE, 6)
+        else:
+            for i in range(3):
+                m.box(V(-0.032, 0.05 + i * 0.049, 0.046), 0.101 + 0.031 * i, 0.012, 0.01, BOOT)
+            m.box(V(0.084, 0.001, 0.05), 0.035, 0.195, 0.022, WINE)
+    else:
+        m.layers(
+            [
+                (0, 0.062, 0.056),
+                (0.079, 0.114, 0.091),
+                (0.148, 0.092, 0.074),
+                (0.187, 0.049, 0.044),
+                (0.244, 0.048, 0.045),
+            ],
+            [BOOT, dye, dye, GILT],
+            6,
+        )
+        m.stone(V(-0.046, 0.117, 0.072), 0.016, 0.032, 0.012, LIGHT)
+    top = max(pt[1] for face in m.faces for pt in face[0])
+    if hand:
+        offset = V(-0.179, 0.394 - top * 0.54, 0.184)
+        size = 0.54
+    else:
+        offset = V(0.071, 0.455 - top * 0.39, 0.145)
+        size = 0.39
+    for points, ink, aux in m.faces:
+        figure.faces.append(
+            ([p * size + offset for p in points], ink, [(blue, -1 if hand else 0) for blue, _ in aux])
+        )
+
+
 def sitter(key, style=0):
     m = Effigy(key, 18, 71)
     keeper = key == "roadkeeper"
@@ -149,8 +240,22 @@ def sitter(key, style=0):
         [coat[4], coat[2], coat[3]],
         12,
     )
+    if keeper:
+        # The red mantle opens over blue homespun, visible from the road.
+        for j in range(6):
+            a, b = (j - 3) * 0.244, (j - 2) * 0.244
+            low = V(0.214, 0, 0.171)
+            high = V(0.147, 0, 0.119)
+            p, q = [direction(k) * low + Y * 0.065 for k in (a, b)]
+            u, v = [direction(k) * high + Y * 0.448 for k in (a, b)]
+            m.q([p, q, v, u], ["26304b", "334468", "47668b"][j % 3])
+            m.q([p, q, q + Y * 0.019, p + Y * 0.019], GILT)
+            if j < 1 or j == 5:
+                m.span(p if j == 0 else q, u if j == 0 else v, 0.009, BRONZE)
     # Gold edging, pleats and apron. The folds wrap all the way around the body.
     for j in range(10):
+        if keeper and j in (9, 0, 1):
+            continue
         t = j * TAU / 10
         a = direction(t)
         v = a * V(radius, 0, 0.133) + Y * (skirt + 0.014)
@@ -419,6 +524,9 @@ def sitter(key, style=0):
                 m.stone(V(-0.112 + 0.018 * (i % 2), 0.795 - 0.035 * i, 0.107), 0.033, 0.039, 0.032, hair[4])
             m.vane((-0.079, 0.921, 0.077), (-0.152, 1.039, -0.049), 0.026, 0.012, LIGHT)
 
+    if not enemy:
+        keepsake(m, key, coat[4])
+
 
 def flyers():
     m = Effigy("moth", 18, 64)
@@ -530,8 +638,9 @@ def sundries():
         m.box(V(0.046, 0.412, -0.074), 0.302, 0.039, 0.103, GILT)
         for i in range(3):
             m.box(V(0.017, 0.351 - 0.031 * i, -0.023), 0.125 + 0.029 * (i % 2), 0.014, 0.012, MILK)
-        m.box(V(-0.123, 0.034, 0.097), 0.156, 0.154, 0.271, WINE)
-        m.stone(V(-0.123, 0.136, 0.241), 0.058, 0.055, 0.014, GILT)
+        # The left ledge holds a separate model belonging to this resident.
+        m.box(V(-0.109, 0.088, 0.109), 0.226, 0.067, 0.212, WINE)
+        m.box(V(-0.108, 0.125, 0.108), 0.229, 0.013, 0.208, BRONZE)
         m.layers([(0.12, 0.071, 0.062, 0.114, 0.088), (0.292, 0.061, 0.064, 0.114, 0.088)], MILK, 6)
         m.span(V(0.114, 0.288, 0.088), V(0.114, 0.34, 0.088), 0.012, COAL)
         if lit:

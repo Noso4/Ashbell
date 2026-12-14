@@ -115,6 +115,18 @@ func _leave(a:Dictionary,where:Vector3):
     var model:String="tribute" if known(key) else "token"
     var node=g.land.model(model,where,1.,a.zone)
     node.rotation.y=sin(where.x+where.z)*.51
+    # The same journal, lantern, badge or flower the living figure carried.
+    # Child of the slate: lighting the candle cannot replace it, and a new
+    # journey removes both meshes together, even in an unloaded room.
+    var keepsake:=MeshInstance3D.new()
+    var mark:Dictionary=g.land.carvings["mark_"+key]
+    keepsake.mesh=mark.mesh
+    keepsake.material_override=mark.material
+    keepsake.position=Vector3(-.11,.155,.092)
+    keepsake.scale=Vector3.ONE*.8
+    keepsake.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    keepsake.visibility_range_end=node.visibility_range_end
+    node.add_child(keepsake)
     stones[key]={"id":"last/"+key,"k":"relic","who":key,"live":true,"zone":a.zone,"spot":where,"node":node,"xy":Vector2(where.x,where.z)}
     if g.tracking in ["person/"+key,"place/"+key] or (key=="roadkeeper" and g.tracking=="dawn" and not g.flags.has("met_rada")):
         g.tracking="last/"+key

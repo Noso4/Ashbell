@@ -300,6 +300,7 @@ func tomorrow():
     var old:int=g.bag.xp
     for id in n.stones:
         var e:Dictionary=n.stones[id]
+        check(e.node.get_child_count()==1 and e.node.get_child(0).mesh==w.carvings['mark_'+id].mesh,'restored personal object '+id)
         check(e.node.mesh==w.carvings.tribute.mesh and not n.cast[id].node.visible and g.story.archives().has('last/'+id),'restored tribute '+id)
     take('last/host_baker');check(not shown('n:mail') and old==g.bag.xp,'revisit after relaunch')
     g.begin(false)

@@ -63,7 +63,7 @@ def main():
         run("Journeys", ["-s", "../Forge/journeys.gd"], "180 / 180  errors: 0")
         lives = ["-s", "../Forge/chronicle.gd"]
         run("Wounds, absences and the three voices", lives, "635 / 635  errors: 0")
-        run("Cold restart: last ending", lives + ["--", "reload"], "38 / 38  errors: 0")
+        run("Cold restart: last ending", lives + ["--", "reload"], "69 / 69  errors: 0")
         run(
             "Stereo capture",
             ["--audio-driver", "Dummy", "-s", "../Forge/panning.gd"],
