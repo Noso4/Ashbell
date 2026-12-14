@@ -261,6 +261,9 @@ func action(cmd:String):
                 _flag("sold")
                 g.ash+=12
                 _finish("Книга продана. Пошлины выросли. Искры +12")
+            # Exchanging ledger for sold/testified may leave the flag count
+            # unchanged. Deliver the reward now, before the next autosave.
+            g.bag.settle()
         "chords":
             _flag("overtone")
             _say("Не поднимать посох","Собери голоса трёх колоколов. Затем настрой камертоны в Тихом хоре, Литейной и Палате звёзд. Услышав созвучие, Олений король согласится говорить.",[["v:contracts","Показать путь"],BYE])

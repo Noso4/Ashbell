@@ -210,8 +210,11 @@ func stealth():
     v.crime(g.pos,3,captain);check(v.heat==3 and v.alarm>0.,'witness reports')
     g.ash=9;g.pact.challenge(captain);g.command('v:pay')
     check(v.heat==0 and v.alarm==0. and g.ash==3,'pay fine')
-    g.pact.talk(v.people.enna);g.command('v:public')
-    check(g.flags.has('testified') and not g.flags.has('ledger') and g.pact.market()==1,'public ending and town discount')
+    g.pact.talk(v.people.enna);g.bag.settle()
+    var before_public:int=g.bag.xp
+    g.command('v:public')
+    check(g.flags.has('testified') and not g.flags.has('ledger') and g.pact.market()==1
+        and g.bag.xp==before_public+55 and g.bag.found.has(7),'public ending, town discount and immediate mantle')
     new_run();spawn(0,Vector2(-157,68.))
     use('scales');check(w.zone==32,'street entrance')
     var clerk:Dictionary=v.people.scribe
@@ -220,8 +223,11 @@ func stealth():
     check(g.flags.has('mandate') and g.ash==3,'purchase writ')
     walk(0.,-3.36);use('portcullis');pass_time(.97);walk(0.,-10.45)
     check(not v.restricted(),'lawful visitor')
-    use('register');g.command('resume');g.pact.talk(clerk);g.command('v:sell')
-    check(g.flags.has('sold') and not g.flags.has('testified') and g.pact.market()==4 and g.ash==15,'sell, price increase')
+    use('register');g.command('resume');g.pact.talk(clerk);g.bag.settle()
+    var before_sale:int=g.bag.xp
+    g.command('v:sell')
+    check(g.flags.has('sold') and not g.flags.has('testified') and g.pact.market()==4
+        and g.ash==15 and g.bag.xp==before_sale+45,'sell, price increase and immediate XP')
     new_run();spawn(32,Vector2(0.,-8.3))
     g.lamp=true
     var duty:Dictionary=v.people.duty

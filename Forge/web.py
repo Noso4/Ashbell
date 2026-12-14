@@ -65,6 +65,7 @@ html = (
 <script>
 'use strict';
 const assets={};
+const editionTitle=document.title;
 const shell=document.querySelector('#entrance'),notice=document.querySelector('#msg'),canvasEl=document.getElementById('canvas');
 let lostGL=false;
 // Godot 4.4 cannot recreate its GLES resources after a context reset. The default
@@ -134,7 +135,7 @@ const sizes="""
   for(const name in assets)delete assets[name];
   if(lostGL)return;
   progress(100);canvasEl.focus();
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{if(lostGL)return;shell.classList.add('off');setTimeout(()=>{if(!lostGL)shell.remove()},440)}));
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{if(lostGL)return;document.title=editionTitle;shell.classList.add('off');setTimeout(()=>{if(!lostGL)shell.remove()},440)}));
   canvasEl.addEventListener('contextmenu',e=>e.preventDefault());
   canvasEl.addEventListener('pointerdown',()=>canvasEl.focus());
   window.addEventListener('keydown',e=>{if(e.key==='F5' && document.activeElement===canvasEl)e.preventDefault()},true);
