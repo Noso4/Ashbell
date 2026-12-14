@@ -9,7 +9,7 @@ export, keystore or credentials should be included in the source archive.
 import argparse
 import hashlib
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
+from zipfile import ZIP_DEFLATED, ZIP_LZMA, ZIP_STORED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = ROOT / "Ashbell"
@@ -68,7 +68,7 @@ def as_build(system):
     return BUILDS / f"Ashbell-{system}.zip"
 
 
-def make_build(system):
+def make_build(system, compact_linux=False):
     files = [WORK / name for name in PLATFORMS[system]]
     for file in files:
         if not file.is_file():
@@ -82,8 +82,11 @@ def make_build(system):
                 info = ZipInfo.from_file(file, entry)
                 info.create_system = 3
                 info.external_attr = 0o100755 << 16
+                # Optional only. The regular release remains compatible with
+                # Info-ZIP. A compact Linux build needs Python 3 or 7-Zip.
+                method = ZIP_LZMA if compact_linux else ZIP_DEFLATED
                 archive.writestr(
-                    info, file.read_bytes(), compress_type=ZIP_DEFLATED, compresslevel=9
+                    info, file.read_bytes(), compress_type=method, compresslevel=9
                 )
             else:
                 archive.write(file, entry)
@@ -121,6 +124,11 @@ def make_source():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--compact-linux",
+        action="store_true",
+        help="Use ZIP-LZMA for Ashbell.x86_64 only (extract using Python 3 or 7-Zip).",
+    )
     choices = [*PLATFORMS, "Source"]
     parser.add_argument("targets", nargs="*", metavar="TARGET", help=", ".join(choices))
     args = parser.parse_args()
@@ -131,7 +139,11 @@ def main():
     BUILDS.mkdir(exist_ok=True)
     for target in choices:
         if target in targets:
-            path = make_source() if target == "Source" else make_build(target)
+            path = (
+                make_source()
+                if target == "Source"
+                else make_build(target, args.compact_linux)
+            )
             print(f"{path.name}: {path.stat().st_size:,} bytes", flush=True)
 
 

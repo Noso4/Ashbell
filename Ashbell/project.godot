@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/quit_on_go_back=false
-config/version="2.0"
+config/version="3.0"
 config/name="Пепельный звон"
 config/description="Долина между тремя колоколами"
 run/main_scene="res://valley.tscn"
