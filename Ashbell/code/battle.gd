@@ -381,7 +381,7 @@ func strike(a:Dictionary,amount:float,stagger:float=.17):
         a.rift_timer=.39
         choir.interrupt(a)
         g.sound.play("bell3",.76,.63)
-        g.toast("Король взывает к огню",2.7)
+        g.toast("Заступник взывает к огню" if world.frontier else "Король взывает к огню",2.7)
 
 func hurt(value:float,source:Vector3,attacker:Dictionary={}) -> bool:
     if stun>0. or g.mode!="play":return false
@@ -544,7 +544,9 @@ func _hostile(a:Dictionary,dt:float):
     var cone:float=a.face.dot(a.p.direction_to(g.pos))
     var range_scale:float=.26+1.16*g.life.exposure
     var visible:bool=a.clear and (large or dist<1.13 or ((cone>(-.05 if flying else .23) or a.angry) and dist<awareness*range_scale))
-    if visible and g.arrival_grace<=0.:
+    # Do not acquire an unsuspecting traveller at a threshold. But a spirit
+    # the player has already provoked needs sight to stop at duelling range.
+    if visible and (g.arrival_grace<=0. or a.angry):
         a.notice=minf(1.,a.notice+dt*(.57+g.life.exposure*2.68))
         if large or a.angry or a.notice>=1. or dist<1.14:
             a.memory=g.pos

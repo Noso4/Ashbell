@@ -423,7 +423,7 @@ func _fighting():
         var p:Vector3=a.node.position+Vector3.UP*(a.high+.056)
         var q:Vector2=g.ink_position(p)
         q.y=clampf(q.y-43.,78.,422.)
-        _text(b.NAMES[a.k],q.x,q.y,18,PALE,true,FACE,5)
+        _text("Рогатый заступник" if a.k=="lord" and g.land.frontier else b.NAMES[a.k],q.x,q.y,18,PALE,true,FACE,5)
         _bar(q.x-54,q.y+16,108,6,a.hp/a.max,Color("ae2d38"),BLOOD)
     elif g.names.last:
         var a:Dictionary=g.names.last

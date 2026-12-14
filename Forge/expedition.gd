@@ -309,6 +309,24 @@ func path_to(goal:Vector2i) -> bool:
         g._camera(.0);g._detect()
     return true
 
+# The first seconds after loading are safe unless we provoke a spirit.
+# A provoked sentinel must still see us and leave room for the camera.
+func wake_sentinel():
+    var at:Vector2=g.pos
+    var lord:Dictionary={}
+    for foe in g.combat.units:
+        if foe.k=='lord' and foe.area==w.zone:lord=foe
+    check(not lord.is_empty(),'citadel sentinel')
+    if not lord:return
+    locate(Vector2(w.hall.goal)*12.+Vector2(-1.64,4.83))
+    lord.vision=.0;g.combat._hostile(lord,.04)
+    check(not lord.angry and g.arrival_grace>0.,'arrival grace')
+    g.combat.strike(lord,1.)
+    lord.awaiting=4.
+    for i in range(58):g.combat._hostile(lord,.04)
+    check(lord.clear and lord.p.distance_to(g.pos)>2.,'provoked sentinel sees us without walking through us')
+    locate(at)
+
 func seek_account(k:int):
     if w.zone:use(find('escape'))
     a.trail.clue(k)
@@ -320,6 +338,7 @@ func seek_account(k:int):
         use(find('entry',s.id))
         check(w.zone and a.under==s.id and w.hall.links.size()>=9,'enter '+s.title)
         if not w.zone:return
+        if k==1:wake_sentinel()
         clear_spirits()
         check(path_to(w.hall.goal),'walk through open arches '+s.title)
         check(a.halls[s.id].size()==w.hall.depth+1,'survey underground '+s.title)
