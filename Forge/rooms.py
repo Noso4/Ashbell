@@ -3,7 +3,11 @@ All threshold and stair anchors are compiled into map.json. A new dwelling is an
 playable location, not a stock dialogue or a view painted on the other side of a portal.
 """
 
-from mesh import *
+import numpy as np
+from mesh import (
+    ZONES, beam, block, brazier, clear, cyl, detail, face, flame, glow, lamp, light,
+    obj, panel, prism, q, rect, room, setzone, threshold, top, wall, y,
+)
 import mesh
 
 # entry id, name, purpose, breadth/length, upper floor
@@ -411,10 +415,10 @@ def stairs(a, b):
         face(xx, high - 0.05, end, 0.081, 0.082, 1.0, 26, 1.72)
     block((a + u) * 0.5, end, a - u, 0.17)
     face(0, high - 0.19, end, 2 * a, 0.219, 0.196, 6, 1.32)
-    for q in range(4):
-        c = u + 0.95 + (a - u - 1.94) * q / 3.0
+    for pane in range(4):
+        c = u + 0.95 + (a - u - 1.94) * pane / 3.0
         face(c, 0, end + 0.106, 0.24, 0.29, high, 26, 1.71)
-        panel(c, 0.58, end + 0.262, 0.62, 1.35, 20 if q % 2 else 21)
+        panel(c, 0.58, end + 0.262, 0.62, 1.35, 20 if pane % 2 else 21)
     resting_bed(a - 1.37, -b + 1.68, high, 28)
     table(-0.65, -b + 0.724, 1.92, 0.83, high)
     detail("votive", -1.21, high + 0.92, -b + 0.77, 0.44)
@@ -474,7 +478,6 @@ def make_room(i):
     if loft:
         stairs(a, b)
     wall_z = -1.09 if loft else -b
-    center = (wall_z + b) / 2 - 0.14
     # Every stair has a clear landing. Keep a legible strip from the door to the main prop.
     if i not in [5, 6, 8, 12, 13, 16, 20]:
         q(

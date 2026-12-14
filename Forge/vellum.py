@@ -1,4 +1,7 @@
-from paint import *
+import numpy as np
+from PIL import Image
+from scipy.ndimage import gaussian_filter
+from paint import art, col, rng
 
 
 def img(key, a, c="080514"):

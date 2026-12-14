@@ -5,7 +5,18 @@ usable geometry. A distraction on a plate works in exactly the same world as
 one on a roof: the survey never runs in a separate 'heist' scene.
 """
 
-from valley import *
+import carving
+import math
+import rooms
+from math import cos, hypot, pi, sin
+from mesh import (
+    TAU, U, ZONES, beam, block, brazier, bridges, clear, cyl, detail, face, flame,
+    floor, foe, glow, house_shadow, ip, lamp, lamppost, lanterns, light, obj, objs,
+    panel, people, pick, pin, prism, q, rect, river, roads, room, setzone, stock,
+    threshold, top, wall, y,
+)
+from stone import arch, rose, tower
+from valley import altar, barrel, crossing, home, tree, well
 import mesh
 
 HALL = 32
@@ -63,6 +74,7 @@ def festoon(p1, p2, drop=1.23, colour=0):
     a, b, c = p1
     u, v, w = p2
     steps = max(3, int(hypot(u - a, w - c) / 1.24))
+    last = p1
     for j in range(steps + 1):
         t = j / steps
         pt = (
@@ -222,16 +234,15 @@ def wharf():
         center = -171.0 - length * 0.5
         face(center, 2.06, z, length, 3.29, 0.33, 25, 1.91)
         bridges.append([center, z, length * 0.5, 1.64, 2.39])
+        last = -172.6
         for j in range(5):
             for side in [-1, 1]:
                 x = -172.6 - (length - 2) * j * 0.25
                 a = z + side * 1.54
                 face(x, -3.46, a, 0.28, 0.31, 6.78, 5, 1.28)
                 cyl(x, a, 0.145)
-                if j:
-                    beam(
-                        (last, 2.91, a), (x, 2.91, a), 0.073, 42
-                    ) if side == 1 else None
+                if j and side == 1:
+                    beam((last, 2.91, a), (x, 2.91, a), 0.073, 42)
                 if j % 3 == 1:
                     lamp(x, 3.57, a, 5.16, 0.63)
             last = x
@@ -449,6 +460,7 @@ def orrery(x, h, z):
     rect(x, h + 0.052, z, 6, 6, 61, 1.36, 6.0)
     for i in range(3):
         angle = i * 0.86
+        prev = None
         for j in range(33):
             t = TAU * j / 32
             p = (

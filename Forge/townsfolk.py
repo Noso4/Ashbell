@@ -69,7 +69,6 @@ def pose(style, angle, frame):
         ln([(x - 1, y), (dx - 1, dy - 1)], color[level], w - 2)
         ln([(x - 2, y + 1), (dx - 2, dy - 2)], color[level + 1], 1)
 
-    lift = 1.2 if side else 0.54
     # Alternating feet. The back leg remains tinted even in the frontal view.
     for s in (1, -1):
         k = 0 if idle else s * sin(phase)

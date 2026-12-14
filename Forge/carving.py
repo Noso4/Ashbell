@@ -138,6 +138,8 @@ class Block:
         dist = U(0, 2)
         angle = U(0, TAU)
         path = [np.asarray(p, dtype=float) for p in points]
+        old = []
+        w = max(0.12, min(1.0, radii[0] * 2.2)) if len(radii) else 0.12
         for j, (p, r) in enumerate(zip(path, radii)):
             t = unit(path[min(len(path) - 1, j + 1)] - path[max(0, j - 1)])
             if j == 0:
@@ -175,8 +177,6 @@ class Block:
                         [(u, v), (u1, v), (u1, dist), (u, dist)],
                     )
                 dist = v
-            else:
-                w = max(0.12, min(1.0, r * 2.2))
             old = ring
 
     def crown(self, p, r, y, d, s=0, kind=1, n=6):
@@ -201,6 +201,7 @@ class Block:
                 (0.69, 0.79, 0.73),
                 (1.02, 0.025, 1.03),
             ]
+        old = []
         for j, (h, t, my) in enumerate(profiles):
             ring = []
             for i in range(n):

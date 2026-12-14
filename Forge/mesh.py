@@ -1,14 +1,13 @@
 """Grid, road splines and static mesh compiler. All distances are metres, North = -Z."""
 
-import json, struct, zstandard, random, math, sys
-from math import sin, cos, pi, sqrt, hypot
+import json, struct, zstandard, random, math
+from math import sin, cos, pi, hypot
 from pathlib import Path
 from collections import defaultdict
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw
 import numpy as np
-from scipy.ndimage import gaussian_filter, distance_transform_edt
+from scipy.ndimage import gaussian_filter
 from scipy.interpolate import CubicSpline
-from paint import col, pal, mix, tint
 import carving
 
 base = Path(__file__).resolve().parents[1] / "Ashbell"

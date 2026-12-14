@@ -1,9 +1,8 @@
 """First-person silhouettes registered to the 384x216 ink grid."""
 
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw
 import random
-from math import sin
 
 art = Path(__file__).resolve().parents[1] / "Ashbell/art"
 

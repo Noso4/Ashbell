@@ -1,7 +1,18 @@
 """Scattered hamlets, crossings, wild land and its inhabitants."""
 
 from collections import Counter
-from stone import *
+import math
+import numpy as np
+import random
+from math import cos, hypot, pi, sin
+from PIL import Image, ImageDraw
+from scipy.ndimage import distance_transform_edt
+from mesh import (
+    F, R, TAU, U, ZONES, beam, biome, block, brazier, bridges, clear, cyl, detail, face,
+    flame, floor, foe, glow, house_shadow, ip, lamp, lamppost, light, obj, panel, pick,
+    pin, prism, q, rect, res, river, roads, rotator, skip, top, y,
+)
+from stone import arch, jamb, manor, monastery, necropolis, stronghold, tower
 import rooms
 
 
@@ -675,7 +686,6 @@ def wild_land():
 
 
 def dock(x, z):
-    a = y(x, z)
     h = 0.93
     face(x, h - 0.2, z - 4, 3.37, 12, 0.26, 25, 1.74)
     bridges.append([x, z - 4, 1.69, 6.03, h + 0.06])
@@ -737,7 +747,7 @@ def furnish():
             (101, -96.81),
         ]
     ):
-        a = obj(
+        obj(
             "chest",
             "chest" + str(i),
             x,

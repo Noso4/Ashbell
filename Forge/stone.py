@@ -1,6 +1,10 @@
 """Architecture kit. Pointed voussoirs, crenellations and individual timber framing."""
 
-from mesh import *
+from math import cos, pi, sin
+from mesh import (
+    R, TAU, U, beam, block, brazier, clear, cyl, detail, face, glow, house_shadow, lamp,
+    light, obj, panel, pick, prism, q, threshold, top, wall, y,
+)
 
 
 def jamb(x, h, z, w, d, u, k=3, s=1):

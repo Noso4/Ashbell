@@ -1,4 +1,6 @@
-from paint import *
+import numpy as np
+import random
+from paint import blank, pal, tile, tint
 from scipy.spatial import Voronoi
 
 

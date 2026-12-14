@@ -1,6 +1,6 @@
 """Mix the game's music and effects underneath the captured tour."""
 
-import soundfile as sf, numpy as np, subprocess, sys, os, random
+import soundfile as sf, numpy as np, subprocess, sys, random
 from pathlib import Path
 import imageio_ffmpeg as ff
 from scipy.signal import resample_poly

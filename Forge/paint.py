@@ -1,9 +1,9 @@
 """Ashbell. Rebuild pixel tiles and cutouts using only local sources."""
 
 import numpy as np
-from PIL import Image, ImageColor, ImageDraw, ImageOps
+from PIL import Image, ImageColor, ImageDraw
 from pathlib import Path
-import math, random, json, colorsys
+import math, random
 from scipy.ndimage import gaussian_filter
 
 root = Path(__file__).resolve().parent
@@ -83,7 +83,6 @@ def grass(pid, ps, n):
 def stone(k, ps, pattern=1, rows=6, ncols=3, weather=1):
     p = pal(ps)
     m, d = blank(64, 64, p[0])
-    r = 0
     for row in range(rows):
         top = round(row * 64 / rows)
         bottom = round((row + 1) * 64 / rows) - 1
@@ -182,7 +181,6 @@ def glass(k, shape, colors, lit=True):
     m, d = blank()
     mask, _ = blank()
     wall = pal("181427 322933 655256 a98762 ffd98b")
-    j = 0
 
     def window(q=0):
         if shape == 0:
@@ -215,7 +213,6 @@ def glass(k, shape, colors, lit=True):
             w = y - 32
             r = math.hypot(u, w)
             theta = math.atan2(w, u)
-            val = 32
             if shape == 2:
                 z = int(r / 4 + (theta + 0.22) * 8 / PI)
                 co = p[z % len(p)]

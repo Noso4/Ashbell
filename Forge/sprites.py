@@ -1,6 +1,8 @@
 """Illuminated journal miniatures. No in-world figure uses this plate."""
 
-from paint import blank, art, math, pal, U, R, json
+import json
+import math
+from paint import blank, art, pal, U, R
 
 sheet, _ = blank(4 * 80, 2 * 80)
 meta = {}

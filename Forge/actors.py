@@ -5,7 +5,9 @@ an eye line but have different profiles, costumes, and lip and eyelid cels.
 World characters are articulated solids, not cuts out of this sheet.
 """
 
-from paint import Image, art, blank, pal, json
+import json
+from PIL import Image
+from paint import art, blank, pal
 
 ink, cold, shadow, rust, copper, amber, gold, tip = pal(
     "100f21 202038 372237 673038 af4a27 ea8938 ffca62 fff3be"

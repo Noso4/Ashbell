@@ -1,6 +1,11 @@
 """Printed chart and ink insignia used by the journal, menu and hotbar."""
 
-from mesh import *
+import numpy as np
+import random
+from math import cos, pi, sin
+from PIL import Image, ImageDraw, ImageOps
+from paint import pal
+from mesh import B, D, H, R, U, art, pick, rng, road_image, ss
 
 
 def chart():
@@ -16,7 +21,6 @@ def chart():
     ht = a(H)
     dirt = a(rng.normal(size=(27, 27)))
     coast = a(D)
-    earth = ht * 0.62 + dirt
     a1, b = np.gradient(ht)
     light = a1 * 0.19 + b * 0.23
     land = ss(0.12, 0.69, coast)

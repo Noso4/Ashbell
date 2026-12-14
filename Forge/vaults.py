@@ -1,6 +1,13 @@
 """The four sanctums of the main quest and the occupied houses of Veyra."""
 
-from valley import *
+import rooms
+from math import cos, pi, sin
+from mesh import (
+    R, U, block, brazier, cyl, detail, face, flame, foe, glow, lamp, light, obj, panel,
+    pick, prism, q, rect, room, setzone, threshold, wall, write,
+)
+from stone import arch, jamb, rose
+from valley import build
 
 
 def bays(rooms, wall_k, floor_k, height=12):
