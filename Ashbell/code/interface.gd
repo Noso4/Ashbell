@@ -940,11 +940,14 @@ func _talents():
 
 func _reward_note():
     if g.bag.banner_time<=0.:return
-    var x:=921. if not g.pad.enabled else 878.
-    var y:=109. if g.pad.enabled else 97.
+    # Keep the reward clear of long place names and the touch shortcuts.
     var label:String=g.bag.banner
-    _ribbon(x,y,423,53,.8)
-    _text(label,x,y,17,HONEY,true,FACE,3,368.)
+    var w:=clampf(_width(label,17)+86.,179.,391.)
+    var x:=1131.-w*.5
+    var y:=118. if g.pad.enabled else 103.
+    if g.place_time>.04:y=163.
+    _ribbon(x,y,w,53,.8)
+    _text(label,x,y,17,HONEY,true,FACE,3,w-48.)
 
 func _draw():
     if not g or not g.initialized:return

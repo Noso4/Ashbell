@@ -1,4 +1,4 @@
-"""Encode the 480 gameplay frames and the master bus captured by motion.gd."""
+"""Encode the 624 gameplay frames and the master bus captured by motion.gd."""
 
 import os
 import subprocess
@@ -11,11 +11,11 @@ CAPTURE = ROOT / ".cache" / "tour"
 
 
 def encode():
-    for src in ("take00000000.png", "take00000479.png", "take.wav"):
+    for src in ("take00000000.png", "take00000623.png", "take.wav"):
         if not (CAPTURE / src).is_file():
             raise SystemExit(f"No {src} in {CAPTURE}. Run Forge/motion.gd first.")
     # The end of the capture contains a few extra engine shutdown frames.
-    # Fit two physical pixels to each ink cell; keep the full UI layer legible.
+    # Preserve the integral 3× ink grid and the full-resolution interface.
     args = [
         imageio_ffmpeg.get_ffmpeg_exe(),
         "-y",
@@ -34,11 +34,11 @@ def encode():
         "-filter_threads",
         "2",
         "-vf",
-        "scale=768:432:flags=area:out_color_matrix=bt709,format=yuv420p,fade=t=out:st=19.52:d=0.44",
+        "scale=1152:648:flags=area:out_color_matrix=bt709,format=yuv420p,fade=t=out:st=25.44:d=0.53",
         "-r",
         "24",
         "-t",
-        "20",
+        "26",
         "-colorspace",
         "bt709",
         "-color_primaries",
@@ -52,7 +52,7 @@ def encode():
         "-x264-params",
         "qcomp=0.72:deblock=-1,-1:aq-mode=3",
         "-b:v",
-        "1120k",
+        "2800k",
         "-passlogfile",
         str(CAPTURE / "encode"),
     ]
@@ -66,13 +66,13 @@ def encode():
         "-b:a",
         "128k",
         "-af",
-        "volume=3dB,afade=t=out:st=19.26:d=0.71",
+        "volume=3dB,afade=t=out:st=25.16:d=0.82",
         "-movflags",
         "+faststart",
         "-metadata",
-        "title=Пепельный звон · Вейра 3.0",
+        "title=Пепельный звон · Вейра 4.0",
         "-metadata",
-        "comment=Восемь планов из игры, 24 кадра/с. Съёмка и звук: Godot 4.4.1 Movie Maker.",
+        "comment=Девять планов из игры, 24 кадра/с. Съёмка и звук: Godot 4.4.1 Movie Maker.",
         str(output),
     ]
     subprocess.run(args + finish, check=True)
