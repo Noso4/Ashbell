@@ -625,7 +625,7 @@ def make_room(i):
             "kit_inn" if i == 0 else "kit_mill",
             px,
             pz,
-            "Набор отмычек" if i == 0 else "Набор отмычек",
+            "Набор отмычек",
             dy=1.162,
         )
         light(px, 1.28, pz, 2.28)

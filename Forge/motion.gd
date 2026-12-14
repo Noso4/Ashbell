@@ -1,28 +1,46 @@
-# 5.0 · 30 seconds at 24 Hz. Scripted starting conditions; all movement,
-# rendering, item effects, dialogue, combat and audio use the live scene.
+# 6.0 · Ten live takes at 24 Hz. The locations and hours are set at each
+# cut; the player moves at normal speed with the controller. Only the clock
+# at the final dawn is accelerated. No profile on disk is read or changed.
 # godot --path Ashbell --write-movie /absolute/path/take.png --fixed-fps 24 -s ../Forge/motion.gd
 extends SceneTree
 
 const DT := 1.0 / 24.0
-const FRAMES := [72, 66, 55, 68, 98, 57, 53, 88, 99, 64]
+const FRAMES := [72, 62, 55, 79, 68, 75, 65, 72, 76, 96]
 var game
 var world
 var proof := ""
 var problems := 0
-var vials := 0
-var evaded := false
-var initial_hp := 0.0
+var hostess: Dictionary
+var goal: Vector2
+var heard := false
+var switched := false
 
 func _init():
     run.call_deferred()
 
-func stand(area: int, point: Vector2, yaw: float, tilt: float, hour: float, photo := false):
+func place(address: Vector2i):
+    game.combat.cancel()
+    game.watch.clear_record()
+    game.menu("play")
+    if world.zone: game.atlas.cross(find_item("escape"))
+    if world.origin != address: game.atlas._slide(address)
+    while world.pending: world.look_ahead()
+
+func find_item(kind: String) -> Dictionary:
+    for e in game.entities:
+        if e.k == kind and (world.zone or e.site.cell == world.origin): return e
+    return {}
+
+func stand(point: Vector2, yaw: float, tilt: float, hour: float, photo := true):
+    game.pad.reset()
     game.lamp = false
     game.low = false
     game.photo = photo
     world.time_of_day = hour
-    # Use the same support query as resuming a save, including deep water.
-    game._relocate(area, point, yaw, tilt, true)
+    game.pos = point
+    game.yaw = yaw
+    game.pitch = tilt
+    game._snap_view()
     game.tip_timer = 0.0
     game.place_time = 0.0
     game.toast_time = 0.0
@@ -30,106 +48,133 @@ func stand(area: int, point: Vector2, yaw: float, tilt: float, hour: float, phot
     game.save_flash = 0.0
     game.interact_cool = 0.0
     game.fade = 0.0
+    game._detect()
 
 func begin_take(take: int):
     match take:
-        0: stand(0, game.START, -0.024, 0.061, 14.5)
-        1: stand(0, Vector2(0.43, 75.4), 1.67, -0.21, 14.6, true)
-        2: stand(0, Vector2(-63.0, 72.0), -1.42, -0.16, 15.1, true)
-        3: stand(0, Vector2(3.0, 32.1), 0.0, 0.12, 15.6, true)
+        0:
+            game.book.create("Через чёрные горы", "Равенна")
+            world = game.land
+            stand(game.atlas.START, 0.0, 0.12, 17.32)
+        1:
+            game.command("title")
+            game.begin(false)
+            world = game.land
+            game._relocate(0, Vector2(0.43, 75.4), 1.67, -0.21, true)
+            stand(game.pos, 1.67, -0.21, 14.6)
+        2:
+            game.book.open(2)
+            world = game.land
+            stand(Vector2(-0.28, 1.42), 0.71, 0.075, 21.57)
+        3:
+            game.atlas.cross(find_item("entry"))
+            hostess = game.watch.people["folkd0.0~0"]
+            stand(hostess.p + Vector2(0.39, 4.41), 0.08, -0.057, 16.7)
         4:
-            # Start as in a resumed journey, with Mirena already wounded.
-            game.names.restore({"widow": [47.0, 0.0, 0.026, -12.75]})
-            stand(2, Vector2(0.0, -9.47), 0.0, -0.077, 17.6)
-            vials = game.vials
-        5: stand(0, Vector2(-0.64, 101.0), -0.025, 0.11, 22.15, true)
-        6: stand(1, Vector2(0.0, 14.45), 0.0, 0.037, 22.25)
+            place(Vector2i(6, -3))
+            stand(Vector2(6.37, 5.11), 0.121, 0.126, 16.76)
+        5:
+            place(Vector2i(0, -2))
+            goal = find_item("verse").xy
+            stand(goal - Vector2(0.0, 8.84), 2.68, 0.092, 17.32, false)
+        6:
+            place(Vector2i(-1, 2))
+            stand(Vector2(3.47, 20.21), -0.021, 0.234, 17.7)
         7:
-            stand(3, Vector2(0.0, -17.0), 0.0, -0.055, 22.5)
-            # Begin on the second attack. The actual chooser selects the note.
-            var king: Dictionary = game.combat.enemy("lord")
-            king.turns = 1
-            king.previous = "crown"
-            king.awaiting = 0.12
-            initial_hp = game.hp
+            place(Vector2i.UP)
+            game.atlas.cross(find_item("entry"))
+            goal = Vector2(world.hall.goal) * 12.0
+            stand(goal + Vector2(-0.84, 7.96), -0.304, 0.145, 18.04, false)
         8:
-            # A different outcome in the village. Her own lantern marks
-            # the spot. Reading the tablet, not setup, has to light the wick.
-            game.flags["lost/roadkeeper"] = true
-            game.names.restore({})
-            stand(0, Vector2(-0.9, 77.24), 0.59, -0.516, 6.25)
-        9: stand(0, Vector2(3.0, 32.0), 0.0, 0.175, 4.25, true)
+            place(Vector2i.ZERO)
+            stand(Vector2(0.23, -19.65), 0.013, 0.289, 17.39)
+        9:
+            world = game.land
+            stand(game.atlas.START, 0.0, 0.13, 5.05)
 
 func play_take(take: int, i: int):
     var u: float = float(i) / (FRAMES[take] - 1)
     var s := smoothstep(0.0, 1.0, u)
     match take:
         0:
-            game.yaw = -0.024 - 0.068 * smoothstep(0.0, 0.55, u) + 0.142 * smoothstep(0.53, 1.0, u)
-            game.pitch = 0.061 - 0.154 * sin(u * PI)
-            game.pad.axes = Vector2.UP * (1.0 - smoothstep(0.69, 1.0, u))
+            game.yaw = -0.02 + 0.092 * s
+            game.pitch = 0.12 + 0.073 * s
+            game.pad.axes = Vector2.UP * 0.697
         1:
-            # Circle the keeper with normal strafe input, keeping her in frame.
+            # The campaign keeper stays in place as the camera walks round.
             var d: Vector2 = game.pos - game.entity_by_id.roadkeeper.xy
             game.yaw = atan2(d.x, d.y)
             game.pitch = -0.214 + 0.072 * s
             var speed := smoothstep(0.0, 0.14, u) * (1.0 - smoothstep(0.77, 1.0, u))
-            game.pad.axes = Vector2(-0.53 * speed, (2.67 - d.length()) * 0.57)
+            game.pad.axes = Vector2(-0.62 * speed, (2.67 - d.length()) * 0.57)
         2:
-            game.pitch = -0.16 + 0.31 * s
-            game.yaw = -1.42 + 0.323 * s
-            game.pad.axes = Vector2.UP * 0.74
+            game.pad.axes = Vector2(-0.08, -0.516)
+            game.pitch = 0.075 - 0.095 * s
+            game.yaw = 0.54 + 0.38 * s
         3:
-            game.pad.axes = Vector2.UP * 0.84
-            game.yaw = -0.1 * s
-            game.pitch = 0.123 + 0.07 * s
+            game.pitch = -0.057 - 0.044 * s
+            game.pad.axes = Vector2(-0.047, -0.422) * (1.0 - smoothstep(0.25, 0.819, u))
+            var d: Vector2 = game.pos - hostess.p
+            game.yaw = atan2(d.x, d.y)
+            if i == 66: game.photo = false
         4:
-            if i < 19: game.pad.axes = Vector2.UP * 0.37 * (1.0 - smoothstep(5.0, 18.0, i))
-            if i == 21: game.play_action(KEY_E)
-            if i == 73: game.command("n:mend/widow")
+            game.pad.axes = Vector2.UP * 0.43
+            game.yaw = 0.121 - 0.435 * s
+            game.pitch = 0.126 - 0.113 * s
         5:
-            game.pad.axes = Vector2.UP * 0.61
-            game.yaw = -0.025 + 0.184 * s
-            game.pitch = 0.11 + 0.135 * s
+            game.yaw = 2.65 + 0.49 * smoothstep(0.0, 0.7, u)
+            game.pitch = 0.092 - 0.216 * s
+            game.pad.axes = Vector2(-sin(game.yaw), cos(game.yaw)) * 0.856 * (1.0 - smoothstep(0.69, 0.99, u))
+            if i == 71:
+                heard = game.prompt.get("k", "") == "verse"
         6:
-            game.pad.axes = Vector2.UP * 0.88
-            game.pitch = 0.037 - 0.173 * s
-            if i == 4: game.play_action(KEY_F)
-            if i == 28:
-                game.play_action(KEY_Z)
-                game.combat.held = false
+            game.pad.axes = Vector2.UP * 0.61
+            game.pitch = 0.234 + 0.082 * s
         7:
-            game.pitch = -0.055 - 0.242 * smoothstep(0.33, 0.59, u) + 0.346 * smoothstep(0.65, 0.9, u)
-            for wave in game.combat.waves:
-                var remaining: float = game.pos.distance_to(wave.at) - wave.radius
-                if remaining > 0.0 and remaining < 3.04 and game.landed: game.play_action(KEY_SPACE)
-                if wave.passed and not game.landed: evaded = true
-            if i == 76:
+            var lord: Dictionary = {}
+            for foe in game.combat.units:
+                if foe.k == "lord": lord = foe
+            if lord:
+                var d: Vector2 = game.pos - lord.p
+                game.yaw = lerp_angle(game.yaw, atan2(d.x, d.y), 0.12)
+            game.pitch = 0.145 + 0.046 * s
+            game.pad.axes = Vector2(0.02, -0.31 * (1.0 - smoothstep(0.0, 0.62, u)))
+            if i == 5: game.play_action(KEY_F)
+            if i == 18 or i == 37:
                 game.play_action(KEY_Z)
                 game.combat.held = false
+            if i == 50: game.combat.start_ward()
         8:
-            game.pitch = -0.516 - 0.188 * smoothstep(0.0, 0.21, u)
-            if i == 22: game.play_action(KEY_E)
-            if i == 75: game.command("resume")
+            game.pitch = 0.289 + 0.041 * s
+            if i == 13: game.command("pause")
+            if i == 21: game.command("w:list")
+            if i == 36: game.ui.change_focus(1)
+            if i == 69:
+                switched = game.mode == "worlds" and game.book.rows.size() == 2
+                game.command("w:open:1")
+                world = game.land
+                game.photo = true
+                game.place_time = 0.0
+                game.fade = 0.0
+                world.time_of_day = 5.05
         9:
-            # Only the clock is accelerated on the last crossing.
-            world.time_of_day = 4.25 + 4.33 * smoothstep(0.088, 0.87, u)
-            game.pitch = 0.175 - 0.027 * s
-            game.pad.axes = Vector2.UP * 0.297
+            world.time_of_day = 5.05 + 3.34 * smoothstep(0.052, 0.82, u)
+            game.pitch = 0.13 + 0.061 * s
+            game.pad.axes = Vector2.UP * 0.32
 
 func check_take(take: int):
     var ok: bool = game.mode == "play"
     match take:
-        0: ok = ok and game.pos.y < 95.0
+        0: ok = ok and game.pos.y < 13.0 and game.book.current == 2
         1: ok = ok and game.yaw < 0.67 and game.entity_by_id.roadkeeper.node.visible
-        2: ok = ok and game.pos.x > -61.0
-        3: ok = ok and game.pos.y < 26.0 and not game.swimming
-        4: ok = ok and game.names.cast.widow.hp == 73.0 and game.vials == vials - 1
-        5: ok = ok and world.night > 0.96
-        6: ok = ok and game.lamp and game.pos.y < 10.0
-        7: ok = ok and evaded and game.hp == initial_hp and game.landed
-        8: ok = ok and game.names.known("roadkeeper") and game.names.stones.roadkeeper.node.mesh == world.carvings.tribute.mesh
-        9: ok = ok and world.night < 0.1 and game.names.complete()
+        2: ok = ok and world.night > 0.96 and game.pos.x < -2.0
+        3: ok = ok and is_same(game.prompt, hostess)
+        4: ok = ok and game.pos.y < 2.0 and world.chunks[world.origin].site.bio == 2
+        5: ok = ok and heard and not game.swimming
+        6: ok = ok and world.curse > 0.2 and game.pos.y < 16.0
+        7: ok = ok and game.lamp and world.hall.links.size() == 9 and game.combat.boss.get("hp", 672) < 672
+        8: ok = ok and switched and game.book.current == 1
+        9: ok = ok and world.night < 0.14 and game.book.word == "99"
     print("take ", take, " area ", world.zone, " position ", game.pos, " mode ", game.mode, " result ", ok)
     if not ok: problems += 1
 
@@ -144,8 +189,13 @@ func run():
     root.add_child(game)
     game.set_process(false)
     game.sound.silent = not proof.is_empty() or DisplayServer.get_name() == "headless"
-    game.begin(false)
-    world = game.land
+    game.book.no_disk = true
+    # Let Godot submit the first world before parking it. Avoid retiring
+    # unsubmitted render resources on GL. preview.py skips the setup frame.
+    game.book.create("Снежные зубцы", "99")
+    await process_frame
+    if DisplayServer.get_name() != "headless": await RenderingServer.frame_post_draw
+    await process_frame
     for take in range(FRAMES.size()):
         begin_take(take)
         for i in range(FRAMES[take]):

@@ -11,7 +11,7 @@ CAPTURE = ROOT / ".cache" / "tour"
 
 
 def encode():
-    for src in ("take00000000.png", "take00000719.png", "take.wav"):
+    for src in ("take00000001.png", "take00000720.png", "take.wav"):
         if not (CAPTURE / src).is_file():
             raise SystemExit(f"No {src} in {CAPTURE}. Run Forge/motion.gd first.")
     # The end of the capture contains a few extra engine shutdown frames.
@@ -23,10 +23,14 @@ def encode():
         "error",
         "-threads",
         "2",
+        "-start_number",
+        "1",
         "-framerate",
         "24",
         "-i",
         str(CAPTURE / "take%08d.png"),
+        "-ss",
+        "0.041666667",
         "-i",
         str(CAPTURE / "take.wav"),
         "-threads",
@@ -70,7 +74,7 @@ def encode():
         "-movflags",
         "+faststart",
         "-metadata",
-        "title=Пепельный звон · Имена на воде · 5.0",
+        "title=Пепельный звон · Похищенная заря · 6.0",
         "-metadata",
         "comment=Десять планов из игры, 24 кадра/с. Съёмка и звук: Godot 4.4.1 Movie Maker.",
         str(output),

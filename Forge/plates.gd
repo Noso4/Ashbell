@@ -1,4 +1,4 @@
-# Recreate the same pairs on 4.0 and 5.0. Run with a real display, e.g.:
+# Recreate the same campaign views on 4.0, 5.0 and 6.0, e.g.:
 # godot --path Ashbell -s ../Forge/plates.gd -- "$PWD/.cache/plates"
 extends SceneTree
 
