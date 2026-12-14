@@ -180,6 +180,23 @@ func tap_button(name:String,down:=true,up:=true):
     if down:contact(8,p,true)
     if up:contact(8,p,false)
 
+func capture_controls():
+    fixture(0,g.START)
+    var old:bool=g.pointer_free
+    g.pointer_free=false
+    g.menu('pause');g.menu('play')
+    g._mouse_look(Vector2.ZERO);g._mouse_look(Vector2(-273,-303))
+    expect(g.mouse_delta==Vector2.ZERO,'ignore cursor warp on resume')
+    g._mouse_look(Vector2(-272,155))
+    expect(g.mouse_delta==Vector2(-272,155),'fast turn following a pointer warp')
+    g.menu('pause');g.menu('play')
+    g._mouse_look(Vector2(2,3));g._mouse_look(Vector2(-260,222))
+    expect(g.mouse_delta==Vector2(-258,225),'small immediate motion disarms warp filter')
+    g.menu('pause');g.menu('play');step(.15)
+    g._mouse_look(Vector2(-273,-303))
+    expect(g.mouse_delta==Vector2(-273,-303),'first deliberate turn after waiting')
+    g.mouse_delta=Vector2.ZERO;g.pointer_free=old
+
 func touch_controls():
     fixture(0,g.START)
     var from:Vector2=g.pos
@@ -188,12 +205,19 @@ func touch_controls():
     contact(2,Vector2(146,488),true)
     slide(2,Vector2(146,373),Vector2(0,-115))
     contact(4,Vector2(719,376),true)
-    slide(4,Vector2(778,408),Vector2(59,32))
+    # Report the erroneous relative vector observed in a two-finger Web drag.
+    slide(4,Vector2(778,408),Vector2(778,408))
+    expect(g.mouse_delta.is_equal_approx(Vector2(59,32)*1.83),'second finger pans only by its own delta')
     step(.28)
     expect(g.pad.enabled and g.pad.run and g.pad.axes.y<-.95 and g.pos.distance_to(from)>1.,'left finger walks and runs')
     expect(g.yaw<dir-.2 and g.pitch<angle-.08,'independent right hand look')
     contact(4,Vector2(778,408),false)
     expect(g.pad.run,'release pan while walking')
+    contact(4,Vector2(546,375),true)
+    slide(4,Vector2(555,360),Vector2(-223,-48))
+    slide(4,Vector2(549,358),Vector2.ZERO)
+    expect(g.mouse_delta.is_equal_approx(Vector2(3,-17)*1.83),'reuse finger ID, accumulate actual motion')
+    contact(4,Vector2(549,358),false);g.mouse_delta=Vector2.ZERO
     tap_button('cast',true,false);step(.5)
     expect(b.held and b.orbs.size()==2 and g.mana<87. and g.pad.run,'hold spell on the run')
     tap_button('cast',false,true)
@@ -395,6 +419,7 @@ func run():
         expect(not g.entity_by_id.debris_candler.active and w.valid(g.entity_by_id.debris_candler.xy),'saved open porch')
         fixture(5,g.INDOOR_SPAWN[5]);expect(g.entity_by_id.stash_inn.slide==1.,'saved open lid')
         fixture(1,g.INDOOR_SPAWN[1]);expect(w.valid(g.entity_by_id.cell_0w.xy),'saved gate')
+    capture_controls()
     touch_controls()
     projection()
     detail_levels()

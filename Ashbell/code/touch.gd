@@ -77,7 +77,7 @@ func consume(event):
             return
         if not g.ui.ALL.has_point(at) or g.houses.moving:return
         var action:=_decide(at)
-        fingers[id]={"role":action,"path":.0}
+        fingers[id]={"role":action,"path":.0,"last":at}
         if action=="stick":anchor=at
         elif action in ["menu","map","book","bag"]:
             g.command({"menu":"pause","map":"map","book":"journal","bag":"bag"}[action])
@@ -86,7 +86,13 @@ func consume(event):
         return
     if g.mode!="play" or not fingers.has(id):return
     var f:Dictionary=fingers[id]
-    f.path+=event.relative.length()
+    # On the Web, the first relative vector of a second simultaneous touch
+    # can start at the canvas origin. Both absolute samples are already in
+    # HUD coordinates. Keep their difference private to this finger (also
+    # when a pointer ID is reused after lifting or cancelling a gesture).
+    var motion:Vector2=at-f.last
+    f.last=at
+    f.path+=motion.length()
     if f.role=="stick":
         var d:=at-anchor
         var radius:=d.length()
@@ -94,7 +100,7 @@ func consume(event):
         run=radius>89.
         axes=d.normalized()*clampf((radius-7.)/53.,.0,1.)
     elif f.role in ["look","cast","block"]:
-        g.mouse_delta+=event.relative*1.83
+        g.mouse_delta+=motion*1.83
 
 # Tiny hand-drawn emblems. Labels in the help screen use the same emblems and positions.
 func emblem(ui,key:String,at:Vector2,c:Color,scale:float=1.):

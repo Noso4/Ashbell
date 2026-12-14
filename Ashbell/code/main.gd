@@ -96,6 +96,7 @@ var gentle:=false
 var journal_tab:=0
 var note_page:=0
 var mouse_delta:=Vector2.ZERO
+var capture_frames:=0
 var web_drag:=false
 var pointer_free:=false
 
@@ -654,6 +655,7 @@ func menu(next:String):
     elif not testing and not pointer_free:
         Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
     mouse_delta=Vector2.ZERO
+    capture_frames=3 if next=="play" and mode!="play" and not pointer_free else 0
     mode=next
     screen.render_target_update_mode=SubViewport.UPDATE_ONCE if started and mode in ["pause","map","journal","settings","help","fallen","bag","worlds","genesis","shelve","depart"] else SubViewport.UPDATE_ALWAYS
     if mode=="passage":screen.render_target_update_mode=SubViewport.UPDATE_DISABLED
@@ -813,6 +815,15 @@ func _move_dir() -> Vector2:
     if v!=Vector2.ZERO:return v.normalized()
     return -pad.axes.y*f+pad.axes.x*Vector2(-f.y,f.x)
 
+# A newly locked cursor can report a synthetic jump from a menu button
+# to the window origin, especially after reloading a browser tab. Only a
+# large first sample qualifies; preserve small input and later fast turns.
+func _mouse_look(motion:Vector2):
+    if capture_frames>0 and not motion.is_zero_approx():
+        capture_frames=0
+        if motion.length_squared()>180.*180.:return
+    mouse_delta+=motion
+
 func _input(event):
     if not initialized or mode=="passage":return
     if event is InputEventScreenTouch or event is InputEventScreenDrag:
@@ -823,7 +834,7 @@ func _input(event):
     if houses.moving and mode=="play":return
     if event is InputEventMouseMotion:
         if mode=="play":
-            if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or web_drag:mouse_delta+=event.relative
+            if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or web_drag:_mouse_look(event.relative)
         else:ui.hover(event.position)
         return
     if event is InputEventMouseButton:
@@ -837,7 +848,9 @@ func _input(event):
             if down and event.button_index==MOUSE_BUTTON_LEFT:ui.click(event.position)
             if down and event.button_index==MOUSE_BUTTON_RIGHT:back()
         elif down:
-            if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED and not testing and not pointer_free:Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+            if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED and not testing and not pointer_free:
+                capture_frames=3
+                Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
             match event.button_index:
                 MOUSE_BUTTON_LEFT:combat.cast_spell()
                 MOUSE_BUTTON_RIGHT:combat.start_ward()
@@ -1039,6 +1052,7 @@ func _camera(dt:float):
     impulse=maxf(0.,impulse-dt*.76)
 
 func adventure(dt:float):
+    if capture_frames>0:capture_frames-=1
     elapsed+=dt
     var diff:=mouse_delta.clamp(Vector2(-420,-370),Vector2(420,370))
     yaw=wrapf(yaw-diff.x*sensitivity+_axis(KEY_LEFT,KEY_RIGHT)*dt*1.94,-PI,PI)
