@@ -143,7 +143,15 @@ void vertex(){
         if(mode==5){
             VERTEX.y+=rise*.052*stepper;
             VERTEX.x+=rise*.036*stepper;
-        }else VERTEX.xz+=vec2(.021,.009)*rise*stepper;
+        }else{
+            if(cycle.w<.5){
+                float far_edge=meta.y*(.88+.12*spread);
+                float f=1.-smoothstep(far_edge*.72,far_edge,length(root-CAMERA_POSITION_WORLD)*tier_scale);
+                VERTEX=mix(root,p,f);
+                rise*=f;
+            }
+            VERTEX.xz+=vec2(.021,.009)*rise*stepper;
+        }
     }
     world=p;
 }

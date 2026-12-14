@@ -1,5 +1,5 @@
 extends Node3D
-## Loads native, indexed Godot meshes. 32 m cells keep flowers off the GPU when out of sight.
+## Loads native, indexed Godot meshes. Spatial cells keep off-screen flowers out of the draw list.
 const GROUND = preload("res://shaders/world.gdshader")
 const HALO = preload("res://shaders/halo.gdshader")
 const HEAVEN = preload("res://shaders/sky.gdshader")
@@ -209,7 +209,7 @@ func material(kind:int,pose_id:=0,pose:=Vector4.ZERO) -> ShaderMaterial:
         mat.shader=GROUND
         mat.set_shader_parameter("motion",pose)
         mat.set_shader_parameter("floor_plate",floor_plate)
-        if kind in [16,22]:mat.set_shader_parameter("tier_scale",1.68 if swift else 1.)
+        if kind in [6,16,22]:mat.set_shader_parameter("tier_scale",1.68 if swift else 1.)
         mat.set_shader_parameter("wash",preload("res://art/washes.png"))
         mat.set_shader_parameter("tiles",TILES)
         mat.set_shader_parameter("brush",preload("res://art/marks.png"))
@@ -270,7 +270,7 @@ var swift:=false
 func set_budget(reduced:bool):
     swift=reduced
     last_lens=-1.
-    for key in [16,22]:
+    for key in [6,16,22]:
         if surface.has(key):surface[key].set_shader_parameter("tier_scale",1.68 if swift else 1.)
     for patch in blades:patch.visibility_range_end=36. if swift else 53.
 
@@ -405,9 +405,14 @@ func _unpack_objects():
         # Keep the source transforms in CPU space. Reading them back from a
         # temporary MultiMesh also returns identities on the headless backend.
         var forest:bool=id==0 and carvings.has(label+"_mid")
+        var meadow:bool=id==0 and carvings.has(label+"_small")
         var grove:Dictionary={}
         var mult:MultiMesh
-        if forest:
+        if meadow:
+            if not beds.has(label):beds[label]={"count":0,"cells":{},"lod":[],"reach":form.reach}
+            grove=beds[label]
+            grove.count+=n
+        elif forest:
             if not thickets.has(label):thickets[label]={"pos":PackedVector3Array(),"bases":[],"data":PackedColorArray(),"radius":PackedFloat32Array(),"lod":[]}
             grove=thickets[label]
         else:
@@ -427,7 +432,11 @@ func _unpack_objects():
                 scale3=_canopy(p,size,label.begins_with("pine"))
             var transform3:=Transform3D(Basis(Vector3.UP,angle).scaled(scale3),p)
             var color:=Color(palette/16.,fposmod(angle*.913,1.),0.,1.)
-            if forest:
+            if meadow:
+                var key:=Vector2i(floori(p.x/BED),floori(p.z/BED))
+                if not grove.cells.has(key):grove.cells[key]=[]
+                grove.cells[key].append(transform3)
+            elif forest:
                 grove.pos.push_back(p)
                 grove.bases.append(transform3)
                 grove.data.push_back(color)
@@ -436,7 +445,7 @@ func _unpack_objects():
                 mult.set_instance_transform(j,transform3)
                 mult.set_instance_custom_data(j,color)
             k+=24
-        if forest:continue
+        if forest or meadow:continue
         var obj:=MultiMeshInstance3D.new()
         obj.multimesh=mult
         obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -551,25 +560,68 @@ func _sow():
         levels[0].add_child(obj)
     assert(offset==bytes.size())
 
+# 36,525 wildflowers, grass clumps and sheaves, not 36,525 scene nodes.
+# Keep their authored transforms in metre-space bins. Only the occupied part
+# of the few bins in view goes to the GPU; no sorting or copying on idle frames.
+const BED:=16.
+var beds:Dictionary={}
+
+func _cluster(key:String,count:int,custom:bool) -> MultiMesh:
+    var form:Dictionary=carvings[key]
+    var mult:=MultiMesh.new()
+    mult.transform_format=MultiMesh.TRANSFORM_3D
+    mult.use_custom_data=custom
+    mult.mesh=form.mesh
+    mult.instance_count=count
+    mult.visible_instance_count=0
+    var obj:=MultiMeshInstance3D.new()
+    obj.multimesh=mult
+    obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    obj.material_override=form.material
+    obj.custom_aabb=AABB(Vector3(-224,-12,-224),Vector3(448,130,448))
+    levels[0].add_child(obj)
+    return mult
+
 func _grow():
     for key in thickets:
         var grove:Dictionary=thickets[key]
         for suffix in ["","_mid","_far"]:
             if not carvings.has(key+suffix):break
-            var form:Dictionary=carvings[key+suffix]
-            var mult:=MultiMesh.new()
-            mult.transform_format=MultiMesh.TRANSFORM_3D
-            mult.use_custom_data=true
-            mult.mesh=form.mesh
-            mult.instance_count=grove.pos.size()
-            mult.visible_instance_count=0
-            var obj:=MultiMeshInstance3D.new()
-            obj.multimesh=mult
-            obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-            obj.material_override=form.material
-            obj.custom_aabb=AABB(Vector3(-224,-12,-224),Vector3(448,130,448))
-            levels[0].add_child(obj)
-            grove.lod.append(mult)
+            grove.lod.append(_cluster(key+suffix,grove.pos.size(),true))
+    for key in beds:
+        var bed:Dictionary=beds[key]
+        for suffix in ["","_small"]:bed.lod.append(_cluster(key+suffix,bed.count,false))
+
+func _field_cull(eye:Vector3,gaze:Vector3,fov:float,scale_factor:float):
+    for key in beds:
+        var bed:Dictionary=beds[key]
+        var cells:Dictionary=bed.cells
+        # The last blade finishes tapering before the camera can move past
+        # this guard band. The shader makes the fade independent of cell edges.
+        var reach:float=bed.reach/scale_factor+1.51
+        var limit:=reach*reach
+        var high:MultiMesh=bed.lod[0]
+        var low:MultiMesh=bed.lod[1]
+        var n:=0
+        var m:=0
+        for z in range(floori((eye.z-reach)/BED),floori((eye.z+reach)/BED)+1):
+            for x in range(floori((eye.x-reach)/BED),floori((eye.x+reach)/BED)+1):
+                var index:=Vector2i(x,z)
+                if not cells.has(index):continue
+                for plant:Transform3D in cells[index]:
+                    var delta:=plant.origin-eye
+                    var dd:=delta.length_squared()
+                    if dd>limit:continue
+                    var dist:=sqrt(dd)
+                    if delta.dot(gaze)<dist*fov-4.:continue
+                    if dist*scale_factor<8.2+10.8*plant.basis.y.y:
+                        high.set_instance_transform(n,plant)
+                        n+=1
+                    else:
+                        low.set_instance_transform(m,plant)
+                        m+=1
+        high.visible_instance_count=n
+        low.visible_instance_count=m
 
 func _tree_cull():
     var eye:=camera.position
@@ -588,6 +640,7 @@ func _tree_cull():
             tile.far=far
             tile.obj.mesh=tile.horizon if far else tile.nearby
     var scale_factor:=1.68 if swift else 1.
+    _field_cull(eye,gaze,fov,scale_factor)
     for key in thickets:
         var grove:Dictionary=thickets[key]
         var pebble:bool=key.begins_with("rock")

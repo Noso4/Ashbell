@@ -30,10 +30,7 @@ class Effigy(Block):
         for y, w, d, *rest in rows:
             x, z = rest or (0, 0)
             rings.append(
-                [
-                    V(x + sin((i + 0.5) * TAU / n) * w, y, z + cos((i + 0.5) * TAU / n) * d)
-                    for i in range(n)
-                ]
+                [V(x + sin((i + 0.5) * TAU / n) * w, y, z + cos((i + 0.5) * TAU / n) * d) for i in range(n)]
             )
         for j, (a, b) in enumerate(zip(rings, rings[1:])):
             k = colors[j] if isinstance(colors, list) else colors
@@ -49,8 +46,12 @@ class Effigy(Block):
                 self.q([r[0], r[i], r[i + 1], r[(i + 2) % n]], k, v)
 
     def stone(self, p, w, h, d, k, n=5):
-        x, y, z = p
-        self.layers([(y - h, 0, 0, x, z), (y, w, d, x, z), (y + h, 0, 0, x, z)], k, n)
+        # Join the poles across each equatorial edge. Two triangles per
+        # segment, not two quads with half their triangles degenerate.
+        belt = [p + direction((i + 0.5) * TAU / n) * V(w, 0, d) for i in range(n)]
+        for i in range(n):
+            shade = [1.13, 1.04, 0.84, 0.72, 0.69, 0.76, 0.89, 1.09][round((i + 1) * 8 / n) % 8]
+            self.q([belt[i - 1], p - Y * h, belt[i], p + Y * h], k, shade)
 
     def cord(self, ridge, r, c, n=4):
         for i, (a, b) in enumerate(zip(ridge, ridge[1:])):
@@ -60,11 +61,13 @@ class Effigy(Block):
         # A feather with two faces and a narrow spine. No alpha test.
         a, b = V(*a), V(*b)
         axis = unit(b - a)
-        r = unit(np.cross(Z, axis)) * w
+        r = unit(np.cross(Z if abs(axis[2]) < 0.98 else Y, axis))
+        s = unit(np.cross(axis, r)) * d
+        r *= w
         p = a + (b - a) * 0.42
-        ring = [p + r, p + Z * d, p - r, p - Z * d]
+        ring = [p + r, p + s, p - r, p - s]
         for i in range(4):
-            self.q([a, ring[i - 1], b, ring[i]], c, [0.76, 1.14, 0.95, 0.68][i])
+            self.q([ring[i - 1], a, ring[i], b], c, [0.76, 1.14, 0.95, 0.68][i])
 
 
 COAL = "141126"
@@ -178,9 +181,7 @@ def sitter(key, style=0):
     m.box(V(0, 0.456, 0.086), 0.064, 0.05, 0.016, GILT)
     m.box(V(0, 0.465, 0.1), 0.037, 0.028, 0.009, BOOT)
     m.cord([(-0.146, 0.699, 0.068), (0, 0.594, 0.115), (0.101, 0.51, 0.084)], 0.019, BOOT)
-    m.layers(
-        [(0.694, 0.174, 0.128), (0.736, 0.137, 0.117), (0.757, 0.108, 0.096)], [coat[2], coat[4]], 10
-    )
+    m.layers([(0.694, 0.174, 0.128), (0.736, 0.137, 0.117), (0.757, 0.108, 0.096)], [coat[2], coat[4]], 10)
     for s in (-1, 1):
         m.cord([(0.136 * s, 0.702, 0.078), (0.071 * s, 0.676, 0.103), (0, 0.649, 0.117)], 0.008, piping)
     m.stone(V(0, 0.652, 0.123), 0.041, 0.057, 0.019, piping)
@@ -415,9 +416,7 @@ def sitter(key, style=0):
                 m.vane((side * 0.081, 0.853, 0.106), (side * 0.054, 0.738, 0.117), 0.019, 0.012, hair[6])
         if keeper:
             for i in range(8):
-                m.stone(
-                    V(-0.112 + 0.018 * (i % 2), 0.795 - 0.035 * i, 0.107), 0.033, 0.039, 0.032, hair[4]
-                )
+                m.stone(V(-0.112 + 0.018 * (i % 2), 0.795 - 0.035 * i, 0.107), 0.033, 0.039, 0.032, hair[4])
             m.vane((-0.079, 0.921, 0.077), (-0.152, 1.039, -0.049), 0.026, 0.012, LIGHT)
 
 
@@ -427,9 +426,7 @@ def flyers():
     m.stone(V(0, 0.521, 0.208), 0.107, 0.112, 0.168, WINE)
     for s in [-1, 1]:
         m.stone(V(0.066 * s, 0.562, 0.329), 0.039, 0.027, 0.042, "fff087")
-        m.cord(
-            [(0.045 * s, 0.563, 0.224), (0.17 * s, 0.736, 0.318), (0.14 * s, 0.766, 0.334)], 0.012, RUST
-        )
+        m.cord([(0.045 * s, 0.563, 0.224), (0.17 * s, 0.736, 0.318), (0.14 * s, 0.766, 0.334)], 0.012, RUST)
         m.joint = 4 * s
         for j in range(6):
             m.vane(
@@ -480,9 +477,7 @@ def angel():
         [dark, white, dark, stone, stone, FROST, stone],
         10,
     )
-    m.layers(
-        [(0.699, 0.094, 0.081), (0.821, 0.073, 0.078), (0.922, 0.034, 0.042), (0.933, 0, 0)], dark, 9
-    )
+    m.layers([(0.699, 0.094, 0.081), (0.821, 0.073, 0.078), (0.922, 0.034, 0.042), (0.933, 0, 0)], dark, 9)
     m.stone(V(0, 0.8, 0.064), 0.059, 0.09, 0.055, white, 7)
     for j in range(10):
         a = direction(j * TAU / 10)
@@ -562,9 +557,7 @@ def sundries():
     # Volumetric glows are sampled on the surface of a small convex hull.
     for j in range(2):
         m = Block("aura" + str(j), 14 + j, 127)
-        m.lathe(
-            [(0.5 * sin(i * pi / 6), 0.5 * cos(i * pi / 6)) for i in range(-3, 4)], 0, 7, closed=False
-        )
+        m.lathe([(0.5 * sin(i * pi / 6), 0.5 * cos(i * pi / 6)) for i in range(-3, 4)], 0, 7, closed=False)
     m = Effigy("pollen", 8, 67)
     m.stone(Y * 0.5, 0.341, 0.494, 0.35, TEAR, 6)
     m = Effigy("balsam", 8, 48)
@@ -615,22 +608,76 @@ def sundries():
         h = 0.586 + 0.083 * cos(i * 3.0)
         m.layers([(0.041, 0.124, 0.123, i * 0.309, 0), (h, 0.113, 0.116, i * 0.309, 0)], MILK, 6)
         m.stone(V(i * 0.309, h + 0.14, 0), 0.079, 0.17, 0.076, "ffdc69")
-    # Three-dimensional field flowers and bent, tightly grouped foils.
-    for k, color in enumerate(["d8474e", "ffc860", "ffdba1", "7ba9cb", "df4979", "e5b35b"]):
-        m = Effigy("wheat" if k == 5 else "bloom" + str(k), 6, 49)
-        for i in range(3):
-            tip = direction(i * 2.4) * (0.37 if i else 0) + Y * (0.92 - 0.17 * i)
-            m.vane(-Y * 0.26, tip, 0.053, 0.05, MOSS if k < 5 else "b08a47")
-            m.stone(tip, 0.104 if k == 5 else 0.17, 0.251 if k == 5 else 0.099, 0.129, color, 4)
-            if k < 5:
-                m.vane(-Y * 0.179, tip * 0.58 + direction(i * 2.5 + 2) * 0.312, 0.113, 0.087, "63943b")
-    for k, color in enumerate(["548742", "377053", "ab4c32", "a37b41"]):
-        m = Effigy("grass" + str(k), 6, 41)
-        for i in range(5):
-            t = direction(i * 2.4) * (0.09 + 0.109 * i) + Y * (0.971 - 0.074 * i)
-            m.vane(
-                -Y * 0.41 + direction(i * 2.4) * 0.073, t, 0.137, 0.126, "22423c" if not i % 3 else color
-            )
+
+    # The near and far versions share the same roots, tips and bearings.
+    # The second UV coordinate stores the end of the fade in metres for
+    # these non-articulated solids. Far stalks are small tetrahedra.
+    def stalk(m, a, b, w, d, ink):
+        mid = a * 0.71 + b * 0.29
+        # Opposite diagonals cover all four faces exactly once.
+        r = mid + w * X - d * 0.62 * Z
+        t = mid + d * Z
+        base = a - X * w - Z * d * 0.62
+        m.q([base, r, b, t], ink)
+        m.q([r, base, t, b], ink, 0.76)
+
+    def florets(m, p, color, i):
+        # A cupped flower, with five high points and a separate pollen dot.
+        ring = []
+        for j in range(10):
+            spoke = direction(j * TAU / 10 + 2 * i)
+            h = (0.035 if j % 2 else 0.061) + spoke[0] * (0.034 - 0.034 * i)
+            ring.append(p + spoke * (0.081 if j % 2 else 0.142) + Y * h)
+        for j in range(10):
+            m.q([ring[j - 1], p - 0.035 * Y, ring[j], p + 0.024 * Y], color, 0.81 if j % 2 else 1.14)
+        m.stone(p + Y * 0.039, 0.049, 0.038, 0.05, "e89934", 3)
+
+    def ear(m, p, i):
+        axis = unit(Y + direction(i * 2.4) * (0.09 + 0.14 * i))
+        m.vane(p - 0.078 * Y, p + 0.178 * axis, 0.029, 0.034, "bb803b")
+        for j in range(7):
+            up = p + axis * (j * 0.024 - 0.07)
+            side = direction(i + j * 2.84)
+            m.vane(up, up + side * 0.046 + axis * 0.093, 0.022, 0.026, ["d49c47", "f4cf78", "efb551"][j % 3])
+        for j in [-1, 0, 1]:
+            beard = direction(i + 0.34) * j * 0.061
+            m.vane(p + axis * 0.12, p + axis * 0.264 + beard, 0.006, 0.008, "ffe098")
+
+    for far in [False, True]:
+        suffix = "_small" if far else ""
+        for k, color in enumerate(["d8474e", "ffc860", "ffdba1", "7ba9cb", "df4979", "e5b35b"]):
+            wheat = k == 5
+            key = "wheat" if wheat else "bloom" + str(k)
+            m = Effigy(key + suffix, 6, 73 if wheat else 44)
+            m.joint = m.reach
+            for i in range(3):
+                tip = direction(i * 2.4) * (0.37 if i else 0) + Y * (0.92 - 0.17 * i)
+                ink = "ac8644" if wheat else MOSS
+                if far:
+                    stalk(m, -Y * 0.26, tip, 0.057, 0.052, ink)
+                    if wheat:
+                        m.stone(tip + Y * 0.055, 0.064, 0.154, 0.068, color, 4)
+                    else:
+                        m.stone(tip + Y * 0.025, 0.142, 0.063, 0.135, color, 4)
+                    continue
+                m.vane(-Y * 0.26, tip, 0.034, 0.028, ink)
+                leaf = tip * (0.79 if wheat else 0.58) + direction(i * 2.5 + 2) * 0.32
+                m.vane(-Y * 0.103 + tip * 0.153, leaf, 0.078, 0.042, "9f923e" if wheat else "63943b")
+                if wheat:
+                    ear(m, tip, i)
+                else:
+                    florets(m, tip, color, i)
+        for k, color in enumerate(["548742", "377053", "ab4c32", "a37b41"]):
+            m = Effigy("grass" + str(k) + suffix, 6, 34)
+            m.joint = m.reach
+            for i in [0, 2, 3, 4] if far else range(5):
+                t = direction(i * 2.4) * (0.09 + 0.109 * i) + Y * (0.971 - 0.074 * i)
+                a = -Y * 0.41 + direction(i * 2.4) * 0.073
+                ink = "22423c" if not i % 3 else color
+                if far:
+                    stalk(m, a, t, 0.162, 0.153, ink)
+                else:
+                    m.vane(a, t, 0.137, 0.126, ink)
 
 
 def make(people):

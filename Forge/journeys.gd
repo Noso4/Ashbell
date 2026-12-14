@@ -1,4 +1,4 @@
-# 4.0 regressions. Use verify.py so read/write tests have their own XDG home.
+# Travel and field regressions. Use verify.py so read/write tests have their own XDG home.
 extends SceneTree
 var g
 var w
@@ -22,6 +22,7 @@ func run():
     w=g.land;b=g.combat;v=g.watch
     g.begin(false)
     terrain()
+    field()
     lamp_page()
     travel()
     bystanders()
@@ -72,6 +73,47 @@ func terrain():
     check(w.sward_count>250000 and w.blades.size()>=450,'planted low grass layer')
     w.atmosphere_update(2.)
     check(w.light_load<=20 and w.light_load>0,'lamp grid density: '+str(w.light_load))
+
+func field_load() -> Vector3i:
+    w.atmosphere_update(2.)
+    var cost:=Vector3i.ZERO
+    for bed in w.beds.values():
+        for k in range(2):
+            var patch:MultiMesh=bed.lod[k]
+            cost[k]+=patch.visible_instance_count
+            cost.z+=patch.visible_instance_count*(patch.mesh.surface_get_array_index_len(0)/3)
+    return cost
+
+func field():
+    var coverage:=0
+    var grouped:=true
+    for bed in w.beds.values():
+        var count:=0
+        for cell in bed.cells:
+            for plant:Transform3D in bed.cells[cell]:
+                var p:Vector3=plant.origin
+                if cell!=Vector2i(floori(p.x/w.BED),floori(p.z/w.BED)):grouped=false
+                count+=1
+        coverage+=count
+        if count!=bed.count or bed.lod[0].mesh.surface_get_array_index_len(0)<=bed.lod[1].mesh.surface_get_array_index_len(0):grouped=false
+    check(coverage==36525 and grouped,'all ten species keep their transforms and a lighter distant solid')
+    locate(g.START)
+    var normal:=field_load()
+    check(normal.x>90 and normal.y>normal.x and normal.z<80000,'both tiers and triangle budget in the village')
+    w.set_budget(true)
+    var fast:=field_load()
+    check(fast.x>0 and fast.y>0 and fast.z<normal.z*.6,'immediate budget change without moving the eye')
+    w.set_budget(false)
+    check(field_load()==normal,'full field restored at idle')
+    locate(Vector2(-63.,72.))
+    g._bearing(-1.42,-.062,58.)
+    var farm:=field_load()
+    check(w.beds.wheat.lod[0].visible_instance_count>30 and farm.z>0,'ears of wheat in the west field')
+    locate(Vector2(3.,32.))
+    field_load()
+    check(w.beds.wheat.lod[0].visible_instance_count==0 and w.beds.wheat.lod[1].visible_instance_count==0,'no wheat behind the bridge camera')
+    locate(g.START)
+    check(field_load()==normal,'return across bin boundaries restores the same plants')
 
 func in_bin(frame:Image,wick:Dictionary) -> bool:
     var x:=floori((wick.spot.x+w.HALF)/6.)*int(w.LIGHT_STRIDE)
