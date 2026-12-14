@@ -77,5 +77,5 @@ if __name__ == "__main__":
     ICON = icon.read_bytes() if icon.is_file() else None
     port = int(os.environ.get("PORT", "8080"))
     server = ThreadingHTTPServer(("0.0.0.0", port), GameRequest)
-    print("Пепельный звон  ·  4.0  ·  Web  · ", port, flush=True)
+    print("Пепельный звон  ·  5.0  ·  Web  · ", port, flush=True)
     server.serve_forever()

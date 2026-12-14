@@ -1,15 +1,15 @@
-# 4.0 · 26 seconds at 24 Hz. Scripted starting conditions; all movement,
+# 5.0 · 30 seconds at 24 Hz. Scripted starting conditions; all movement,
 # rendering, item effects, dialogue, combat and audio use the live scene.
 # godot --path Ashbell --write-movie /absolute/path/take.png --fixed-fps 24 -s ../Forge/motion.gd
 extends SceneTree
 
 const DT := 1.0 / 24.0
-const FRAMES := [72, 48, 48, 64, 112, 78, 50, 88, 64]
+const FRAMES := [72, 66, 55, 68, 98, 57, 53, 88, 99, 64]
 var game
 var world
 var proof := ""
 var problems := 0
-var cleared := false
+var vials := 0
 var evaded := false
 var initial_hp := 0.0
 
@@ -33,41 +33,32 @@ func stand(area: int, point: Vector2, yaw: float, tilt: float, hour: float, phot
 
 func begin_take(take: int):
     match take:
-        0: stand(0, game.START, -0.024, 0.061, 10.57)
-        1: stand(0, Vector2(-1.45, 86.58), PI / 2.0, -0.22, 10.3)
-        2: stand(0, Vector2(28.0, 120.0), 1.12, -0.2, 10.1, true)
-        3: stand(0, Vector2(-75.0, 34.21), 0.064, -0.12, 10.1)
+        0: stand(0, game.START, -0.024, 0.061, 14.5)
+        1: stand(0, Vector2(0.43, 75.4), 1.67, -0.21, 14.6, true)
+        2: stand(0, Vector2(-63.0, 72.0), -1.42, -0.16, 15.1, true)
+        3: stand(0, Vector2(3.0, 32.1), 0.0, 0.12, 15.6, true)
         4:
-            # Start the crossing after promising Rada to answer the signal.
-            game.life.wet_time = 0.0
-            game.story.dialogue("roadkeeper")
-            game.command("e:rada")
-            game.command("e:pledge")
-            stand(0, Vector2(3.0, 30.6), 0.0, 0.05, 10.1)
-        5:
-            # Cut to the hand-in. Only a real quest reward unlocks this cloak.
-            game.command("e:release")
-            game.command("resume")
-            stand(0, Vector2(-0.01, 78.2), 1.05, -0.01, 14.7)
-            game.story.dialogue("roadkeeper")
-            game.command("e:rada")
-            game.command("e:give")
-            game.command("resume")
-            game.menu("bag")
-            game.command("bag:look:5")
-        6:
-            game.command("back")
-            stand(0, Vector2(-157.0, 81.2), 0.13, 0.045, 20.72, true)
+            # Start as in a resumed journey, with Mirena already wounded.
+            game.names.restore({"widow": [47.0, 0.0, 0.026, -12.75]})
+            stand(2, Vector2(0.0, -9.47), 0.0, -0.077, 17.6)
+            vials = game.vials
+        5: stand(0, Vector2(-0.64, 101.0), -0.025, 0.11, 22.15, true)
+        6: stand(1, Vector2(0.0, 14.45), 0.0, 0.037, 22.25)
         7:
-            # Begin on the second attack in the hall. The actual chooser
-            # selects the note and the hero must jump as the ring arrives.
             stand(3, Vector2(0.0, -17.0), 0.0, -0.055, 22.5)
+            # Begin on the second attack. The actual chooser selects the note.
             var king: Dictionary = game.combat.enemy("lord")
             king.turns = 1
             king.previous = "crown"
             king.awaiting = 0.12
             initial_hp = game.hp
-        8: stand(0, Vector2(23.0, -52.1), 0.0, 1.36, 18.4, true)
+        8:
+            # A different outcome in the village. Her own lantern marks
+            # the spot. Reading the tablet, not setup, has to light the wick.
+            game.flags["lost/roadkeeper"] = true
+            game.names.restore({})
+            stand(0, Vector2(-0.9, 77.24), 0.59, -0.516, 6.25)
+        9: stand(0, Vector2(3.0, 32.0), 0.0, 0.175, 4.25, true)
 
 func play_take(take: int, i: int):
     var u: float = float(i) / (FRAMES[take] - 1)
@@ -75,35 +66,38 @@ func play_take(take: int, i: int):
     match take:
         0:
             game.yaw = -0.024 - 0.068 * smoothstep(0.0, 0.55, u) + 0.142 * smoothstep(0.53, 1.0, u)
-            game.pitch = 0.061 - 0.14 * sin(u * PI)
+            game.pitch = 0.061 - 0.154 * sin(u * PI)
             game.pad.axes = Vector2.UP * (1.0 - smoothstep(0.69, 1.0, u))
         1:
-            game.pad.axes = Vector2.UP * (1.0 - smoothstep(0.76, 1.0, u))
-            if i == 14: game.play_action(KEY_SPACE)
-            game.pitch = -0.22 - 0.27 * smoothstep(0.22, 0.51, u) + 0.506 * smoothstep(0.55, 0.98, u)
-            if not game.landed and game.pos.x < -4.6: cleared = true
+            # Circle the keeper with normal strafe input, keeping her in frame.
+            var d: Vector2 = game.pos - game.entity_by_id.roadkeeper.xy
+            game.yaw = atan2(d.x, d.y)
+            game.pitch = -0.214 + 0.072 * s
+            var speed := smoothstep(0.0, 0.14, u) * (1.0 - smoothstep(0.77, 1.0, u))
+            game.pad.axes = Vector2(-0.53 * speed, (2.67 - d.length()) * 0.57)
         2:
-            game.yaw = 1.12 + 0.26 * s
-            game.pitch = -0.2 + 0.353 * s
-            game.pad.axes = Vector2.UP * 0.85
+            game.pitch = -0.16 + 0.31 * s
+            game.yaw = -1.42 + 0.323 * s
+            game.pad.axes = Vector2.UP * 0.74
         3:
-            game.pad.axes = Vector2.UP
-            game.pitch = -0.12 - 0.121 * sin(PI * u) + 0.23 * s
-            game.yaw = 0.064 + 0.126 * s
-            if i in [31, 53]: game.play_action(KEY_SPACE)
+            game.pad.axes = Vector2.UP * 0.84
+            game.yaw = -0.1 * s
+            game.pitch = 0.123 + 0.07 * s
         4:
-            if i < 34:
-                game.pad.axes = Vector2.UP
-                game.pitch = 0.05 + 0.066 * smoothstep(0.0, 33.0, i)
-            if i == 34: game.play_action(KEY_R)
+            if i < 19: game.pad.axes = Vector2.UP * 0.37 * (1.0 - smoothstep(5.0, 18.0, i))
+            if i == 21: game.play_action(KEY_E)
+            if i == 73: game.command("n:mend/widow")
         5:
-            if i == 15: game.command("bag:use")
-            if i == 40: game.command("bag:page:2")
-            if i == 55: game.command("bag:skill:2")
+            game.pad.axes = Vector2.UP * 0.61
+            game.yaw = -0.025 + 0.184 * s
+            game.pitch = 0.11 + 0.135 * s
         6:
-            game.yaw = 0.13 - 0.185 * s
-            game.pitch = 0.045 + 0.285 * s
-            game.pad.axes = Vector2.UP * 0.78 * (1.0 - smoothstep(0.55, 0.98, u))
+            game.pad.axes = Vector2.UP * 0.88
+            game.pitch = 0.037 - 0.173 * s
+            if i == 4: game.play_action(KEY_F)
+            if i == 28:
+                game.play_action(KEY_Z)
+                game.combat.held = false
         7:
             game.pitch = -0.055 - 0.242 * smoothstep(0.33, 0.59, u) + 0.346 * smoothstep(0.65, 0.9, u)
             for wave in game.combat.waves:
@@ -114,18 +108,28 @@ func play_take(take: int, i: int):
                 game.play_action(KEY_Z)
                 game.combat.held = false
         8:
-            game.pad.axes = Vector2.UP * 0.79
-            game.pitch = 1.36 - 1.03 * smoothstep(0.06, 0.89, u)
+            game.pitch = -0.516 - 0.188 * smoothstep(0.0, 0.21, u)
+            if i == 22: game.play_action(KEY_E)
+            if i == 75: game.command("resume")
+        9:
+            # Only the clock is accelerated on the last crossing.
+            world.time_of_day = 4.25 + 4.33 * smoothstep(0.088, 0.87, u)
+            game.pitch = 0.175 - 0.027 * s
+            game.pad.axes = Vector2.UP * 0.297
 
 func check_take(take: int):
     var ok: bool = game.mode == "play"
     match take:
         0: ok = ok and game.pos.y < 95.0
-        1: ok = ok and cleared and game.landed and game.pos.x < -5.65
-        3: ok = ok and game.swimming and game.pos.y < 27.74 and game.swim_distance > 3.0 and game.bag.found.has(11)
-        4: ok = game.mode == "talk" and game.story.actions.any(func(row): return row[0] == "e:release")
-        5: ok = game.mode == "bag" and game.flags.has("kept_vow") and game.bag.worn(5) and game.bag.ranks[2] == 1
+        1: ok = ok and game.yaw < 0.67 and game.entity_by_id.roadkeeper.node.visible
+        2: ok = ok and game.pos.x > -61.0
+        3: ok = ok and game.pos.y < 26.0 and not game.swimming
+        4: ok = ok and game.names.cast.widow.hp == 73.0 and game.vials == vials - 1
+        5: ok = ok and world.night > 0.96
+        6: ok = ok and game.lamp and game.pos.y < 10.0
         7: ok = ok and evaded and game.hp == initial_hp and game.landed
+        8: ok = ok and game.names.known("roadkeeper") and game.names.stones.roadkeeper.node.mesh == world.carvings.tribute.mesh
+        9: ok = ok and world.night < 0.1 and game.names.complete()
     print("take ", take, " area ", world.zone, " position ", game.pos, " mode ", game.mode, " result ", ok)
     if not ok: problems += 1
 
@@ -149,7 +153,7 @@ func run():
             game._process(DT)
             if proof.is_empty():
                 await process_frame
-            elif i in [0, FRAMES[take] / 2, FRAMES[take] - 1] or take in [1, 3, 4, 5, 7, 8] and i % 12 == 0:
+            elif i in [0, FRAMES[take] / 2, FRAMES[take] - 1] or i % 12 == 0:
                 await process_frame
                 await RenderingServer.frame_post_draw
                 var image := root.get_texture().get_image()
