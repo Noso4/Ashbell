@@ -85,6 +85,8 @@ class Block:
     def lathe(
         self, profile, k, segments=9, center=V(0, 0, 0), s=1, depth=1, closed=True
     ):
+        # Round rims and ceramic lips should read as curves at arm's length.
+        segments += max(3, segments // 2)
         for j in range(segments):
             a = TAU * (j + 0.5) / segments
             b = TAU * (j + 1.5) / segments
@@ -131,6 +133,8 @@ class Block:
             )
 
     def branch(self, points, radii, n=5, s=1):
+        if n>3:
+            n += 3 if max(radii)>.18 else 1
         self.boughs.append((points, radii, s))
         # Continuous cross sections even at an elbow. Narrow roots follow the same grain.
         dist = U(0, 2)
@@ -178,18 +182,20 @@ class Block:
             old = ring
 
     def crown(self, p, r, y, d, s=0, kind=1, n=6):
+        n += 2
         self.lobes.append((p, r, y, d, s, kind))
         # Irregular *solid* lobes. Their painted terminator is unrelated to triangle boundaries.
         a0 = U(0, TAU)
         f = U(0.78, 1.14)
         profiles = [
             (-0.84, 0.02, -0.84),
-            (-0.32, 1.04, -0.04),
+            (-0.47, .847, -.319),
+            (-0.135, 1.04, 0.037),
             (0.48, 0.79, 0.69),
             (1.0, 0.015, 1.0),
         ]
         if kind == 2:
-            profiles = [(-0.92, 0.01, -0.82), (-0.31, 1.15, 0.25), (0.95, 0.012, 1.0)]
+            profiles = [(-0.92, 0.01, -0.82), (-0.36, 1.12, 0.17), (0.13, .768, .52), (0.95, 0.012, 1.0)]
         if kind == 3:
             profiles = [
                 (-1, 0.03, -0.83),
@@ -440,9 +446,9 @@ def hedges():
                 shade = value * (0.96 + 0.24 * cos((a + b) * 0.5 + 0.92))
                 chips.q([u, p + Y * h, v, p - Y * 0.37], 11 if not j else 14, shade, (r, h))
             m.lathe(
-                [(-0.37, r * 1.16), (h * 0.62, r), (h, r * 0.46)],
+                [(-0.62, r*.75), (-.049,r*1.123), (h*.43,r*1.06), (h*.81,r*.8), (h,r*.46)],
                 11 if not j else 14,
-                4,
+                6,
                 p,
                 value,
                 0.79,

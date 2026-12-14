@@ -502,43 +502,40 @@ def village():
 
 
 def crag(x, z, r, h, k=11, cl=True, ofs=0):
-    # stratified skewed rock, different colours on the facets
-    n = R(5, 7)
-    twist = U(0.38, 0.91)
-    vx = U(-0.35, 0.35) * r
-    vz = U(-0.29, 0.29) * r
-    baseH = y(x, z) if ofs == 0 else ofs
-    ring = []
-    for t, s, u in [(-0.36, 1.17, 0), (0.64, 0.69, 0.06), (1.0, 0.41, 0.31)]:
-        rr = []
-        for j in range(n):
-            a = j * TAU / n + twist + u
-            w = r * s * U(0.83, 1.17)
-            rr.append(
-                (
-                    x + w * sin(a) + vx * t,
-                    baseH + h * (t + U(-0.16, 0.16)),
-                    z + w * cos(a) + vz * t,
-                )
-            )
-        if ring:
-            for j in range(n):
-                a = j * TAU / n + twist
-                d = j - 1
-                q(
-                    [rr[d], rr[j], ring[j], ring[d]],
-                    k,
-                    (r * 0.51, h * 0.21),
-                    0.75 - sin(a) * 0.27,
-                )
-        ring = rr
-    for j in range(n):
-        q(
-            [(x + vx, baseH + h, z + vz)] * 2 + [ring[j], ring[j - 1]],
-            k,
-            (r * 0.32, r * 0.32),
-            1.39,
-        )
+    # A weathered outcrop cut from six irregular cross sections. The toe
+    # follows the bank even on the downhill side; both ends are closed fans.
+    # Triangles sharing the pole also share its UV, avoiding radial streaks.
+    count = 14 if r>2.5 else 11
+    gen = random.Random('%0.4f/%0.4f' % (x,z))
+    twist = gen.uniform(.38, .91)
+    vx, vz = gen.uniform(-.29,.29)*r, gen.uniform(-.23,.23)*r
+    baseH = y(x,z) if ofs==0 else ofs
+    ribs = [gen.uniform(.81,1.12) for _ in range(count)]
+    axis = [twist+j*TAU/count+gen.uniform(-.072,.072) for j in range(count)]
+    rings=[]
+    for part,(t,width,cut) in enumerate([(-.27,.87,.0),(-.015,1.08,.035),(.38,.946,.106),(.69,.77,.064),(.915,.531,.152),(1.,.277,.194)]):
+        ring=[]
+        for j,bearing in enumerate(axis):
+            a=bearing+cut
+            w=r*width*ribs[j]*gen.uniform(.934,1.074)
+            px=x+w*sin(a)+t*vx
+            pz=z+w*cos(a)+t*vz
+            py=baseH+h*(t+gen.uniform(-.073,.073))
+            if part==0:py=min(py,y(px,pz)-.43)
+            ring.append((px,py,pz))
+        rings.append(ring)
+    for belt,(a,b) in enumerate(zip(rings,rings[1:])):
+        for j in range(count):
+            th=axis[j]-pi/count
+            tone=.792-.226*sin(th)+.073*cos(th*3)+.072*belt
+            side=[b[j-1],b[j],a[j],a[j-1]]
+            uv=[((px-x)*cos(th)*.293-(pz-z)*sin(th)*.293,(baseH-py)*.273) for px,py,pz in side]
+            q(side,k,uv,tone*gen.uniform(.91,1.09))
+    for rim,hub,tone in [(rings[0],(x,min(p[1] for p in rings[0])-.31,z),.43),
+                         (rings[-1],(x+vx,baseH+h*1.037,z+vz),1.26)]:
+        for j in range(count):
+            patch=[hub,hub,rim[j],rim[j-1]]
+            q(patch,k,[((px-x)*.31,(pz-z)*.31) for px,py,pz in patch],tone)
     if cl:
         cyl(x, z, r * 0.91)
     top(x, z, r * 1.41, r * 1.15, 123)
@@ -565,7 +562,7 @@ def wild_land():
     for s in [-1, 1]:
         crag(-68 + 4 * s, -49, 3.42, 7.66)
         brazier(-68 + 3 * s, -51.82, h=y(-68 + 3 * s, -51.82), scale=0.82)
-    arch(-68, 16, -49, 4.72, 5.9, 2.7, 30, roof=8.72)
+    arch(-68, 15.51, -49, 4.72, 5.9, 2.7, 30, roof=8.72)
     panel(-68, 15.62, -49.06, 5, 6.88, 23)
     light(-68, 18, -50.32, -8)
     glow(-68, 18.33, -50, 3.6, True)

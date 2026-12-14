@@ -22,7 +22,7 @@ def arch(
     rise = min(u * 0.61, r * 1.33)
     start = h + u - rise
     stone = min(0.57, 0.22 + w * 0.045)
-    n = 9
+    n = 14
 
     def local(t, v, q):
         return (x + t, v, z + q) if not side else (x + q, v, z + t)
@@ -43,7 +43,7 @@ def arch(
             if bind:
                 block(a, c, depth if side else 0.82, 0.82 if side else depth)
         for i in range(n):
-            if broken and i > (broken if sign > 0 else broken + 1):
+            if broken and i * 9 > n * (broken if sign > 0 else broken + 1):
                 continue
             f = i / n
             l = (i + 1) / n
@@ -129,7 +129,7 @@ def rose(x, h, z, r, id=18):
 
 
 def tower(x, h, z, r, H, k=3, spire=1, lit=16, s=1, pinnacles=False):
-    sides = 8 if r < 4 else 12
+    sides = 12 if r < 4 else 18
     prism(x, h - 2.8, z, r * 1.04, r, H + 2.8, k, sides, 2.86, s=s, cap=not spire)
     for b, l, t in [
         (0, r * 1.19, 0.81),

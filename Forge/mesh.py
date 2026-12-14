@@ -132,8 +132,12 @@ v = 3 + 18 * ss(7, -77, Z)
 H = H * (1 - w) + w * v
 
 
+pads = []
+
+
 def level(x, z, rx, rz, alt, margin=5):
     global H
+    pads.append((x, z, rx, rz, alt))
     d = np.maximum(np.abs(X - x) - rx, np.abs(Z - z) - rz)
     f = ss(margin, 0, d)
     H += f * (alt - H)
@@ -175,7 +179,70 @@ level(139, -156, 13, 17, 20, 12)
 level(150, 152, 14, 7, 4.3, 5)
 level(166, river(166), 7, 15, 2.9, 6)
 level(166, river(166), 7, 4, -1.9, 3)
-# Bridge approaches taper toward water; the deck is compiled separately.
+# Constrain elevation before *any* door, root or collider samples it. The
+# erosion/dilation pair computes a Lipschitz envelope on the height lattice.
+# A blur alone leaves the old near-vertical sides of the raised districts.
+def grade(height, slope):
+    def downhill(h):
+        for axis in (0, 1):
+            for _ in range(2):
+                rise = (X if axis == 1 else Z) * slope
+                h = np.flip(np.minimum.accumulate(h - rise, axis=axis) + rise, axis=axis)
+        return h
+
+    upper = -downhill(-height)
+    lower = downhill(height)
+    return lower * 0.56 + upper * 0.44
+
+
+def reshape():
+    # Lock the masonry to its surveyed altitude. Surround it with rounded
+    # shoulders, not a square edge. Narrower pads leave space for the shore.
+    raw = gaussian_filter(H, 1.88)
+    raw = grade(raw, 0.49)
+    lo = np.full_like(H, -9)
+    hi = np.full_like(H, 50)
+    for x, z, rx, rz, alt in pads[:-2]:
+        if x == -154:
+            rx = 18.3
+        elif x == 75:
+            rz = 14
+        elif x == 88:
+            rz = 15
+        elif x == -68:
+            rz = 3.85
+        elif x == -22:
+            rx = 16
+        elif x == 150:
+            rz = 4.9
+        d = np.hypot(np.maximum(0, np.abs(X-x)-rx), np.maximum(0, np.abs(Z-z)-rz))
+        ramp = np.where(d<4, d*d*.059, .472*(d-2))
+        if x == -68:
+            ramp = np.where(d<2, d*d*.122, .488*(d-1))
+        lo = np.maximum(lo,alt-ramp)
+        hi = np.minimum(hi,alt+ramp)
+    # Keep a ford and both ends of every span walkable without levitating
+    # the riverbed. Do not force the submerged middle of a bridge dry.
+    for bx in (3,72,-34,166):
+        for sign in [-1,1]:
+            dz = np.abs(Z-river(bx)-sign*12.6)
+            d = np.hypot(np.maximum(0,np.abs(X-bx)-3.4),np.maximum(0,dz-2.65))
+            hi = np.minimum(hi, 2.94+.43*d)
+            lo = np.maximum(lo, 2.94-.43*d)
+    d = np.hypot(np.maximum(0,np.abs(X-115)-2.15),np.maximum(0,np.abs(Z-river(115))-7))
+    lo=np.maximum(lo,.16-.39*d)
+    hi=np.minimum(hi,.16+.39*d)
+    # A continuous channel with a genuine deep-water middle even behind
+    # the high shoreline. Through the port the masonry takes precedence.
+    water = np.maximum(-3.91, (D+1.05)*.426)
+    raw = np.minimum(raw,water)
+    raw = np.maximum(raw, np.minimum(water,1.08))
+    shaped = np.minimum(hi,np.maximum(raw,lo))
+    return gaussian_filter(grade(shaped,.433),1.06)
+
+
+H = reshape()
+
 # Catmull-like interpolating paths form the continuous road graph.
 paths = []
 
@@ -631,6 +698,8 @@ def face(x, h, z, w, d, u, k, t=2.5, s=1, reach=0, cap=True):
     wall(a, e, b, e, h, h + u, k, t, s * 0.98, reach)
     if cap:
         rect(x, h + u, z, w, d, k, s * 1.16, t or max(w, d), reach)
+        if u>.035 and (h>floor(x,z)+.04 or u>2.3):
+            rect(x,h,z,w,d,k,.53*s,t or max(w,d),reach)
 
 
 def panel(x, h, z, w, l, k, axis=0, s=1, reach=88):
@@ -641,6 +710,8 @@ def panel(x, h, z, w, l, k, axis=0, s=1, reach=88):
 
 
 def prism(x, h, z, r1, r2, height, k=2, n=10, t=2.8, rot=0, s=1, cap=True, reach=0):
+    if 5<=n<12 and max(r1,r2)>.2:
+        n += 4 if n<8 else 3
     for i in range(n):
         a = rot + i * TAU / n
         b = a + TAU / n
@@ -658,6 +729,9 @@ def prism(x, h, z, r1, r2, height, k=2, n=10, t=2.8, rot=0, s=1, cap=True, reach
             (x + r1 * sin(a), h, z + r1 * cos(a)),
         ]
         q(p, k, uv, shade * s, reach=reach)
+        if cap and r1 > .04 and h>floor(x,z)+.025:
+            foot=[(x,h,z),(x+r1*sin(a),h,z+r1*cos(a)),(x+r1*sin(b),h,z+r1*cos(b)),(x,h,z)]
+            q(foot,k,[((a-x)/(t or 1),(b-z)/(t or 1)) for a,_,b in foot],s*.53,reach=reach)
         if cap and r2 > 0.04:
             q(
                 [
@@ -845,6 +919,7 @@ def write():
     data.extend(steepness.tobytes())
     data.extend(struct.pack("<I", len(pages)))
     for (z, k, r, _, __), batch in pages.items():
+        assert len(batch)<=16384,(z,k,r,len(batch))
         data.extend(struct.pack("<4I", z, k, r, len(batch)))
         for i in range(3):
             values = np.array([p[i] for p in batch], dtype="<f")
