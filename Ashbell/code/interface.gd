@@ -218,6 +218,7 @@ func _title():
     _button("settings","Настройки",x,y+110,297,53,1,26)
     if not OS.has_feature("web"):_button("quit","Выйти",x,y+162,297,51,1,25)
     _star(x,588,5,BRASS)
+    _text(str(ProjectSettings.get_setting("application/config/version")),1111,618,17,MUTED,true,FACE,3)
     _text("Коснитесь пункта меню" if g.pad.enabled else "W  S    выбрать       Enter    принять",x,618,16,MUTED,true,FACE,3)
 
 func _bar(x:float,y:float,w:float,h:float,f:float,a:Color,b:Color):

@@ -499,7 +499,7 @@ func load_settings():
 func store_settings():
     if testing:return
     var config:=ConfigFile.new()
-    config.set_value("view","edition",3)
+    config.set_value("view","edition",4)
     config.set_value("view","coarse",coarse)
     config.set_value("view","swift",swift)
     config.set_value("view","mouse",sensitivity)
