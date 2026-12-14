@@ -67,7 +67,14 @@ func district_plan(district:Vector2i):
                 var start:Vector2=lot.entrance+Vector2.DOWN*1.86
                 expect(clear(lot,start,start) and clear(inside,inside.landing,inside.landing),'free door landing '+title)
                 if site.kind in ACCOUNTS and site.kind!=5:maze(site,inside)
-                elif site.kind==5:expect(lot.items.any(func(e):return e.k=='verse'),'pier account '+title)
+                elif site.kind==5:
+                    expect(lot.items.any(func(e):return e.k=='verse'),'pier account '+title)
+                    var field:Dictionary=chart.terrain(site)
+                    var afloat:=true
+                    for x in [-10.22,-8.57,-6.94]:
+                        for z in [20.04,24.08,28.06]:
+                            if Chart.sample(field,site.p+Vector2(x,z))> -1.01:afloat=false
+                    expect(afloat,'water below ferry '+title)
             for row in layers:
                 for item in row.people+row.foes+row.items+row.wicks:
                     if ids.has(item.id) or item.book!=row.id:unique=false

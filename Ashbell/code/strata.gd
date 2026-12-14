@@ -190,7 +190,12 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
             var along:=absf(dz if north else dx)/maxf(1.,HALF-signf(dz if north else dx)*(spot.y if north else spot.x))
             along=clampf(along,.0,1.)
             var sway:float=wave[edge]*sin(PI*along)*sin(PI*along)
-            var cross:=absf((x if north else z)-lerpf(start,gate.x,along)-sway)
+            var spine:=lerpf(start,gate.x,along)+sway
+            if saltflat and edge==2:
+                # The pier lies west of the south road. Walk around its
+                # basin first, then meet the shared pass at the exact edge.
+                spine=lerpf(spot.x+2.6,spine,smoothstep(26.,48.,z))
+            var cross:=absf((x if north else z)-spine)
             var lane:=1.-smoothstep(1.78,4.29,cross)
             var dist:=maxf(absf(dx),absf(dz))
             var apron:=1.-smoothstep(pad,pad+9.,dist)
@@ -204,6 +209,14 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
             var top:=lerpf(level,gate.y,progress)
             if saltflat and dist>pad:bed=lerpf(bed,-2.66,smoothstep(pad,pad+6.,dist)*(1.-smoothstep(30.,41.,maxf(absf(x),absf(z)))))
             var height:=lerpf(lerpf(bed,top,causeway),level,apron)
+            if saltflat:
+                # Cut the berth *after* the ordinary causeway. Otherwise a
+                # bend in the road can beach a ferry between the two piers.
+                var side_in:=smoothstep(-22.,-15.,dx)*(1.-smoothstep(-3.,.12,dx))
+                var outlet:=smoothstep(13.56,18.77,dz)*(1.-smoothstep(29.,37.9,dz))
+                var harbour:=side_in*outlet
+                height=lerpf(height,-3.01,harbour)
+                lane*=1.-harbour
             verts[n]=Vector3(x,height,z)
             # Openness, footpaths, cold and drought are independent properties.
             var road:=maxf(lane,(.37 if ruins else .71)*(1.-smoothstep(pad*.57,pad*.98,dist)))
