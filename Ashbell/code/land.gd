@@ -24,6 +24,9 @@ var sills:Dictionary={}
 var _emitters := []
 var is_locked := true
 var movable:=[]
+# These three stationary villagers are not masonry. The controller removes
+# each footprint with its owner. Only names.contact handles spell height.
+var occupied:Array[Vector2]=[]
 # Surveyed stairs and permanent balconies; cargo and shutters are simulated
 # separately. Only metre-space positions reach the collision and hearing code.
 var decks:=[]
@@ -679,6 +682,9 @@ func valid(p:Vector2,r:float=.31,projectile:bool=false,feet:float=-999.,aquatic:
                 break
         if not within: return false
         if zone==1 and is_locked and absf(p.y+17.58)<.19+r: return false
+    if not projectile:
+        for centre:Vector2 in occupied:
+            if p.distance_squared_to(centre)<(.31+r)*(.31+r):return false
     for shape:Vector4 in movable:
         if absf(p.x-shape.x)<shape.z+r and absf(p.y-shape.y)<shape.w+r:return false
     for fence:Vector4 in shutters:

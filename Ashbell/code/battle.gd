@@ -185,7 +185,14 @@ func aim() -> Dictionary:
         if value<reach and value+.0016*r<score and world.can_see(g.pos,a.p):
             score=value+.0016*r
             best=a
+    if best:
+        var focus:=focus_point(best)
+        var src:=_origin(eye)
+        if g.names.in_front(eye,look,eye.distance_to(focus)) or g.names.in_front(src,src.direction_to(focus),src.distance_to(focus)):return {}
     return best
+
+func _origin(eye:Vector3) -> Vector3:
+    return eye+world.camera.global_transform.basis.x*.16-Vector3.UP*.117
 
 func spend(n:float) -> bool:
     if g.mana<n: return false
@@ -206,7 +213,7 @@ func cast_spell():
     hit_tick=.0
     var eye:Vector3=world.camera.position
     var right:Vector3=world.camera.global_transform.basis.x
-    var src:=eye+right*.16-Vector3.UP*.117
+    var src:=_origin(eye)
     var forward:Vector3=-world.camera.global_transform.basis.z
     target=aim()
     if target:
@@ -603,7 +610,7 @@ func _hostile(a:Dictionary,dt:float):
 func _hit_orb(b:Dictionary) -> bool:
     var p:Vector3=b.at
     if b.ally:
-        if g.houses.impact(p) or g.life.spell(p) or g.watch.intercept(p):return true
+        if g.watch.intercept(p,b.power) or g.houses.impact(p) or g.life.spell(p):return true
         for a in units:
             if a.area!=world.zone or not a.alive:continue
             var v:=p-focus_point(a)

@@ -39,7 +39,7 @@ const ITEMS=[
 const FINDS={"kept_vow":5,"memory":2,"noble_box":2,"wind":3,"sky":3,"chest0":5,"stash_weaver":5,
     "stone":6,"crypt_box":6,"testified":7,"savva_done":7,"chest3":7,"stash_inn":9,
     "captain_key":9,"letter_delivered":10,"favour":10,"chest6":10,"crossed_water":11}
-const PRIZES={"recalled":24,"shared_memory":12,"royal_letter":19,"together":20,"met_rada":12,"met_savva":10,"met_mirena":12,"crossed_water":12,"heat":32,
+const PRIZES={"drift":24,"recalled":24,"shared_memory":12,"royal_letter":19,"together":20,"met_rada":12,"met_savva":10,"met_mirena":12,"crossed_water":12,"heat":32,
     "tide":32,"sky":32,"wind":48,"stone":48,"memory":48,"savva_done":46,"lord":83,
     "sold":45,"testified":55,"favour":25,"letter_delivered":36,"kept_vow":30,"sung":18}
 const KEYS={"time_key":"башня с часами","water_key":"лодочный сарай","captain_key":"решётка архива"}
@@ -159,7 +159,7 @@ func quantity(id:int) -> int:
     if id==20:return KEYS.keys().filter(func(k):return g.flags.has(k)).size()
     if id==21:return int(g.flags.has("mandate"))
     if id==22:return int(g.flags.has("ledger"))
-    return int(g.flags.has("azure") and not g.flags.has("savva_done"))
+    return int(g.flags.has("azure") and not (g.flags.has("savva_done") or g.flags.has("drift")))
 
 func details() -> String:
     if item==12:return "Вернёт %d здоровья. Флягу можно пополнить у ангела или купить настой у торговца."%int(medicine())
@@ -168,6 +168,9 @@ func details() -> String:
         for key in KEYS:
             if g.flags.has(key):names.append(KEYS[key])
         return "Открывают: "+", ".join(names)+"." if names.size() else "Здесь будут ключи от башни, сарая и архива."
+    if item==22 and g.names.gone("enna"):return "У сигнальной цепи в Палате мер прибейте листы к дверям. Придётся говорить за Энну."
+    if item==22 and g.names.gone("brin"):return "Передайте книгу Энне на пристани. Выйти с ней к воде можно даже с показаниями на бумаге."
+    if item==23 and g.names.gone("miller"):return "У причала Синей чаши отыщите «Последний рейс». Оттуда карта сама найдёт путь домой."
     return ITEMS[item][1]
 
 func stash():

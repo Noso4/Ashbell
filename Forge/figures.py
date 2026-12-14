@@ -524,6 +524,24 @@ def angel():
 
 
 def sundries():
+    for lit in (False, True):
+        m = Effigy("tribute" if lit else "token", 8, 54)
+        m.layers(
+            [(-0.15, 0.279, 0.259), (0.081, 0.306, 0.282), (0.148, 0.205, 0.182)],
+            ["374052", "69717a"],
+            7,
+        )
+        m.box(V(0.046, 0.145, -0.074), 0.274, 0.291, 0.093, BOOT)
+        m.box(V(0.046, 0.412, -0.074), 0.302, 0.039, 0.103, GILT)
+        for i in range(3):
+            m.box(V(0.017, 0.351 - 0.031 * i, -0.023), 0.125 + 0.029 * (i % 2), 0.014, 0.012, MILK)
+        m.box(V(-0.123, 0.034, 0.097), 0.156, 0.154, 0.271, WINE)
+        m.stone(V(-0.123, 0.136, 0.241), 0.058, 0.055, 0.014, GILT)
+        m.layers([(0.12, 0.071, 0.062, 0.114, 0.088), (0.292, 0.061, 0.064, 0.114, 0.088)], MILK, 6)
+        m.span(V(0.114, 0.288, 0.088), V(0.114, 0.34, 0.088), 0.012, COAL)
+        if lit:
+            m.stone(V(0.113, 0.381, 0.088), 0.061, 0.098, 0.042, "ffec93")
+
     # Axially enclosed ember, with a dark shell and a split heart.
     for j in range(3):
         m = Effigy("fire" + str(j), 5, 116)

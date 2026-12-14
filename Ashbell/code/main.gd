@@ -22,6 +22,7 @@ var life:=preload("res://code/life.gd").new()
 var watch:=preload("res://code/vigil.gd").new()
 var pact:=preload("res://code/pact.gd").new()
 var echoes:=preload("res://code/echoes.gd").new()
+var names:=preload("res://code/names.gd").new()
 var bag:=preload("res://code/satchel.gd").new()
 var low:=false
 var crouch:=0.
@@ -141,6 +142,7 @@ func _ready():
     combat.prepare(self)
     pact.prepare(self)
     watch.prepare(self)
+    names.prepare(self)
     life.prepare(self)
     bag.prepare(self)
     echoes.prepare(self)
@@ -260,6 +262,7 @@ func _place_entities():
 func sync_entities():
     land.is_locked=not flags.has("winch")
     land.victory=has_ending()
+    land.occupied.clear()
     for e in entities:
         var seen:=flags.has(e.id)
         var active:=true
@@ -281,6 +284,10 @@ func sync_entities():
                 active=flags.has("lord") and not has_ending()
                 shown=active
             "gate":active=land.is_locked
+            "npc":
+                active=not flags.has("lost/"+e.id)
+                if active and e.zone==land.zone:land.occupied.append(e.xy)
+                shown=active
         e.active=active
         e.visible=shown
         if e.node:
@@ -298,14 +305,15 @@ func animate_entities():
             "npc":
                 var speaking:bool=mode=="talk" and story.portrait==e.id
                 var t:float=real_time if speaking else clock+absf(e.xy.x)*.61
-                land.gesture(e.node,"speak" if speaking else "wait",floori(t*(4. if speaking else 1.)))
+                if e.ache>0.:land.gesture(e.node,"hurt",int(e.ache<.1),19)
+                else:land.gesture(e.node,"speak" if speaking else "wait",floori(t*(4. if speaking else 1.)))
 
 func forward() -> Vector2:return Vector2(-sin(yaw),-cos(yaw))
 func max_hp() -> float:return 100.+relics*12.+bag.ranks[0]*10.
 func max_mana() -> float:return 100.+bag.ranks[1]*12.
-func capacity() -> int:return 6 if flags.has("savva_done") else 4
+func capacity() -> int:return 6 if flags.has("savva_done") else (5 if flags.has("drift") else 4)
 func upgrade_cost() -> int:return [6,10,14,18,999][clampi(power,0,4)]
-func has_ending() -> bool:return flags.has("freed") or flags.has("oath")
+func has_ending() -> bool:return flags.has("freed") or flags.has("oath") or flags.has("rollcall")
 
 func toast(line:String,duration:float=2.24):
     toast_text=line
@@ -342,7 +350,7 @@ func _detect():
         if cost<best:
             best=cost
             prompt=e
-    prompt=life.offer(prompt)
+    prompt=names.offer(life.offer(prompt))
     if land.zone==0:
         for pin in land.data.pins:
             var key:String="seen_"+str(pin.id)
@@ -355,8 +363,8 @@ func _detect():
                 landmark(pin.name,"ДОЛИНА ВЕЙРА")
         if has_mark and tracking.begins_with("person/"):
             var who:String=tracking.get_slice("/",1)
-            if watch.people.has(who):waypoint=watch.people[who].p
-        if has_mark and pos.distance_to(waypoint)<(2.2 if tracking.begins_with("person/") else 4.2):
+            if watch.people.has(who) and watch.people[who].zone==0:waypoint=watch.people[who].p
+        if has_mark and pos.distance_to(waypoint)<(2.2 if tracking.get_slice("/",0) in ["person","last"] else 4.2):
             tracking=""
             has_mark=false
             toast("Вы на месте",1.63)
@@ -462,7 +470,7 @@ func mark(id:String):
                 has_mark=true
                 tracking=id
                 toast("Отмечено: "+pin.name,2.74)
-        if id=="dawn" and not flags.has("met_rada"):waypoint=entity_by_id.roadkeeper.xy
+        if id=="dawn" and not flags.has("met_rada") and not names.gone("roadkeeper"):waypoint=entity_by_id.roadkeeper.xy
     menu("play")
 
 func collapse():
@@ -508,7 +516,7 @@ func save_game(announced:=false) -> bool:
         if announced:toast("Сохранение недоступно в прыжке, при броске, в бою и в погоне")
         return false
     bag.settle()
-    var record={"v":1,"satchel":bag.state(),"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark,"living":life.state(),"watch":watch.state(),"low":low}
+    var record={"v":1,"fates":names.state(),"satchel":bag.state(),"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark,"living":life.state(),"watch":watch.state(),"low":low}
     if not testing:
         var handle:=FileAccess.open(SAVE,FileAccess.WRITE)
         if not handle:
@@ -546,7 +554,9 @@ func _read_game() -> bool:
     has_mark=info.get("mark",false)
     low=info.get("low",false)
     land.set_zone(int(info.zone))
+    sync_entities()
     watch.load_state(info.get("watch",{}))
+    names.restore(info.get("fates",{}))
     life.load_state(info.get("living",{}))
     _relocate(info.zone,Vector2(info.pos[0],info.pos[1]),info.yaw,info.pitch,true)
     if not land.valid(pos,.31,false,feet,true):transport(checkpoint,true)
@@ -580,7 +590,9 @@ func begin(load_saved:=false):
     else:
         land.time_of_day=18.27
         land.set_zone(0)
+        sync_entities()
         watch.load_state({})
+        names.restore({})
         life.load_state({})
         _relocate(0,START,-.019,.07)
         tip_timer=16.7
@@ -621,11 +633,15 @@ func menu(next:String):
         photo=false
         combat.cancel()
         flags={}
+        has_mark=false
+        tracking=""
         low=false
         swimming=false
         land.wake=Vector4.ZERO
         land.set_zone(0)
+        sync_entities()
         watch.load_state({})
+        names.restore({})
         life.load_state({})
         sync_entities()
         combat.reset()
@@ -655,6 +671,9 @@ func command(id:String):
     if id=="":return
     sound.start()
     if id!="quit":sound.play("hint",.16,1.1 if id!="resume" else .84)
+    if id.begins_with("n:"):
+        names.action(id.trim_prefix("n:"))
+        return
     if id.begins_with("e:"):
         echoes.action(id.trim_prefix("e:"))
         return
@@ -1000,6 +1019,7 @@ func adventure(dt:float):
     _camera(dt)
     mouse_delta=Vector2.ZERO
     arrival_grace=maxf(0.,arrival_grace-dt)
+    names.tick(dt)
     life.update(dt)
     if mode!="play":return
     combat.advance(dt)

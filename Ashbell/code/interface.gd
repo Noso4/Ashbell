@@ -380,6 +380,13 @@ func _fighting():
         q.y=clampf(q.y-43.,78.,422.)
         _text(b.NAMES[a.k],q.x,q.y,18,PALE,true,FACE,5)
         _bar(q.x-54,q.y+16,108,6,a.hp/a.max,Color("ae2d38"),BLOOD)
+    elif g.names.last:
+        var a:Dictionary=g.names.last
+        if a.node.visible and not g.land.camera.is_position_behind(a.node.position):
+            var q:Vector2=g.ink_position(a.node.position+Vector3.UP*a.high)
+            q.y=clampf(q.y-29.,87.,407.)
+            _text(g.names.short_name(a.id),q.x,q.y,18,HONEY,true,FACE,4)
+            _bar(q.x-54,q.y+16,108,6,a.hp/a.max_hp,Color("964344"),BLOOD)
     var danger:Dictionary=b.warning()
     var wave_soon:=false
     for ring in b.waves:
@@ -766,12 +773,14 @@ func _dialogue():
         _prose(story.body,576,296,616.,21,PAPER,true,1.35)
         _button(story.actions[0][0],story.actions[0][1],576,507,337,46)
     else:
-        _frame(Rect2(203,66,746,521))
+        var rise:=59. if story.actions.size()>=5 else .0
+        _frame(Rect2(203,66-rise*.6,746,521+rise*.6))
         if portrait=="shrine":_stamp("angel",576,165,82)
-        else:_stamp("bell",576,162,65)
-        _big(story.heading,576,202,48,HONEY,true,665.)
-        _rule(333,243,486)
-        _prose(story.body,576,277,646.,19 if story.actions.size()>=4 else 21,PAPER,true,1.22)
+        elif portrait=="relic":_stamp("page",576,159,57)
+        else:_stamp("bell",576,162-rise,65)
+        _big(story.heading,576,202-rise,48,HONEY,true,665.)
+        _rule(333,243-rise,486)
+        _prose(story.body,576,277-rise,646.,19 if story.actions.size()>=4 else 21,PAPER,true,1.22)
         var n:int=story.actions.size()
         for i in range(n):
             var row:Array=story.actions[i]
@@ -787,10 +796,10 @@ func _fall():
 
 func _ending():
     draw_rect(ALL,Color("0a0815ed"))
-    var dawn:bool=g.flags.has("freed")
+    var dawn:bool=not g.flags.has("oath")
     draw_texture_rect(CREST,Rect2(513,55,126,118),false,CYAN if not dawn else PALE)
     _text("ПЕПЕЛЬНЫЙ ЗВОН     ·     ЭПИЛОГ",576,198,18,GOLD,true)
-    _big("Первое утро" if dawn else "Хранитель ночи",576,269,74)
+    _big("Имена на воде" if g.flags.has("rollcall") else ("Первое утро" if dawn else "Хранитель ночи"),576,269,74)
     _rule(281,323,590)
     var prose:="Звон катится по воде, как круги от брошенного камня. На мосту остаётся только Рада. Ветер уносит с подоконника Мирены тонкую веточку ивы. Впервые за много лет завтра будет другим."
     if not dawn:prose="Колокол умолкает. В окна снова заглядывают те, кого здесь когда-то любили. Плата за эту встречу — ещё одна ночь. И ещё одна. К утру серебряная корона уже не кажется тяжёлой."
@@ -799,6 +808,7 @@ func _ending():
     elif g.flags.has("sold"):prose+=" Только в порту по-прежнему молчат о пропавших."
     if g.flags.has("breakfast"):prose+=" Гонец сидит за материнским столом."
     elif g.flags.has("night_tea"):prose+=" У окна пекарни остывают три чашки чая."
+    if g.names.stones:prose=g.names.epilogue()
     _prose(prose,576,352,824.,19,PAPER,true,1.21)
     _button("after","Остаться в долине",576,537,405,54,1,27)
     _button("title","Главное меню",576,594,349,44,0,19)

@@ -368,6 +368,7 @@ func offer(prior:Dictionary) -> Dictionary:
     return result
 
 func describe(e:Dictionary) -> String:
+    if e.k=="relic":return g.names.inscription(e)
     if e.k=="person":return g.watch.description(e)
     if e.k=="release":return "Отпустить дух · "+{"tide":"Прилив","heat":"Жар","sky":"Небо"}[e.tone]
     if e.k=="peace":return "Ответить королю созвучием"
@@ -393,6 +394,7 @@ func interact(e:Dictionary):
         take(e)
         return
     match e.k:
+        "relic":g.names.inspect(e)
         "person":g.watch.meet(e)
         "release":g.combat.soothe(e.unit)
         "peace":g.pact.peace()
@@ -432,10 +434,16 @@ func interact(e:Dictionary):
             else:g.pact.tune(e)
         "font":supply("water")
         "gong":
-            g.sound.play("bell1",.66,.92)
-            sound_at(e.xy,24.)
-            g.toast("По залу разносится звон")
+            if g.names.gong():return
+            ring_chain(e)
     g.dirty=true
+
+# A remote spell rings the alarm but cannot write a deposition or accept
+# a commission. Those require the player to be standing beside the chain.
+func ring_chain(e:Dictionary):
+    g.sound.play("bell1",.66,.92)
+    sound_at(e.xy,24.)
+    g.toast("По залу разносится звон")
 
 func take(e:Dictionary):
     if hand or not loose(e) or e.k not in PORTABLE:return
@@ -751,7 +759,7 @@ func spell(at:Vector3) -> bool:
     for item in nearby:
         if not loose(item):continue
         if item.k=="gong" and item.spot.distance_to(at)<1.03:
-            interact(item)
+            ring_chain(item)
             return true
         if item.k in ["oil","water"] and (item.spot+Vector3.UP*.21).distance_to(at)<.37:
             _break_jar(item,item.spot)
@@ -763,7 +771,7 @@ func bell():
     for e in w.active_lamps:
         if e.lit and e.xy.distance_to(g.pos)<4.44 and w.trace(w.camera.position,e.spot,.46):_lamp(e,false)
     for e in nearby:
-        if e.k=="gong" and e.xy.distance_to(g.pos)<6.41:interact(e)
+        if e.k=="gong" and e.xy.distance_to(g.pos)<6.41:ring_chain(e)
         if e.hot>0. and e.xy.distance_to(g.pos)<5.12:
             e.hot=0.
             if e.flare:e.flare.visible=false
@@ -783,6 +791,7 @@ func _conduction():
             for e in w.active_lamps:
                 if e.lit and e.flame and e.spot.distance_to(p.spot)<2.23:spreading.append(p);break
         if p.k in BURNING:
+            g.names.fire(p.spot)
             for other in pools:
                 if other.zone==bound and other.k in ["oil","tar"] and other.spot.distance_to(p.spot)<2.19:
                     # Sparks rise above a low crate but not a dividing wall.

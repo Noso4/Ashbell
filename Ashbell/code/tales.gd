@@ -35,22 +35,28 @@ func voices() -> int:
 
 func objective() -> String:
     if g.has_mark:
+        if g.tracking.begins_with("last/"):return "Личные вещи · "+g.names.short_name(g.tracking.get_slice("/",1))
         if g.tracking.begins_with("signal_"):return "Разожгите жаровню под медным ромбом"
         if g.tracking.begins_with("person/"):return "Встреча: "+g.watch.people[g.tracking.get_slice("/",1)].name
         if g.tracking.begins_with("place/"):return g.entity_by_id[g.tracking.get_slice("/",1)].name
         if g.tracking=="road" and g.flags.has("vow") and not g.flags.has("old_clasp"):return "Позвонить на Мосту ангелов"
         if g.tracking=="harbor":return "Палата мер на севере портовой площади"
+    if g.flags.has("rollcall"):return "Имена отданы реке"
     if g.flags.has("freed"):return "Долина услышала рассвет"
     if g.flags.has("oath"):return "Вы храните вечную ночь"
     if g.flags.has("lord"):return "Решите судьбу долины у колокола"
     if voices()>=3:return "Войдите в замок Иглы Затмения"
-    if not g.flags.has("met_rada") and voices()==0:return "Найдите Раду на дороге в Златолесье"
+    if g.names.gone("widow") and not g.flags.has("memory"):
+        return "Верните имя на камень у могил" if g.flags.has("diary") and g.flags.has("mirror") else "В поместье остались дневник и письмо"
+    if not g.names.gone("roadkeeper") and not g.flags.has("met_rada") and voices()==0:return "Найдите Раду на дороге в Златолесье"
     return "Верните голоса колоколу: %d из 3"%voices()
 
 func tasks() -> Array:
     var log=[]
     if g.has_ending():
         log.append(["После последнего удара","Дороги остались открыты. Ищите записи, реликвии и незажжённые святилища.","dawn",true])
+    elif g.names.gone("roadkeeper"):
+        log.append(["Три насечки","Вещи смотрительницы остались на дороге в Златолесье. Найдите три голоса по её дощечке.","last/roadkeeper",g.names.known("roadkeeper")])
     elif not g.flags.has("met_rada"):
         log.append(["Смотрительница","На дороге в Златолесье стоит женщина в красном капюшоне. Она знает, зачем здесь нужен колокол.","dawn",false])
     if voices()==3:
@@ -58,6 +64,7 @@ func tasks() -> Array:
         if g.flags.has("harmony"):text="Когда король обратится к вам, ответьте созвучием. Посох можно не поднимать."
         if g.flags.has("lord"):text="Решите судьбу колокола на возвышении."
         if g.has_ending():text="Вы оставили долине рассвет." if g.flags.has("freed") else "Вы дали клятву хранить ночь."
+        if g.flags.has("rollcall"):text="Вместо короны вы приняли книгу имён."
         log.append(["Пепельный звон",text,"king",g.has_ending()])
     for key in ["wind","stone","memory"]:
         var hint:=""
@@ -77,8 +84,17 @@ func tasks() -> Array:
             if g.flags.has("met_mirena"):hint="Поищите открытый дневник на столе в западной библиотеке и вернитесь к Мирене."
             if g.flags.has("diary"):hint="Скажите Мирене имя её дочери. Оно есть в дневнике — маленькая Ива."
         if g.flags.has(key):hint="Голос звучит в осколке вашего посоха."
+        if key=="memory" and g.names.gone("widow"):
+            var entry:Array=g.names.memory_task()
+            hint=entry[0];place=entry[1]
         log.append(["Голос: "+LABELS[key].to_lower(),hint,place,g.flags.has(key)])
-    if g.flags.has("met_savva") or g.flags.has("ship") or g.flags.has("azure"):
+    if g.names.gone("miller"):
+        var line:="Найдите в пещере на северном берегу Синей чаши карту сына Саввы."
+        if g.flags.has("azure"):line="У причала Синей чаши прочтите «Последний рейс». Верните карту воде."
+        var done:bool=g.flags.has("savva_done") or g.flags.has("drift")
+        if done:line="На карте стоит крестик над последним домом."
+        log.append(["Бумажная лодка",line,"place/ship" if g.flags.has("azure") else "blue",done])
+    elif g.flags.has("met_savva") or g.flags.has("ship") or g.flags.has("azure"):
         var got:bool=g.flags.has("azure")
         log.append(["Лодочник", "Верните карту Савве на старой мельнице." if got else "Поищите в пещере на северном берегу Синей чаши карту сына Саввы.","mill" if got else "blue",g.flags.has("savva_done")])
     return log
@@ -96,13 +112,18 @@ func archives()->Array:
         if g.flags.has(id):ids.append(id)
     for e in g.entities:
         if e.k=="memento" and g.flags.has(e.id):ids.append(e.id)
+    for owner in g.names.recorded():
+        if g.names.known(owner):ids.append("last/"+owner)
     return ids
 
 func record_title(id:String)->String:
+    if id.begins_with("last/"):return "Память · "+g.names.short_name(id.get_slice("/",1))
     if NOTES.has(id):return NOTES[id][0]
     return g.entity_by_id[id].name
 
 func read(id:String,from_journal:bool=false):
+    if id.begins_with("last/") and from_journal:
+        g.names.recall(id.get_slice("/",1));return
     if not NOTES.has(id):
         if from_journal and g.entity_by_id.has(id) and g.flags.has(id):
             var entry:Dictionary=g.entity_by_id[id]
@@ -114,10 +135,15 @@ func read(id:String,from_journal:bool=false):
         g.flags[id]=true
         g.dirty=true
         g.sound.play("leaf",.6)
+        if g.names.page(id):return
     var entry=NOTES[id]
-    say(entry[0],entry[1],[["journal_notes","К записям"]] if from_journal else [["resume","Свернуть запись"]],"note")
+    var line:String=entry[1]
+    if id=="azure" and g.names.gone("miller"):line=line.replace("Стоит отнести карту Савве на мельницу.","Пора к записке на причале Синей чаши.")
+    if id=="gateway" and g.names.gone("widow"):line=line.replace("у хозяйки дома за багровой оградой","в дневнике и письме из усадьбы")
+    say(entry[0],line,[["journal_notes","К записям"]] if from_journal else [["resume","Свернуть запись"]],"note")
 
 func dialogue(id:String):
+    if g.names.gone(id):return
     last_source=id
     if id=="roadkeeper":
         var first:bool=not g.flags.has("met_rada")
@@ -126,7 +152,7 @@ func dialogue(id:String):
         var text:="По утрам на мост приходит мой отец. Борода в инее, башмаки сухие. А мы ведь похоронили его прошлой зимой. Пока король держит колокол, мёртвым отсюда не уйти."
         if not first:text="Слышишь звон? Даже крошечная искра помнит свой голос. Отнеси искры к статуе ангела — и посох станет сильнее."
         if g.has_ending():
-            text="Этим утром мост был пуст. Спасибо, странник." if g.flags.has("freed") else "Сегодня я сидела рядом с отцом на мосту. Мы смотрели, как над водой идёт снег из пепла."
+            text="Этим утром мост был пуст. Спасибо, странник." if not g.flags.has("oath") else "Сегодня я сидела рядом с отцом на мосту. Мы смотрели, как над водой идёт снег из пепла."
         var promise:="Кого ты ждёшь на мосту?"
         if g.flags.has("vow"):promise="Напомни, как позвать отца."
         if g.flags.has("old_clasp"):promise="На мосту мне ответили."
@@ -226,7 +252,13 @@ func altar(id:String):
 func choose_ending():
     say("Пепельный колокол","Бронза тёплая от тысячи ладоней. За окнами ждёт рассвет. Можно позволить ему прийти и отпустить мёртвых. А можно остаться вместо короля и хранить для них эту ночь.",[["end_free","Ударить в колокол на рассвете"],["end_keep","Принять корону"],["resume","Отойти от колокола"]],"final")
 
-    if g.flags.has("accord") and g.flags.has("ask_king"):
+    if g.names.stones:
+        body="Бронза помнит каждое имя. Корона сохранит эту ночь, первый удар отпустит мёртвых."
+        if g.names.complete():
+            body+=" Можно отдать имена реке и стать летописцем вместо короля."
+            actions.insert(0,["end_names","Прочесть имена и отдать их реке"])
+        else:body+=" Осмотрите все оставленные вещи, чтобы открыть третий исход. Дневник → Истории."
+    if g.flags.has("accord") and g.flags.has("ask_king") and not g.names.gone("widow"):
         actions.insert(0,["king_memory","Кто вытер молоко со стола?"])
 
 func interact(a:Dictionary):
@@ -243,7 +275,8 @@ func interact(a:Dictionary):
         "return":g.houses.cross(a)
         "key","grille","crate","rest","memento":g.houses.interact(a)
         "page","inscription":read(id)
-        "npc":dialogue(id)
+        "npc":
+            if a.active and not g.names.aid(a):dialogue(id)
         "seal":collect(id)
         "ending":choose_ending()
         "altar":altar(id)
@@ -285,6 +318,7 @@ func interact(a:Dictionary):
             g.dirty=true
 
 func action(id:String):
+    if portrait in g.names.WAYFARERS and g.names.gone(portrait):return
     match id:
         "frame":say("Мирена","Он повесил письмо в восточной комнате. Прямо в рамке, где был наш портрет. Иди направо от входа. Если увидишь на бумаге двоих, значит, он ещё помнит меня.",[["resume","Я посмотрю"]],"widow")
         "royal_letter":
@@ -309,9 +343,13 @@ func action(id:String):
         "savva_map":say("Савва","У мельницы нарисую крошечное окно. Стоит зажечь в нём свет — и всякий, кто плывёт по озеру, будет знать, куда держать нос. Даже если он давно сбился с пути.",[["resume","Зажги его сегодня."]],"miller")
         "savva_river":say("Савва","В борту было две зарубки. Столько лет Энно сам ходил через озеро. А в то утро появилась третья. Лодка, видать, считает и те годы, в которые он не вернётся.",[["track:blue","Где он высаживался?"],["resume","Я поищу его."]],"miller")
         "savva_words":say("Савва","«Мне здесь не страшно»… Погоди. Когда он боялся, всегда рисовал дом с двумя трубами. Видишь? Труба одна. Значит, это правда.",[["give_chart","Оставить карту Савве"],["resume","Я вернусь позже."]],"miller")
-        "rada_path":say("Рада","Верни три голоса посоху. Ветер — у трёх колоколов за озером. Камень — в склепе к востоку. Память хранит Мирена в усадьбе за рекой. Дороги есть на твоей карте.",[["map","Развернуть карту"],["resume","Я запомню"]],"roadkeeper")
+        "rada_path":
+            var line:="Верни три голоса посоху. Ветер — у трёх колоколов за озером. Камень — в склепе к востоку. Память хранит Мирена в усадьбе за рекой. Дороги есть на твоей карте."
+            if g.names.gone("widow"):line=line.replace("Память хранит Мирена в усадьбе за рекой.","Мирены больше нет. Ищи дневник и письмо, потом ступай к могилам.")
+            say("Рада",line,[["map","Развернуть карту"],["resume","Я запомню"]],"roadkeeper")
         "rada_light":say("Рада","У ног крылатой статуи всегда тепло. Преклони колено: она восполнит флягу и запомнит твой след. Когда откроешь карту, сможешь вернуться к ней из любого тихого места долины.",[["resume","Благодарю"]],"roadkeeper")
         "give_chart":
+            if g.names.gone("miller") or not g.flags.has("azure") or g.flags.has("drift"):return
             if not g.flags.has("savva_done"):
                 g.flags.savva_done=true
                 g.vials=g.capacity()
@@ -321,6 +359,7 @@ func action(id:String):
             g.sound.play("awakening",.68)
             g.landmark("Подарок Саввы","ЁМКОСТЬ ФЛЯГИ  +2      ·      ИСКРЫ  +5")
         "name_iva":
+            if g.names.gone("widow"):return
             collect("memory")
             say("Мирена","Ива. Теперь я слышу, как она бежит по галерее. Забирай мой голос, странник. Когда дойдёшь до колокола, не бойся разбудить утро.",[["resume","Принять голос памяти"]],"widow")
         "wrong","wrong2":say("Мирена","Нет... Плакучие ветви гнулись к самой воде. Загляни в мой дневник, пока буквы ещё видны.",[["resume","Простите"]],"widow")
@@ -340,9 +379,11 @@ func action(id:String):
             g.fade=.79
             g.save_game()
             g.sound.play("travel",.57)
-        "end_free","end_keep":
-            var dawn:=id=="end_free"
-            g.flags["freed" if dawn else "oath"]=true
+        "end_free","end_keep","end_names":
+            if g.has_ending() or g.mode!="talk" or not actions.any(func(row):return row[0]==id):return
+            if id=="end_names" and not (g.flags.has("lord") and g.names.complete()):return
+            var dawn:=id!="end_keep"
+            g.flags["rollcall" if id=="end_names" else ("freed" if dawn else "oath")]=true
             g.land.victory=true
             g.land.time_of_day=7.26 if dawn else 23.
             g.sound.play("bell1" if dawn else "bell3",.93,.84)

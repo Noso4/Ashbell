@@ -61,6 +61,9 @@ def main():
         run("Store", scene + ["--", "store"], "2 / 2  errors: 0")
         run("Cold restart", scene + ["--", "reload"], "6 / 6  errors: 0")
         run("Journeys", ["-s", "../Forge/journeys.gd"], "173 / 173  errors: 0")
+        lives = ["-s", "../Forge/chronicle.gd"]
+        run("Wounds, absences and the three voices", lives, "631 / 631  errors: 0")
+        run("Cold restart: last ending", lives + ["--", "reload"], "38 / 38  errors: 0")
         run(
             "Stereo capture",
             ["--audio-driver", "Dummy", "-s", "../Forge/panning.gd"],

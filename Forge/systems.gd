@@ -487,7 +487,7 @@ func release_test():
     face('keeper')
     g.play_action(KEY_Z);b.held=false
     pass_time(.24)
-    check(person.node.visible and v.heat==1 and v.alarm>0.,'ward intercepts a witnessed hit')
+    check(person.node.visible and person.hp==person.max_hp-g.bag.attack() and v.heat==1 and v.alarm>0.,'witnessed nonlethal hit')
 
 func shifts():
     # Transition twice in place. The courier and guards use a coarse update

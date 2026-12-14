@@ -42,10 +42,15 @@ func _local(text:String,options:Array):
     var a:Dictionary=g.pact.speaker
     g.story.say(a.name,text,options,"citizen")
 func _rada(text:String,options:Array):g.story.say("Рада",text,options,"roadkeeper")
+func lost_clerks() -> bool:
+    for id in CLERKS:
+        if g.names.gone(id):return true
+    return false
+
 func witnesses() -> int:
     var n:=0
     for key in CLERKS:
-        if g.flags.has("witness/"+key):n+=1
+        if g.flags.has("witness/"+key) or g.flags.has("copy/"+key):n+=1
     return n
 
 func topic(a:Dictionary):
@@ -54,13 +59,20 @@ func topic(a:Dictionary):
     if not STORIES.has(a.id) or g.watch.alarm>0.:return
     var list:Array=g.story.actions
     if a.id=="enna" and g.flags.has("ledger") and witnesses()>=2:
-        list.insert(0,["e:together","Пусть свидетели выйдут с тобой"])
+        list.insert(0,["e:together","Я принёс доказательства из порта" if lost_clerks() else "Пусть свидетели выйдут с тобой"])
     if a.id=="enna" and g.flags.has("together"):
         g.story.body="Дозорная приходила на причал. Я спросила, кто распустил слух, будто меня лишили работы. Она засмеялась: «Ты сама». Завтра веду первый корабль."
     list.insert(maxi(0,list.size()-1),["e:ask",STORIES[a.id][0]])
 
 func letter(a:Dictionary) -> bool:
     if a.id=="roan":
+        if g.names.gone("host_baker"):
+            var choices:=[EXIT]
+            var line:="В её чашке только вчерашняя мука. Спасибо, что прочёл письмо в доме, а не на улице."
+            if not g.flags.has("letter_delivered"):
+                line="Она три года ждала письма от отца. Я не успел. Отнесёшь его в пустую пекарню?"
+                choices.push_front(["track:place/baker","Отметить пекарню"] if g.flags.has("letter") else ["e:carry","Я оставлю письмо у печи"])
+            _local(line,choices);return true
         if g.flags.has("letter_delivered"):
             var answer:="Вчера впервые за год поел дома при свете. Мать трижды спросила, как дела. На третий раз я сумел ответить." if g.flags.has("breakfast") else "Я больше не прихожу тайком. Мы с матерью сидим у окна до первого звона. Иногда мне даже кажется, что нас трое."
             _local(answer,[["v:work","Кто зовёт к пристани?"],["v:chords","Что слышно на севере?"],EXIT])
@@ -70,6 +82,14 @@ func letter(a:Dictionary) -> bool:
             _local("Каждое утро в моей сумке письмо матери. От отца. Отец умер три зимы назад. Я дохожу до калитки и поворачиваю. Может, у тебя выйдет?",[["e:seal","Ты уверен, что это его рука?"],["e:carry","Я отнесу письмо"],["v:work","У тебя что-то для меня?"],EXIT])
         return true
     if a.id!="host_baker" or g.watch.alarm>0.:return false
+    if g.names.gone("roan"):
+        var options:=[["e:shop","Мне нужны припасы"],EXIT]
+        var grief:="Всё думаю, какой он дорогой сегодня пойдёт. Сворачиваю на неё, а там никого."
+        if g.flags.has("letter") and not g.flags.has("letter_delivered"):
+            grief="Узнаю печать. Вчера боялась открыть сыну дверь. А сегодня некому постучать. Прочтёшь?"
+            options.push_front(["n:mail","Прочесть у печи"])
+        elif not g.flags.has("letter"):options.push_front(["track:last/roan","Где осталась его сумка?"])
+        _local(grief,options);return true
     if g.flags.has("letter_delivered"):
         var answer:="А я всё пробовала разбудить мужа. Оказалось, надо было просто дождаться сына. Он теперь сам месит тесто." if g.flags.has("breakfast") else "Чай остыл. Мы проговорили с сыном до света. Калитку я, пожалуй, запирать не стану."
         _local(answer,[["e:shop","Что осталось на продажу?"],["read:last_loaf","Ещё раз прочесть письмо"],EXIT]);return true
@@ -82,6 +102,7 @@ func near_bridge() -> bool:
 func bridge():
     if not near_bridge() or g.combat.danger>0. or g.watch.hunting:return
     g.sound.play("bell1",.52,.61)
+    if g.names.gone("roadkeeper"):g.names.bell();return
     g.story.say("Стук в перила","Два коротких удара. Пауза. Третий. «Рада? Нет, у моей девочки голос ниже. А ты, путник, скажи мне: кто стоит на том конце моста?»",[["e:release","Я стою. Передавай мне смену."],["e:remain","Твоя дочь. Она скучает по тебе."],["resume","Прислушаться к реке и отойти"]],"bridge")
 
 func _promise():
@@ -102,32 +123,45 @@ func action(id:String):
         "shop":g.pact._trade(a)
         "ask":
             var thread:Array=STORIES[key]
-            _local(thread[1],[["e:more",thread[2]],HOME,EXIT])
+            var line:String=thread[1]
+            if key=="lute" and g.names.gone("miller"):line="Прежде Савва приносил мешок муки в уплату за обед сына. А сегодня я поставила на стол две пустые тарелки."
+            if key=="fil" and g.names.gone("kar"):line="Нечего больше считать. В мастерской Кара тихо. Отнёс ему обед, да так и оставил на наковальне."
+            if key=="watch" and g.names.gone("roadkeeper"):line="Рада просила зажигать второй для отца. Я и теперь зажигаю: вдруг они всё-таки найдут друг друга на том берегу."
+            _local(line,[["e:more",thread[2]],HOME,EXIT])
         "more":
             _flag("heard/"+key)
             var options:=[HOME,EXIT]
             var line:String=STORIES[key][3]
+            if key=="watch" and g.names.gone("roadkeeper"):line="Не слышал шагов. Только стук пряжки о перила. Рада носила под плащом дощечку со знаками смены."
+            if key=="host_pilot" and g.names.gone("scribe"):line="Прочти обе строки. Даже если некому заверить копию, люди должны знать, что там разные корабли."
+            if key=="fil" and g.names.gone("kar"):line="Младший брат. В ту ночь, что я простоял у королевских дверей, он стал старше меня на тридцать лет. А теперь мне его догонять."
             if key in CLERKS and not (g.flags.has("testified") or g.flags.has("sold")):
                 if g.flags.has("witness/"+key):line+=" Моё имя у тебя уже есть."
-                else:options.push_front(["e:sign","Записать показание для Энны"])
+                else:options.push_front(["e:sign","Записать для порта" if g.names.gone("enna") else "Записать показание для Энны"])
             _local(line,options)
         "sign":
             if key not in CLERKS:return
             _flag("witness/"+key)
             var next:="Теперь найди ещё одного, кто согласится выйти на причал. Поговори с писарем, грузчиком или дозорной Велой." if witnesses()<2 else "Мы выйдем к причалу вместе с Энной. Когда добудешь книгу долгов, скажи ей, что она будет не одна."
+            if lost_clerks():next="Проверь бумаги в вещах погибших. Любых двух свидетельств хватит, чтобы поддержать Энну на пристани."
+            if g.names.gone("enna"):next="Теперь зови людей звоном сигнальной цепи в Палате мер. За лоцмана прочтёшь сам."
             _local(next,[["e:threads","Открыть дневник"],EXIT])
         "together":
             if key!="enna" or not g.flags.has("ledger") or witnesses()<2:return
+            if lost_clerks():
+                _local("Здесь и подписи, и старые расписки. Те, кого уже нет, тоже дадут показания. Помоги мне развернуть книгу.",[["e:stand","Прочесть документы вслух"],EXIT]);return
             _local("Они назвали свои имена? Значит, нам не придётся выбирать, кто из нас лишится работы. Я прочту записи о брате. А ты хочешь выйти со мной?",[["e:stand","Вместе зачитать книгу долгов"],["resume","Я ещё подумаю"]])
         "stand":
             if key!="enna" or not g.flags.has("ledger") or witnesses()<2 or g.flags.has("together"):return
             _flag("together")
             g.pact.action("public")
             g.bag.add(19,2)
-            g.toast("Свидетели вышли к пристани. Энна остаётся лоцманом. Стрелки +2",4.1)
+            g.toast("Доказательства приняты. Энна остаётся лоцманом. Стрелки +2" if lost_clerks() else "Свидетели вышли к пристани. Энна остаётся лоцманом. Стрелки +2",4.1)
         "seal":_local("Не по почерку узнал. На сгибе след от большого пальца. Отец обжёгся о противень — с тех пор оставлял на каждом письме маленький полумесяц.",[["e:carry","Давай письмо"],EXIT])
         "carry":
             _flag("letter")
+            if g.names.gone("host_baker"):
+                _local("Положи письмо рядом с её чашкой. Может, завтра вместо неё за стол сяду я.",[["track:place/baker","Отметить пекарню"],EXIT]);return
             _local("Аня, пекарня к западу от площади. Скажи, что от меня. И… если мать спросит, чай ночью пил я. Мне не хватало запаха дома.",[["track:place/baker","Отметить пекарню"],["resume","Я передам"]])
         "unseal":
             _flag("last_loaf")
@@ -177,7 +211,7 @@ func threads() -> Array:
     var proof:="Расспросите Велу, писаря Куса и грузчика Улита в порту. Двоих достаточно. Запишите показания."
     var next:="person/enna"
     for who in CLERKS:
-        if not g.flags.has("witness/"+who):next="person/"+who
+        if not g.flags.has("witness/"+who) and not g.flags.has("copy/"+who):next="person/"+who
     if witnesses()>=2:
         proof="Доставьте Энне книгу долгов из Палаты мер. Предложите ей помощь свидетелей."
         next="person/enna" if g.flags.has("ledger") else "harbor"
@@ -199,11 +233,11 @@ func threads() -> Array:
         destination="home"
     if g.flags.has("recalled"):words="Мирена знает, что король помнил её до конца."
     elif g.flags.has("shared_memory"):words="Ответить было некому. Вы с Миреной разделили память об Иве."
-    return [
+    return g.names.threads([
         ["Письмо в муке",mail,route,g.flags.has("letter_delivered")],
         ["Смена на мосту",bridge,post,g.flags.has("kept_vow")],
         ["Хор на пристани  ·  %d / 2"%mini(2,witnesses()),proof,next,over],
-        ["День на двоих",words,destination,g.flags.has("recalled") or g.flags.has("shared_memory")]]
+        ["День на двоих",words,destination,g.flags.has("recalled") or g.flags.has("shared_memory")]])
 
 func king_silent() -> bool:
     return g.has_ending() or (g.flags.has("lord") and not g.flags.has("accord"))

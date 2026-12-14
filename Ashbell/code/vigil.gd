@@ -26,7 +26,7 @@ func prepare(game):
     for src in w.data.people:
         var a:Dictionary=src.duplicate(true)
         a.k="person"
-        a.live=true
+        a.ache=.0
         a.style=int(src.style)
         a.dye=int(w.livery.get(a.id,0))
         a.zone=int(src.zone)
@@ -63,6 +63,7 @@ func load_state(state:Dictionary):
     alarm=0.
     late=w.time_of_day>=18.5 or w.time_of_day<6.7
     for a in people.values():
+        a.live=not g.flags.has("lost/"+a.id)
         a.path=a.night if late else a.day
         a.way=1%a.path.size()
         a.p=a.path[0]
@@ -108,7 +109,7 @@ func arrive():
     wary=false
     glimpse=.0
     for a in people.values():
-        if a.zone!=zone:continue
+        if a.zone!=zone or g.flags.has("lost/"+a.id):continue
         a.p=w.free_spot(a.p,.237)
         a.next_check=.0
         a.track=0
@@ -117,6 +118,7 @@ func arrive():
         _pose(a)
 
 func _pose(a:Dictionary):
+    if g.flags.has("lost/"+a.id):return
     var eye:Vector2=g.pos-a.p
     a.distance=eye.length()
     var show:bool=a.distance<66.
@@ -124,7 +126,8 @@ func _pose(a:Dictionary):
     a.shadow.visible=show
     if not show:return
     var frame:=floori(a.stride*5.) if a.moving else floori(g.clock+a.salt)
-    w.gesture(a.node,"advance" if a.moving else "wait",frame)
+    if a.ache>0.:w.gesture(a.node,"hurt",int(a.ache<.1),19)
+    else:w.gesture(a.node,"advance" if a.moving else "wait",frame)
     a.node.rotation.y=atan2(a.face.x,a.face.y)
     var base:Vector3=Vector3(a.p.x,w.ground(a.p),a.p.y)
     a.node.position=base
@@ -135,12 +138,14 @@ func schedule():
     if late==night:return
     late=night
     for a in people.values():
+        if g.flags.has("lost/"+a.id):continue
         a.path=a.night if late else a.day
         a.way=0
         a.pause=0.
         a.waypoints.clear()
 
 func _sees(a:Dictionary,target:Vector2,quiet:=false) -> bool:
+    if g.flags.has("lost/"+a.id):return false
     var delta:Vector2=target-a.p
     var dist:=delta.length()
     var cone:float=delta.normalized().dot(a.face)
@@ -207,7 +212,7 @@ func escape():
     g.dirty=true
 
 func crime(at:Vector2,severity:int,seen_by:Dictionary={}) -> bool:
-    var witness:=seen_by
+    var witness:Dictionary={} if seen_by and g.flags.has("lost/"+seen_by.id) else seen_by
     if not witness:
         for a in local:
             if a.p.distance_to(at)<19. and _sees(a,g.pos,true):
@@ -449,18 +454,8 @@ func _catch(a:Dictionary):
     a.mood=8.
     g.pact.challenge(a)
 
-# Townsfolk use a communal ward. A spell that hits a bystander breaks
-# against it. A reported incident still needs an actual line of sight.
-func intercept(point:Vector3) -> bool:
-    for a in local:
-        if not a.node.visible or a.p.distance_squared_to(Vector2(point.x,point.z))>.131:continue
-        var h:float=point.y-a.node.position.y
-        if h<.03 or h>a.high:continue
-        g.sound.at("ward",point,.48,1.24)
-        if alarm<=.0:crime(a.p,1)
-        hear(a.p,16.8)
-        return true
-    return false
+func intercept(point:Vector3,power:=22.) -> bool:
+    return g.names.contact(point,power)
 
 func description(a:Dictionary) -> String:
     if behind(a):
@@ -473,6 +468,7 @@ func behind(a:Dictionary) -> bool:
     return g.low and a.p.direction_to(g.pos).dot(a.face)<-.37 and a.p.distance_to(g.pos)<1.93 and a.chase<=0.
 
 func meet(a:Dictionary):
+    if not a.alive:return
     if g.combat.danger>.0:
         g.toast("Сейчас не до разговора")
         return
@@ -501,7 +497,7 @@ func meet(a:Dictionary):
     a.face=a.p.direction_to(g.pos)
     _pose(a)
     if a.guard and heat>0:_catch(a)
-    else:g.pact.talk(a)
+    elif not g.names.aid(a):g.pact.talk(a)
 
 func update(dt:float):
     if zone!=w.zone:arrive()
