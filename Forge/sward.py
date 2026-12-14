@@ -216,7 +216,7 @@ def grow():
             angle = r.uniform(0, np.pi, n)
             width = np.sin(angle) * radius
             depth = np.cos(angle) * radius
-            h = r.uniform(0.237, 0.461, n) * np.clip(
+            h = r.uniform(0.269, 0.526, n) * np.clip(
                 1 + 0.173 * clump - 0.8 * road, 0.48, 1.48
             )
             wet = y < 0.52
@@ -240,7 +240,7 @@ def grow():
             )
             rows = np.zeros((n, 16), dtype="<f")
             rows[:, [0, 2, 3, 4, 5, 7, 8, 10, 11]] = np.stack(
-                [width, -depth, x, rise, h, y - h * 0.19 - 0.027, depth, width, z], 1
+                [width, -depth, x, rise, h, y - h * 0.16 - 0.024, depth, width, z], 1
             )
             # The ridge and two flanks rest on the same local slope.
             sx=altitude(x+.5,z)-altitude(x-.5,z)

@@ -101,6 +101,13 @@ void vertex(){
     }
     if(mode==16){
         if(cycle.w<.5){
+            if(INSTANCE_CUSTOM.a>.8){
+                // Raise the low forks of saplings along with their attached
+                // foliage. Buttress roots do not move. Includes both LODs.
+                float lift=max(.0,2.44-1.98*MODEL_MATRIX[1].y);
+                p.y+=lift*smoothstep(.04,2.31,p.y-root.y);
+                VERTEX.y=p.y;
+            }
             float dist=tier_scale*distance(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
             float tier=INSTANCE_CUSTOM.b*4.;
             bool bush=INSTANCE_CUSTOM.a<.8;
@@ -180,11 +187,14 @@ void fragment(){
     // Open an aperture in leaves actually touching the eye. Whole leaf
     // groups recede rather than a Bayer grid superimposed on every blade.
     if((mode==16 && meta.x>.5)||mode==6||mode==22){
-        float limit=mode==16?1.14:.64;
+        // A larger clearance at eye height, a narrow one near the feet.
+        // The cut is anchored in metres, not in the camera's image plane.
+        float room_to_see=1.-smoothstep(.37,1.21,abs(view_dir.y));
+        float limit=mode==16?(1.17+.68*room_to_see):(.58+.51*room_to_see);
         if(dist<limit){
             vec3 part=floor(world*vec3(6.,8.,6.));
             float cut=seed(part.xz+part.y*vec2(.65,.84));
-            if(dist<limit*(.63+.37*cut))discard;
+            if(dist<limit*(.813+.187*cut))discard;
         }
     }
     float detail=smoothstep(5.,34.,dist);
@@ -214,16 +224,23 @@ void fragment(){
             paint=mix(vec3(.451,.374,.314),tile(63.,UV*.618).rgb,.592);
         }else if(path){
             vec3 road=cut<.42?vec3(.641,.489,.357):vec3(.789,.663,.422);
-            if(cut>.592)road=vec3(.913,.799,.566);
+            if(cut>.592)road=vec3(.899,.795,.617);
             if(edge<1.06)road=mix(road,sod,.64);
             float chip=textureLod(wash,brush_pt*vec2(.053,.123),.0).b;
             if(chip>.38&&broad.g>.456)road=chip>.71?vec3(.942,.817,.64):vec3(.571,.403,.318);
             // Occasional neighbouring facets in a stroke, not a sand texture.
             float nib=seed(floor(brush_pt*vec2(2.31,7.55)));
-            if(nib>.921 && broad.r<.669)road*=speckle>.794?.88:.76;
-            if(nib<.064 && stroke.r>.455)road=mix(road,vec3(.963,.913,.714),.41);
+            if(nib>.861 && broad.r<.669)road*=speckle>.794?.88:.76;
+            if(nib<.093 && stroke.r>.455)road=mix(road,vec3(.963,.913,.714),.41);
             paint=road;
-        }else if(stroke.g>.598 && broad.r>.43){paint=sod*1.27;}
+        }else{
+            // Broken, slanted lips of turf between the standing blades.
+            vec2 wind=vec2(brush_pt.x-.33*brush_pt.y,brush_pt.y);
+            float leaf=textureLod(wash,wind*vec2(.057,.117),.0).g;
+            if(stroke.g>.598 && broad.r>.43)paint=sod*1.27;
+            if(leaf>.672)paint=mix(paint,vec3(.786,.884,.358),.361*(1.-detail));
+            if(leaf<.264)paint=mix(paint,vec3(.104,.369,.277),.61*(1.-detail));
+        }
         if(night>.48 && path)paint=mix(paint,vec3(.234,.501,.657),.69*night);
         base.rgb=paint;
         lightness=shade<.466?.57:(shade<.728?.789:1.03);
@@ -259,6 +276,15 @@ void fragment(){
             float shade=seed(floor(world.xz*.19+world.y*.04));
             float belt=smoothstep(.24,.74,moss*.54+shade*.53+.36-world.y*.023);
             base.rgb=mix(base.rgb,vec3(.131,.254,.182)*(.83+shade*.58),belt*.63);
+            if(meta.x>11.05){
+                vec2 slope=vec2(world.x+.33*world.z,world.y+.13*world.z);
+                vec3 tufts=textureLod(wash,slope*vec2(.029,.077),1.64).rgb;
+                float cover=meta.x-11.+tufts.r*.47+tufts.g*.22;
+                vec3 turf=tufts.g<.43?vec3(.182,.414,.276):vec3(.456,.656,.227);
+                if(cover>1.03)turf=vec3(.606,.796,.308);
+                base.rgb=mix(base.rgb*vec3(.83,.963,1.09),turf,smoothstep(.541,.623,cover));
+                lightness=clamp(lightness,.69,1.01);
+            }
         }
         if(k==3.||k==8.){
             lightness*=1.-.23*gloom;
@@ -266,9 +292,9 @@ void fragment(){
             float far=smoothstep(36.,112.,dist);
             if(k==3.){
                 float key=floor(meta.y*6.+.31)/6.;
-                vec3 limestone=key>.90?vec3(.796,.758,.602):(key>.736?vec3(.43,.46,.521):vec3(.162,.218,.321));
+                vec3 limestone=key>.90?vec3(.711,.703,.631):(key>.736?vec3(.43,.46,.521):vec3(.162,.218,.321));
                 base.rgb=mix(base.rgb,limestone,far*.8);
-                lightness=mix(lightness,1.027,far*.736);
+                lightness=mix(lightness,.981,far*.836);
             }else base.rgb*=1.-.268*far;
         }
     }else if(mode==16){
@@ -296,11 +322,13 @@ void fragment(){
             float edge=abs(dot(ln,d));
             float fuzzy=1.-smoothstep(.09,.72,edge);
             if(cut<.216+fuzzy*.276+(fir?.062:.0)-.083*smoothstep(23.,60.,dist))discard;
-            float v=.242+.396*meta.y+.218*(-ln.x-.24*ln.z);
+            float v=.285+.365*meta.y+.196*(-ln.x-.24*ln.z);
             v+=.573*(marks.r-.51)+.248*(highlights.r-.51)+.11*(marks.b-.51)+.063*spread;
-            if(fir)v+=.014;
+            if(fir)v+=.021;
+            // Narrow flecks of reflected sky break up the shaded skirts.
+            v=max(v,.106+.17*marks.r+.127*highlights.g-.065*(1.-detail));
             if(hedge)v+=.062;
-            float masses=v<.264?1.:(v<.467?3.:(v<.656?6.:(v<.816?8.:10.)));
+            float masses=v<.24?1.:(v<.451?3.:(v<.64?6.:(v<.803?8.:10.)));
             float level=clamp(floor(mix(masses,floor(v*12.+.26),detail)+.41),.0,11.);
             base=texture(leafinks,vec2((level+.5)/12.,(floor(center+.5)+.5)/10.));
             if(center>7.6 && highlights.g>.646 && marks.g>.641){

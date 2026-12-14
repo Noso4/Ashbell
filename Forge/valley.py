@@ -507,6 +507,7 @@ def crag(x, z, r, h, k=11, cl=True, ofs=0):
     # Six cross sections, a skirt behind the bank and two closed fans.
     # The silhouette may bulge a little beyond the solid core, but never
     # far enough for a crouching player to put their eye through the cliff.
+    terrace = k == 11.5
     count = 14 if r > 2.5 else 11
     gen = random.Random("%0.4f/%0.4f" % (x, z))
     twist = gen.uniform(0.38, 0.91)
@@ -551,7 +552,13 @@ def crag(x, z, r, h, k=11, cl=True, ofs=0):
                 continue
             for edge in ((u, v), (v, w), (w, u)):
                 edges[tuple(sorted(edge))] += 1
-        q(quad, k, uv, shade)
+        if terrace:
+            # Fraction of the rock ID: normalized height on THIS ledge.
+            # Moss grows on its shoulder irrespective of sea level.
+            paint = [(11.1 + 0.6 * max(0, min(1, (py - base) / h)), shade) for px, py, pz in quad]
+            q(quad, paint, uv)
+        else:
+            q(quad, k, uv, shade)
 
     for belt, (a, b) in enumerate(zip(rings, rings[1:])):
         for j in range(count):
@@ -571,6 +578,15 @@ def crag(x, z, r, h, k=11, cl=True, ofs=0):
             uv = [((px - x) * 0.31, (pz - z) * 0.31) for px, py, pz in patch]
             facet(patch, uv, tone)
     assert len(edges) == 18 * count and set(edges.values()) == {2}, (x, z)
+    if terrace:
+        for i in (3, 4, 5):
+            for j in range(0, count, 2):
+                if gen.random() < 0.34:
+                    continue
+                a, b, c = rings[i][j - 1], rings[i][j], rings[i - 1][j]
+                px, py, pz = (0.6 * u + 0.19 * v + 0.21 * w for u, v, w in zip(a, b, c))
+                foliage = gen.uniform(0.79, 2.48)
+                detail(gen.choice(["bracken", "briar"]), px, py - foliage * 0.28, pz, foliage)
     if cl:
         cyl(x, z, solid, h if h <= 1.14 else 99)
     elif 202 < max(abs(x), abs(z)) < 202.31 + solid:
@@ -590,7 +606,11 @@ def wild_land():
             z = -29 - j * 3.5
             x = 16 + 18 * s + U(-2, 4)
             if -49 < z < -23:
-                crag(x, z, U(4.21, 7.82), U(8, 23))
+                # Low, broken green shelves on either side of the castle
+                # road. Keep the same foundations and random sequence.
+                width, height = U(4.21, 7.82), U(8, 23)
+                height = 2.3 + 0.186 * height + 0.46 * j
+                crag(x, z, width, height, 11.5)
     for i in range(11):
         x = -84 + U(-13, 17)
         z = U(-43, -36)

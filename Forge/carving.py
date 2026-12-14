@@ -345,7 +345,9 @@ def tree(name, conifer=False, bare=False):
     if conifer:
         for j in range(9):
             u = j / 8
-            h = 2.67 + 6.79 * u
+            # Clear a walking-height pocket beneath the needles. Keep the
+            # fork and its foliage together in the two silhouette models.
+            h = 4.48 + 5.03 * u
             r = (1 - u) ** 0.83 * 1.61 + 0.31
             center = Y * h
             m.crown(center, r * 0.79, 1.56 - u * 0.71, r * 0.86, -0.15, 2, 8)
@@ -359,7 +361,7 @@ def tree(name, conifer=False, bare=False):
                 m.crown(
                     tip - v * 0.19 * r,
                     r * 0.49,
-                    1.26 - u * 0.91,
+                    1.14 - u * 0.79,
                     r * 0.48,
                     U(-0.22, 0.17) + u * 0.16,
                     2,

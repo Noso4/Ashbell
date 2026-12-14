@@ -361,6 +361,24 @@ func _unpack_world() -> void:
 # the transform and pigment are instance data, never derived from the camera.
 var carvings:Dictionary={}
 var instance_count:=0
+func _canopy(p:Vector3,size:float,fir:bool) -> Vector3:
+    # The forest above both banks frames the castle. The orchard below the
+    # gates is kept low. These are permanent survey lines, not view effects:
+    # even the far silhouette keeps the same size when approached sideways.
+    var rise:=1.53+.27*sin(p.x*.191+p.z*.316)+(.21 if fir else .0)
+    if size<.65:rise=minf(rise,1.35)
+    var height:=size*rise
+    var width:=size*1.086
+    if p.z<15. and p.z> -62.:
+        var gap:=absf(p.x-(7.-.19*p.z))
+        var corridor:=1.-smoothstep(6.1,10.,gap+.138*p.z)
+        var west:=1.-smoothstep(5.,10.,absf(p.x+4.+.32*p.z))
+        var prune:=maxf(corridor,west*.81)
+        var limit:=.477-.0034*p.z+.068*sin(p.x*2.41+p.z*.217)
+        height=lerpf(height,minf(height,limit),prune)
+        width=lerpf(width,minf(width,.84*limit+.163),prune)
+    return Vector3(width,height,width)
+
 func _unpack_objects():
     var archive:=FileAccess.get_file_as_bytes("res://world/objects.dat")
     var buf:=archive.slice(4).decompress(archive.decode_u32(0),FileAccess.COMPRESSION_ZSTD)
@@ -406,12 +424,7 @@ func _unpack_objects():
             var palette:=buf.decode_float(k+20)
             var scale3:=Vector3.ONE*size
             if forest and label!="bramble" and not label.begins_with("rock"):
-                # Raise the whole crown, across every LOD; do not move the roots or
-                # obstruct the apertures left open in the village and on the bridge.
-                var rise:=1.53+.27*sin(p.x*.191+p.z*.316)
-                if label.begins_with("pine"):rise+=.21
-                if size<.65:rise=minf(rise,1.35)
-                scale3*=Vector3(1.086,rise,1.086)
+                scale3=_canopy(p,size,label.begins_with("pine"))
             var transform3:=Transform3D(Basis(Vector3.UP,angle).scaled(scale3),p)
             var color:=Color(palette/16.,fposmod(angle*.913,1.),0.,1.)
             if forest:
@@ -841,9 +854,10 @@ func add_details():
             # Two quads folded into a tetrahedron: not a camera-facing mote.
             for k in [0,1,2,3,0,1,3,2]:
                 var dir:Vector3=[Vector3.UP,Vector3(1,-1,0),Vector3(-.5,-1,.87),Vector3(-.5,-1,-.87)][k]
-                var radius:=.014 if info[1]>.5 else .021
-                pts.push_back(info[0]+radius*dir)
-                uv.push_back(Vector2.ZERO)
+                # Wrap the origin, never individual vertices. Otherwise a
+                # speck straddling a cell boundary stretches across the sky.
+                pts.push_back(info[0])
+                uv.push_back(Vector2(dir.x,dir.z))
                 aux.push_back(Vector2(t,info[1]))
         var haze:=MeshInstance3D.new()
         haze.mesh=_make_mesh(pts,uv,aux)

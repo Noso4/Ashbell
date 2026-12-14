@@ -30,6 +30,7 @@ void sky(){
     vec3 high_cloud=texture(zenith,cup+vec2(drift,drift*.41)).rgb;
     float wisp=high_cloud.g;
     float hill=texture(heavens,p).g*(1.-crown);
+    hill=max(hill,.091*(1.-smoothstep(-.236,-.054,v)));
     float c=texture(heavens,vec2(fract(p.x+drift),p.y)).r;
     float silk=texture(heavens,vec2(fract(p.x-drift*1.75),p.y)).b;
     c=mix(c,high_cloud.r*.855,crown);
@@ -37,7 +38,9 @@ void sky(){
     float roof=ceil(smoothstep(-.13,1.01,v)*12.)/12.;
     vec3 day=mix(vec3(.87,.963,.978),vec3(.075,.419,.899),sqrt(roof));
     day=mix(day,vec3(.189,.637,.941),.49*step(.07,v)*(1.-step(.44,v)));
-    vec3 noon=c>.75?vec3(1.,.989,.864):(c>.415?vec3(.731,.903,.939):vec3(.469,.742,.849));
+    // Separate the low, cool edge from the broad lit side and its pale rim.
+    vec3 noon=c>.82?vec3(.993,.987,.869):(c>.574?vec3(.828,.916,.906):vec3(.577,.821,.953));
+    if(c<.326)noon=vec3(.346,.626,.824);
     noon=mix(noon,vec3(1.,.71,.66),sunset*step(.31,c)*(1.-step(.67,c)));
     day=mix(day,vec3(.965,.412,.25)*(.96-roof*.58)+vec3(.015,.013,.219),sunset*.89);
     vec3 indigo=mix(vec3(.309,.275,.609),vec3(.119,.169,.39),smoothstep(.015,.44,roof));
@@ -47,7 +50,7 @@ void sky(){
     vec3 air=mix(day,indigo,night);
     vec3 billow=mix(noon*mix(vec3(1.),vec3(1.,.63,.57),sunset*.83),nights,night);
     vec3 color=mix(air,billow,smoothstep(.05,.204,c));
-    color+=vec3(.102,.071,.036)*(1.-night)*max(0.,.62-abs(v-.16))*(1.-roof*.69);
+    color+=vec3(.076,.055,.029)*(1.-night)*max(0.,.62-abs(v-.16))*(1.-roof*.69);
     // Sparse stars in two sizes, fixed to the sky, absent behind opaque banks.
     // A stereographic lattice has finite, uniform-sized stars at the pole.
     vec2 arc=disc_uv*407.;
@@ -60,7 +63,7 @@ void sky(){
     float r=length(ray-beacon);
     float disc=mix(.044,.104,night);
     vec3 rays=mix(vec3(1.,.608,.297),vec3(.952,.102,.159),night);
-    color+=rays*max(0.,.62-r)*(.41-.26*night);
+    color+=rays*max(0.,.62-r)*(.294-.144*night);
     color+=rays*max(.0,.224-r)*(.79+.38*sunset);
     color=mix(color,vec3(1.,.764,.559),.46*(1.-night)*(1.-smoothstep(.02,.22,r)));
     if(r<disc){

@@ -17,10 +17,13 @@ void vertex(){
     }else{
         p+=vec3(.8*sin(k*4.+t*.63),cos(t*.84+k*4.)*.47+.14*t,.68*cos(t+k));
         p=eye+mod(p-eye+vec3(11.,4.25,11.),vec3(22.,8.5,22.))-vec3(11.,4.25,11.);
-        brightness=(.6+.4*cos(t*2.67+11.*k))*smoothstep(11.,7.,length(eye-p));
+        brightness=(.6+.4*cos(t*2.67+11.*k))*(1.-smoothstep(7.,11.,length(eye-p)))*smoothstep(.19,.72,length(eye-p));
         light=cycle.w>0.5?vec3(.59,.85,1.):mix(vec3(.93,.86,.49),vec3(1.,.38,.16),cycle.z);
         if(cycle.w<.5)brightness*=.77+cycle.y*.38;
     }
-    VERTEX=p;
+    // All eight vertices carry the same origin. Expand the tetrahedron in
+    // world space only after the cell is known; UV encodes the corner.
+    vec3 corner=vec3(UV.x,1.-2.*step(.25,dot(UV,UV)),UV.y);
+    VERTEX=p+corner*(fire?.014:.021);
 }
 void fragment(){ALBEDO=light;ALPHA=floor(brightness*5.)*.2;}
