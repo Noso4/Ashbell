@@ -347,6 +347,8 @@ func strike(a:Dictionary,amount:float,stagger:float=.17):
     if not a.alive:return
     if a.soaked>0. and a.k!="lord":amount*=1.46
     a.hp-=amount
+    # A fresh hit can provoke a retreating spirit, footsteps alone cannot.
+    a.returning=false
     a.glint=.115
     a.flinch=stagger
     if stagger>.35 or a.k!="lord" and randf()<.18:choir.interrupt(a)
@@ -516,7 +518,10 @@ func _hostile(a:Dictionary,dt:float):
     var large:bool=a.k=="lord"
     var flying:bool=a.k=="moth"
     a.soaked=maxf(0.,a.soaked-dt)
-    if dist>36. and not a.angry and a.seek<=0.:return
+    if a.area==0 and choir.return_home(a,dt):
+        _stance(a)
+        return
+    if dist>36. and not a.angry and a.seek<=0. and a.p.distance_squared_to(a.home)<.31:return
     var awareness:=25.4 if large else (9.5 if flying else 10.46)
     a.vision-=dt
     if a.vision<=0.:

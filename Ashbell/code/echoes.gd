@@ -186,7 +186,24 @@ func threads() -> Array:
         next="person/enna"
         proof="Энна сохранила место. Порт услышал свидетелей." if g.flags.has("together") else ("Энна назвала имена сама." if g.flags.has("testified") else "Сборщик выкупил молчание порта.")
     var words:="Спросите Мирену, зачем король запер колокол. Поищите письмо в рамке в её доме."
-    if g.flags.has("royal_letter"):words="Король оставил Мирене один день на двоих. Что с ним делать, решать вам."
-    if g.flags.has("ask_king"):words="Договоритесь с королём и задайте ему вопрос Мирены у последнего колокола."
-    if g.flags.has("answered"):words="Король помнит тот день. Вернитесь к Мирене с его словами."
-    return [["Письмо в муке",mail,route,g.flags.has("letter_delivered")],["Смена на мосту",bridge,post,g.flags.has("kept_vow")],["Хор на пристани  ·  %d / 2"%mini(2,witnesses()),proof,next,over],["День на двоих",words,"king" if g.flags.has("ask_king") and not g.flags.has("answered") else "home",g.flags.has("answered") or (g.flags.has("royal_letter") and not g.flags.has("ask_king"))]]
+    var destination:="home"
+    if g.flags.has("royal_letter"):words="Поговорите с Миреной ещё раз, если захотите передать её вопрос королю."
+    if g.flags.has("ask_king"):
+        if king_silent():words="Ответа больше не получить. Скажите об этом Мирене."
+        else:
+            words="Договоритесь с королём и задайте ему вопрос Мирены у последнего колокола."
+            destination="king"
+    elif g.flags.has("royal_letter") and king_silent():words="Вместо короля выслушайте воспоминание Мирены."
+    if g.flags.has("answered"):
+        words="Король помнит тот день. Вернитесь к Мирене с его словами."
+        destination="home"
+    if g.flags.has("recalled"):words="Мирена знает, что король помнил её до конца."
+    elif g.flags.has("shared_memory"):words="Ответить было некому. Вы с Миреной разделили память об Иве."
+    return [
+        ["Письмо в муке",mail,route,g.flags.has("letter_delivered")],
+        ["Смена на мосту",bridge,post,g.flags.has("kept_vow")],
+        ["Хор на пристани  ·  %d / 2"%mini(2,witnesses()),proof,next,over],
+        ["День на двоих",words,destination,g.flags.has("recalled") or g.flags.has("shared_memory")]]
+
+func king_silent() -> bool:
+    return g.has_ending() or (g.flags.has("lord") and not g.flags.has("accord"))

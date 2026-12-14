@@ -259,7 +259,7 @@ func sound_at(p:Vector2,loud:float,passing:=false):
     last_noise=p
     g.watch.hear(p,loud,passing)
     for a in g.combat.units:
-        if a.area!=bound or a.angry or not a.alive or a.k=="lord":continue
+        if a.area!=bound or a.angry or a.returning or not a.alive or a.k=="lord":continue
         var r:float=a.p.distance_to(p)
         if r>loud or (r>loud*.42 and not w.can_see(a.p,p)):continue
         a.memory=p

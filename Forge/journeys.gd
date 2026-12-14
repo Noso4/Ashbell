@@ -313,8 +313,11 @@ func words():
         g.begin(false)
         g.story.dialogue('roadkeeper');g.command('e:rada');g.command('e:pledge')
         check(g.tracking=='road' and g.flags.has('vow'),'request for a signal on the bridge')
-        press(KEY_R);check(g.mode=='play','ordinary bell elsewhere')
-        locate(Vector2(3.,16.))
+        locate(Vector2(3.,28.36))
+        press(KEY_R);check(g.mode=='play' and b.wave_cd>0.,'ordinary bell on the approach')
+        g.walk(Vector2(0.,-.84),.26)
+        press(KEY_R);check(g.mode=='play' and g.echoes.near_bridge(),'cooldown when stepping onto the bridge')
+        wait_for(4.38)
         press(KEY_R);check(offers('e:'+choice),'return the bridge signal')
         g.command('e:'+choice);g.command('track:place/roadkeeper')
         check(g.flags.has('old_clasp') and g.flags.has('relieved')==(choice=='release') and g.waypoint==g.entity_by_id.roadkeeper.xy,'promise with a durable choice')
@@ -324,9 +327,19 @@ func words():
     g.story.read('mirror');g.story.dialogue('widow');g.command('royal_letter');g.command('king_answer')
     g.story.choose_ending()
     check(not offers('king_memory') and g.flags.has('ask_king'),'a fallen king cannot answer')
-    g.flags.accord=true;g.story.choose_ending();g.command('king_memory')
+    g.flags.lord=true
+    check(g.echoes.threads()[3][2]=='home' and not g.echoes.threads()[3][3],'no marker at an unreachable king')
+    g.story.dialogue('widow');g.command('share_memory')
+    check(g.flags.has('shared_memory') and g.echoes.threads()[3][3],'keep the memory without a royal answer')
+    g.begin(false)
+    g.story.read('mirror');g.story.dialogue('widow');g.command('royal_letter');g.command('king_answer')
+    g.flags.accord=true;g.flags.lord=true;g.story.choose_ending();g.command('king_memory')
     check(g.flags.has('answered') and offers('return_bell'),'king remembers only in the peaceful outcome')
     g.command('return_bell');check(offers('end_free') and offers('end_keep'),'both endings remain available')
+    g.story.dialogue('widow');g.bag.settle();var xp:int=g.bag.xp
+    check(g.flags.has('recalled') and g.echoes.threads()[3][3] and 'рукавом' in g.story.body,'the widow receives the answer')
+    g.story.dialogue('widow');g.bag.settle()
+    check(g.bag.xp==xp and 'мёда' in g.story.body,'a later visit has new words, not new XP')
 
 func face_foe(id:String,zone:int,spot:Vector2) -> Dictionary:
     locate(spot,zone)
@@ -337,8 +350,19 @@ func face_foe(id:String,zone:int,spot:Vector2) -> Dictionary:
 
 func attacks():
     g.begin(false)
-    var a:=face_foe('foe21',1,Vector2(.5,9.))
     var chooser=b.choir
+    var wild:Dictionary=b.enemy('foe0')
+    var home:Vector2=wild.home
+    # Shift only the territory in a clear part of the world to isolate
+    # the leash from terrain path-finding. Never reset the combat state.
+    locate(Vector2(.3,93.));wild.p=Vector2(.3,89.);wild.home=Vector2(.3,65.)
+    wild.angry=true;wild.memory=g.pos;wild.seek=2.;wild.charge=.81
+    b._hostile(wild,.05);g.life.sound_at(g.pos,16.,true)
+    check(wild.returning and wild.p.y<89. and not wild.angry and wild.charge==0. and wild.seek==0.,'spirits leave their quarry outside their clearing')
+    wild.p=Vector2(.3,70.);wild.vision=0.;b._hostile(wild,.05)
+    check(not wild.returning and not wild.angry,'only resume patrol inside the home radius')
+    wild.home=home
+    var a:=face_foe('foe21',1,Vector2(.5,9.))
     check(chooser.choose(a,2.)=='sweep' and chooser.choose(a,5.)=='rush' and chooser.choose(a,8.)=='bolt','tactics by range')
     a.soaked=1.;check(chooser.choose(a,5.)=='bolt','wet spirits cannot rush');a.soaked=.0
     a.velocity=Vector2(3.,0.);chooser.begin(a,5.3)
@@ -408,3 +432,10 @@ func attacks():
     check(b.orbs.size()==7 and a.echo<=0.,'two interleaved volleys')
     b.sigil_underfoot(a);b._wave(a);b.reset()
     check(not b.waves and not b.circles and not b.orbs,'no lingering effects on a room change')
+    # Killing the caster by returning a seal removes the *other* queued
+    # seal, too. Do not erase the current index again after the callback.
+    a=face_foe('lord',3,Vector2(0.,-17.))
+    var before:float=g.hp
+    a.hp=1.;b.sigil_underfoot(a);b.sigil_underfoot(a);b._wave(a)
+    b.start_ward();b._sigils(1.48);b._waves(.04)
+    check(g.flags.has('lord') and not b.circles and not b.waves and g.hp==before,'parry wins during overlapping royal effects')

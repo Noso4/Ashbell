@@ -17,6 +17,7 @@ const SIDES=[Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]
 
 func prepare(game):g=game;w=g.land
 func reset(a:Dictionary):
+    a.returning=false
     a.pattern=""
     a.previous=""
     a.turns=0
@@ -32,6 +33,28 @@ func reset(a:Dictionary):
     a.last_goal=a.p
     a.sweep=false
 
+# Outdoor spirits protect a particular clearing. When one has followed a
+# trail right out of it, a second, smaller radius prevents a twitchy turn
+# back to the same exact boundary. Neither decision reads a hidden player.
+func return_home(a:Dictionary,dt:float) -> bool:
+    var gap:float=a.p.distance_squared_to(a.home)
+    if not a.returning and gap>21.*21. and a.flinch<=0.:
+        interrupt(a)
+        a.angry=false;a.returning=true;a.clear=false
+        a.last=.0;a.seek=.0;a.notice=.0
+        a.memory=a.home;a.velocity=Vector2.ZERO
+        a.detour.clear();a.replan=.0
+    if not a.returning:return false
+    if gap<6.*6.:
+        a.returning=false;a.vision=.0
+        return false
+    a.glint=maxf(0.,a.glint-dt)
+    a.flinch=maxf(0.,a.flinch-dt)
+    a.swing=-1.
+    a.hp=minf(a.max,a.hp+2.7*dt)
+    step(a,a.home,2.15,dt)
+    return true
+
 func sight(a:Dictionary) -> bool:
     var height:float=(g.feet+g.eye_height())-w.ground(g.pos)
     var eye:float=1.48 if a.k!="lord" else 2.37
@@ -42,7 +65,7 @@ func signal_peers(a:Dictionary):
     # faction-wide combat switch. A wall or mist can block the warning.
     if a.k=="lord":return
     for peer in g.combat.units:
-        if peer.area!=a.area or peer.angry or not peer.alive or peer.id==a.id:continue
+        if peer.area!=a.area or peer.angry or peer.returning or not peer.alive or peer.id==a.id:continue
         if peer.p.distance_squared_to(a.p)>77. or not g.life.visible(a.p,peer.p):continue
         peer.memory=a.memory
         peer.seek=maxf(3.67,peer.seek)

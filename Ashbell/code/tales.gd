@@ -156,8 +156,16 @@ func dialogue(id:String):
         else:
             say("Мирена","Мы часто сидели здесь втроём. Я всё ещё помню цвет её волос. Скажи, как мы звали нашу дочь?",[["wrong","Лада"],["name_iva","Ива"],["wrong2","Марен"],["resume","Мне нужно подумать"]],id)
 
-        if g.flags.has("answered"):
+        if g.flags.has("recalled"):
+            body="Вот здесь я сидела, а здесь — Ива. Рукав он после этого велел зашить золотой нитью. Смеялся: мол, молоко я уже пролил, теперь очередь мёда."
+        elif g.flags.has("shared_memory"):
+            body="Оставлю окно открытым. Вдруг с улицы донесётся детский смех, и я узнаю её голос."
+        elif g.flags.has("answered"):
+            g.flags.recalled=true
             body="Сам вытер? Лучшим рукавом? Да, это он. Я всё боялась, что, когда верну память себе, у него ничего не останется. Спасибо, что спросил."
+        elif g.flags.has("royal_letter") and g.echoes.king_silent():
+            body="В замке так тихо. Слышно, как шуршат листья ивы в саду. Он не ответил, да?"
+            actions=[["share_memory","Нет. Но я помню ваш рассказ."],["resume","Вернусь позже."]]
         elif g.flags.has("mirror"):
             actions.insert(actions.size()-1,["royal_letter","Что король отдал колоколу?"])
         elif actions.size()<4:actions.insert(actions.size()-1,["frame","Как узнать, что случилось с королём?"])
@@ -282,8 +290,15 @@ func action(id:String):
         "royal_letter":
             if not g.flags.has("mirror"):return
             g.flags.royal_letter=true;g.dirty=true
-            say("Мирена","Вчерашний день. Мы втроём завтракали у окна, Ива пролила молоко. Он хотел вернуть это утро и запер нас в следующей ночи. Теперь я помню даже трещину на чашке. А он?",[["king_answer","Я спрошу его обо всём."],["resume","Я не могу обещать."]],"widow")
+            var answer:=["king_answer","Я спрошу его обо всём."]
+            if g.echoes.king_silent():answer=["share_memory","Я не успел спросить. Расскажешь мне?"]
+            say("Мирена","Вчерашний день. Мы втроём завтракали у окна, Ива пролила молоко. Он хотел вернуть это утро и запер нас в следующей ночи. Теперь я помню даже трещину на чашке. А он?",[answer,["resume","Я не могу обещать."]],"widow")
+        "share_memory":
+            if not g.flags.has("royal_letter") or not g.echoes.king_silent() or g.flags.has("answered"):return
+            g.flags.shared_memory=true;g.dirty=true
+            say("Мирена","Ива опустила палец в лужицу на столе и нарисовала нас троих. А я не дала вытереть стол. Хоть на минуту хотела сохранить рисунок. Теперь ты тоже знаешь, как всё было.",[["resume","Пусть останется у нас двоих."]],"widow")
         "king_answer":
+            if not g.flags.has("royal_letter") or g.echoes.king_silent():return
             g.flags.ask_king=true;g.dirty=true
             say("Мирена","Чтобы он ответил, понадобятся три камертона. Я бы спросила, кто тогда вытер со стола молоко. Если скажет, что я, значит, забыл.",[["v:contracts","Где искать камертоны?"],["resume","Я запомню"]],"widow")
         "king_memory":

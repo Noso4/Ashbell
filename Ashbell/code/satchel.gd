@@ -39,7 +39,7 @@ const ITEMS=[
 const FINDS={"kept_vow":5,"memory":2,"noble_box":2,"wind":3,"sky":3,"chest0":5,"stash_weaver":5,
     "stone":6,"crypt_box":6,"testified":7,"savva_done":7,"chest3":7,"stash_inn":9,
     "captain_key":9,"letter_delivered":10,"favour":10,"chest6":10,"crossed_water":11}
-const PRIZES={"royal_letter":19,"together":20,"met_rada":12,"met_savva":10,"met_mirena":12,"crossed_water":12,"heat":32,
+const PRIZES={"recalled":24,"shared_memory":12,"royal_letter":19,"together":20,"met_rada":12,"met_savva":10,"met_mirena":12,"crossed_water":12,"heat":32,
     "tide":32,"sky":32,"wind":48,"stone":48,"memory":48,"savva_done":46,"lord":83,
     "sold":45,"testified":55,"favour":25,"letter_delivered":36,"kept_vow":30,"sung":18}
 const KEYS={"time_key":"башня с часами","water_key":"лодочный сарай","captain_key":"решётка архива"}

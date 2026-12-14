@@ -426,7 +426,10 @@ func _game():
         _diamond(576,y+40,4,Color(GOLD,k))
     if g.echoes.near_bridge() and not g.prompt:
         _ribbon(576,490,487,53)
-        _text("Ответьте звоном  ·  колокол внизу" if g.pad.enabled else "R   Ответить звоном с середины моста",576,490,19,HONEY,true)
+        var hint:="Ответьте звоном  ·  колокол внизу" if g.pad.enabled else "R   Ответить звоном с середины моста"
+        if g.combat.wave_cd>0.:hint="Следующий звон через %d с"%ceili(g.combat.wave_cd)
+        elif g.mana<31.:hint="Для звона нужно 31 ед. света"
+        _text(hint,576,490,19,HONEY,true)
     if g.prompt:
         var label:String=g.houses.prompt_text(g.prompt)
         var w:=prompt_box().size.x
