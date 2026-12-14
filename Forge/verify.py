@@ -1,0 +1,72 @@
+"""Headless Godot smoke and system checks (Linux). No player save is used."""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--godot", default=os.getenv("GODOT", "godot"))
+    args = parser.parse_args()
+    if not sys.platform.startswith("linux"):
+        raise SystemExit("Use Linux to isolate the save directory via XDG_DATA_HOME.")
+    editor = shutil.which(args.godot)
+    if not editor:
+        raise SystemExit("Specify --godot /path/to/Godot_v4.4.1-stable_linux.x86_64")
+    exe = str(Path(editor).absolute())
+    with TemporaryDirectory(prefix="ashbell-test-") as tmp:
+        env = dict(os.environ, XDG_DATA_HOME=tmp, ASHBELL_SAVE_QA="1")
+        base = [exe, "--headless", "--path", str(ROOT / "Ashbell")]
+
+        def run(label, command, expected=None):
+            print(f"\n=== {label} ===", flush=True)
+            p = subprocess.run(
+                base + command,
+                env=env,
+                check=False,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                timeout=180,
+            )
+            text = p.stdout
+            # A shader or script error can appear even on a zero exit status.
+            if (
+                p.returncode
+                or re.search(r"ERROR:|^FAIL\b|Parse Error", text, re.MULTILINE)
+                or (expected and expected not in text)
+            ):
+                print(text)
+                raise SystemExit(f"Failed: {label}")
+            print(text.strip().splitlines()[-1] if text.strip() else "OK")
+
+        run("Import", ["--import"])
+        run(
+            "Core, doors, endings and projection",
+            ["-s", "../Forge/check.gd"],
+            "914 / 914  errors: 0",
+        )
+        scene = ["-s", "../Forge/systems.gd"]
+        run("Residents, weathering and contracts", scene, "501 / 501  errors: 0")
+        run("Store", scene + ["--", "store"], "2 / 2  errors: 0")
+        run("Cold restart", scene + ["--", "reload"], "6 / 6  errors: 0")
+        run(
+            "Stereo capture",
+            ["--audio-driver", "Dummy", "-s", "../Forge/panning.gd"],
+            "Panning checks 2/2",
+        )
+    print("\nAll suites passed. The isolated save has been removed.")
+
+
+if __name__ == "__main__":
+    main()
