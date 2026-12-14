@@ -5,12 +5,13 @@ extends RefCounted
 const Chart=preload("res://code/strata.gd")
 const WOMEN:=["Лея","Руна","Эрса","Айлин","Эльва","Ясна","Севера","Лада","Сибилла","Веста","Нива","Оса","Сольвейг","Тала","Злата","Марена"]
 const MEN:=["Олле","Берт","Ворон","Яр","Хольт","Осип","Дарен","Шафран","Мирт","Левко","Стах","Горис","Арден","Юст","Рябой","Назар"]
-const GIRLS:=["enna","dove","host_baker","host_tea","cherry","kus","host_pell","mint","lute","toma","widow","roadkeeper"]
-const BOYS:=["brin","theo","roan","ashore","host_pilot","iona","snail","miller","kar","scribe"]
-const GUARDS:=["watch","vela","ram","duty","fil","keeper"]
+const GIRLS:=["enna","dove","host_baker","host_tea","cherry","kus","host_pell","mint","lute","toma","widow","roadkeeper","leaf","soroka","veil"]
+const BOYS:=["brin","theo","roan","ashore","host_pilot","iona","snail","miller","kar","scribe","tollman","goldsmith","lecturer"]
+const GUARDS:=["watch","vela","ram","duty","fil","keeper","garnet","dusk"]
 const PLACES:={0:"Таверна «Сорочий двор»",1:"Глубокие казематы",2:"Склеп хора",3:"Зеркальный зал",4:"Затопленные штольни",5:"Склад лоцманов",6:"Костяные сады",10:"Пещера созвездий"}
 const OCT:=[Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT]
 var r:=RandomNumberGenerator.new()
+var detail:RandomNumberGenerator
 var s:Dictionary
 var plan:Dictionary
 var centre:Vector2
@@ -26,6 +27,8 @@ func _init(chart,plot:Dictionary,room:bool=false):
     code=("d" if room else "s")+s.id+"~"
     r=chart.random(s.cell,706 if room else 507)
     dress=s.style
+    # Dressing a facade must not shuffle residents, rewards or passages.
+    detail=chart.random(s.cell,1491 if room else 1490)
     plan={"site":s,"parts":{},"items":[],"lamps":[],"people":[],"foes":[],"walls":[],"tops":{},"wicks":[],"spins":[],"area":1 if room else 0,"id":code,"rooms":[],"links":{},"entrance":Vector2.ZERO,"depth":0,"landing":Vector2.ZERO}
 
 func dice(n:int) -> int:return r.randi()%n
@@ -73,14 +76,14 @@ func person(x:float,z:float,u:float,v:float,post_name:String,guard:=false,portra
     var female:=dice(2)==0
     var skin:String=portrait
     if skin.is_empty():skin=one(GUARDS) if guard else one(GIRLS if female else BOYS)
-    var really_female:=skin in GIRLS or skin=="vela"
+    var really_female:=skin in GIRLS or skin in ["vela","dusk"]
     var first:String=one(WOMEN if really_female else MEN)
     var path:=[centre+Vector2(x,z),centre+Vector2(u,v)]
     var start:Vector2=path[0];var end:Vector2=path[1]
     var route:=[start,start.lerp(end,.41),end]
     var late:=[end,start] if guard else [start,start.lerp(end,.32)]
     var id:="folk"+code+str(plan.people.size())
-    plan.people.append({"id":id,"model":skin,"name":first+", "+post_name,"trade":post_name,"site":s,"job":"guard" if guard else "pilot","style":3 if guard else (2 if really_female else 1),"zone":plan.area,"route":route,"late":late,"book":code,"verse":dice(7)})
+    plan.people.append({"id":id,"model":skin,"name":first+", "+post_name,"trade":post_name,"site":s,"job":"guard" if guard else "pilot","style":3 if guard else (2 if really_female else 1),"height":detail.randf_range(.967,1.043),"zone":plan.area,"route":route,"late":late,"book":code,"verse":dice(7)})
 
 func hostile(x:float,z:float,k:String=""):
     var id:="foe"+code+str(plan.foes.size())
@@ -112,7 +115,10 @@ func chest(x:float,z:float,angle:=.0):
 
 func home(x:float,z:float,turn:float,levels:int=1):
     var color:=dice(3)
-    for j in range(levels):add("gable"+str(color),x,z,(3.11+color*.64)*j,1.+.028*j,turn)
+    var gallery:bool=levels==2 and (s.bio in [2,5] or detail.randi()%5==0)
+    if gallery:add("court",x,z,.0,1.,turn)
+    else:
+        for j in range(levels):add("gable"+str(color),x,z,(3.11+color*.64)*j,1.+.028*j,turn)
     var sideways:=absf(sin(turn))>.8
     wall(x,z,3.084 if sideways else 4.067,4.067 if sideways else 3.084)
     var d:=Vector2(sin(turn),cos(turn))
@@ -120,6 +126,17 @@ func home(x:float,z:float,turn:float,levels:int=1):
     var a:=Vector2(x,z)+3.32*d-1.15*side
     add("lantern",a.x,a.y,1.76,.669,turn)
     light(a.x,a.y,2.08,6.52)
+    # Chimneys, herb garlands and planters vary independently of story rolls.
+    if detail.randi()%5!=0:
+        var b:=Vector2(x,z)+(3.49 if gallery else 3.28)*d+2.04*side
+        add("trellis",b.x,b.y,3.03+color*.581,detail.randf_range(.61,1.19),turn)
+        if detail.randi()%3==0:
+            b+=d*.51
+            add("coppervine",b.x,b.y,.0,.96,turn)
+            rail(b.x,b.y,.31,.0,.89)
+    if levels==2 and detail.randi()%2:
+        var b:=Vector2(x,z)+(3.61 if gallery else 3.32)*d-2.12*side
+        add("standard"+str(dress%3),b.x,b.y,2.64,.58,turn)
     for j in range(dice(3)+1):
         var b:=Vector2(x,z)+3.7*d+side*(3.215-.875*j)
         add("cask",b.x,b.y,.0,r.randf_range(.76,.96),r.randf())
@@ -130,7 +147,10 @@ func tent(x:float,z:float,turn:float):
     var side:=Vector2(d.y,-d.x)
     add("awning"+str(dress%2),x,z,.0,1.,turn)
     var a:=Vector2(x,z)+d*.85
-    add("counter",a.x,a.y,.0,1.,turn)
+    add("trestle",a.x,a.y,.0,1.,turn)
+    add("harvest" if x<.0 else "breadboard",a.x,a.y,1.002,1.,turn)
+    var eave:=Vector2(x,z)+d*1.79-.91*side
+    add("trellis",eave.x,eave.y,2.587,.471,turn)
     rail(a.x,a.y,.449 if absf(d.x)>.5 else 1.82,1.82 if absf(d.x)>.5 else .449,1.13)
     for i in [-1,1]:
         var p:Vector2=Vector2(x,z)+i*side*2.19+d*1.41
@@ -142,7 +162,8 @@ func tent(x:float,z:float,turn:float):
         add("cask",b.x,b.y,.0,.853)
     var b:=Vector2(x,z)+d*2.09-side*1.44
     var c:=b+side*3.1
-    person(b.x,b.y,c.x,c.y,"меняла",false,"enna" if x<0 else "roan")
+    var display:String=["leaf","mint","cherry"][dress%3] if x<0 else ["roan","goldsmith","host_baker"][dress%3]
+    person(b.x,b.y,c.x,c.y,"меняла",false,display)
 
 func keep(x:float,z:float,height:float,width:float,tip:=true):
     var ratio:=Vector3(width,height/12.,width)
@@ -150,8 +171,13 @@ func keep(x:float,z:float,height:float,width:float,tip:=true):
     wall(x,z,width*3.073)
     if tip:
         var spire:=r.randf_range(.96,1.36)*width
-        add("spire",x,z,height,1.,.0,Vector3(width,spire,width))
-        if dice(4)>0:add("pennon",x,z,height+12.1*spire,1.12*width,.21)
+        var roof:="spire"
+        if s.kind in [0,1,2,6]:
+            if dress==1 or (s.bio==1 and dress==4):roof="cupola"
+            elif dress==3 or (s.bio==2 and dress!=0):roof="diadem"
+        var collar:float={"cupola":9.,"diadem":7.16,"spire":12.1}[roof]
+        add(roof,x,z,height,1.,.0,Vector3(width,spire,width))
+        if dice(4)>0:add("pennon",x,z,height+collar*spire,1.12*width,.21)
     else:
         add("merlon",x,z,height,width)
         add("pennon",x,z,height+.64,width*1.38,.24)
@@ -166,23 +192,72 @@ func settlement():
     var spawn:bool=s.cell==Vector2i.ZERO
     # A clear north/south spine with an inn, stalls and staggered houses.
     var sign:=1 if dice(2) else -1
+    # The starting sightline is always walkable. Other towns branch into a
+    # covered yard, a clock court or an open cattle market on the far side.
+    var court:=dress if spawn else detail.randi()%4
+    var reverse:int=-1 if s.bio in [1,2,5] else 1
+    var wide:=dress in [0,3]
     for side in [-1,1]:
         for j in [-1,0,1]:
             if side==sign and j==0:continue
             if not spawn and dice(6)==0 and j!=1:continue
-            home(side*r.randf_range(11.88,14.25),j*10.91+r.randf_range(-1.05,1.05),-side*PI*.5,1+dice(2))
-        tent(side*6.74,side*6.44,-side*PI*.5)
+            if j==-1 and side==-sign and court==1:
+                keep(-sign*12.72,-11.61,19.1+detail.randf_range(0.,9.),1.11,true)
+                add("rosette",-sign*12.72,-8.33,11.89,.71)
+            elif j==-1 and court==2:
+                home(side*11.12,-13.35,.0,2)
+                add("arcade",side*11.21,-7.41,.0,.776)
+                for dx in [-1,1]:wall(side*11.21+dx*2.29,-7.41,.491)
+            elif j==1 and s.bio==5 and side==sign:
+                keep(side*13.38,11.71,16.57,1.18)
+                add("standard2",side*13.38,15.07,2.62,1.23)
+            else:
+                var pos:float=side*(r.randf_range(11.88,14.25)+(1.95 if wide else .0))
+                var rise:=1+dice(2)
+                home(pos,j*10.91+r.randf_range(-1.05,1.05),-side*PI*.5,2 if s.bio==2 else rise)
+        tent(side*(8.04 if wide else 6.74),side*6.44*reverse,-side*PI*.5)
         for j in [-1,1]:post(3.72*side,15.96*j,-side*1.57)
     # Walk into the two-storey common room, not just up to a facade.
     home(12.73*sign,-.46,0.,2)
-    doors(12.73*sign,2.81)
-    altar(-4.32,12.58)
-    chest(6.52,13.6,.14)
-    person(1.22,11.11,1.86,5.91,"летописец",false,"host_tea" if spawn else "")
+    doors(12.73*sign,3.02)
+    add("signet",10.32*sign,3.77,3.07,1.21)
+    add("trellis",15.01*sign,2.987,3.46,1.31)
+    if dress in [1,4]:
+        add("festoons",.0,1.24)
+        for side in [-1,1]:wall(5.1*side,1.24,.081)
+    if s.bio==2:
+        for side in [-1,1]:
+            add("antler",side*7.51,-15.78,-.16,.71)
+            wall(side*7.51,-15.78,1.43)
+    elif dress in [0,3]:
+        for side in [-1,1]:
+            add("pillar",side*6.32,-14.74,.0,1.,.0,Vector3(1.65,1.28,1.65))
+            wall(side*6.32,-14.74,.935)
+            add("saint" if dress==0 else "vigil",side*6.32,-14.74,7.29,4.81 if dress==0 else 1.02)
+    for turn in [-1,1]:
+        var xx:float=(6.62 if wide else 5.32)*turn
+        add("coppervine",xx,turn*3.36*reverse,.0,1.09)
+        rail(xx,3.36*turn*reverse,.35,.0,.67)
+    add("wagon",-6.68*reverse,15.04,.0,.82,-.126)
+    rail(-6.68*reverse,15.04,.715,.77,1.21)
+    if s.bio in [0,1]:
+        for side in [-1,1]:
+            # Put the arch across from each stall, never through its awning.
+            var z:float=-side*reverse*6.6
+            add("trellis",side*5.92,z+.14,7.91,1.67)
+            add("arcade",side*5.92,z,.0,.951,PI*.5)
+            for n in [-1,1]:wall(side*5.92,z+n*2.81,.755,.51)
+    altar(-4.32*reverse,9.68 if wide else 12.58)
+    chest(6.52*reverse,13.6,.14)
+    person(1.22,11.11,1.86,5.91,"летописец",false,("host_tea" if dress%2==0 else "lecturer") if spawn else "")
     person(-2.36,-12.1,-2.46,4.33,"дозор",true)
     if dice(2)>0:person(5.19,-4.61,6.18,-12.63,"гонец")
-    if not spawn or dress==2:add("arcade",.0,-16.9,.0,1.)
+    if court==3:
+        for j in [-1,1]:
+            add("wagon",j*8.4,-10.,.0,1.,PI)
+            rail(j*8.4,-10.,.879,.89,1.53)
     if not spawn or dress==2:
+        add("arcade",.0,-16.9,.0,1.)
         for side in [-1,1]:wall(2.97*side,-16.9,.56,1.08)
 
 func citadel():
@@ -191,7 +266,18 @@ func citadel():
     var size:=r.randf_range(8.21,11.04)
     var spires:=2+dice(2)
     var high:=r.randf_range(27.8,44.6)
-    keep(.0,-10.1,high,1.51,true)
+    if dress==1:
+        # Two great pendants with an open sky bridge instead of one spine.
+        for dx in [-1,1]:keep(5.1*dx,-12.11,high,1.24,true)
+        box(3,.0,-11.73,high*.693,8.53,3.23,3.92)
+        add("rosette",.0,-9.38,high*.693+1.54,1.13)
+    elif dress==3:
+        keep(.0,-10.1,high,1.98,true)
+        add("vigil",.0,-5.76,high+.8,2.16)
+        for a in [-1,1]:keep(a*14.8,-7.8,high*.76,1.04,true)
+    else:
+        keep(.0,-10.1,high,1.51,true)
+        if dress==4:add("celestial",.0,-5.66,high*.77,2.28)
     box(3,0,-4.7,-1.32,13.9,20.,7.9,true)
     for y in [.26,4.94,15.07,18.36]:box(14,0,-4.7,y,14.6,.47,8.47)
     add("rosette",0,-.54,10.7,1.39)
@@ -217,7 +303,17 @@ func citadel():
         add("obelisk",2.63*a,19.14,.0,1.21)
         wall(2.63*a,19.14,.79)
         home(a*12.86,5.04,-a*PI*.5)
+        add("standard"+str(dress%3),5.58*a,19.29,4.1,1.426)
+        add("standard"+str(dress%3),4.96*a,-.06,9.47,1.056)
+        add("trellis",a*11.41,17.14,7.03,1.94)
+        if dress in [1,3]:
+            add("arcade",a*11.74,16.4,8.23,1.,.0,Vector3(2.06,.97,1.2))
     add("arcade",0,16.5)
+    if dress in [0,2,4]:
+        add("vigil" if dress==4 else "celestial",.0,16.46,8.63,1.08)
+    else:
+        add("arcade",.0,16.63,8.21,1.,.0,Vector3(1.7,.984,1.17))
+        add("rosette",0,17.49,12.1,1.137)
     person(1.97,9.69,2.12,3.78,"кастелян",true)
     person(-5.36,6.3,-8.06,10.04,"переписчик")
     chest(-8.61,2.74)
@@ -240,8 +336,13 @@ func abbey():
                 add("window",side*9.61,z,.0,1.,-side*PI*.5)
                 wall(side*9.61,z,.32,1.71)
             if i%2==0:torch(side*5.1,z,true)
+        add("standard2",side*3.95,-3.29,2.84,.91)
+        add("votive",2.13*side,1.64,.0,1.05)
+        add("votive",2.45*side,1.17,.0,.88)
+        for q in range(length):add("trellis",4.96*side,1.3+q*5.92,6.521,1.74,PI*.5)
     altar(-10.68,-1.71)
-    person(-2.41,5.31,1.51,6.77,"певчий")
+    add("celestial",0,-7.49,roof+1.57,1.07)
+    person(-2.41,5.31,1.51,6.77,"хранительница хора",false,"veil")
     item("verse","Прочесть слова певчих",0,1.05,"voice",1.76)
     light(.0,1.14,1.11,-6.4)
     chest(12.77,1.71)
@@ -264,8 +365,12 @@ func starhouse():
     box(30,.0,-10.31,-1.64,8.41,7.47,3.71,true)
     add("orrery",.0,-10.31,5.91,1.48)
     doors(.0,-8.32)
-    person(-2.52,3.31,-.5,6.31,"звездочёт")
-    chest(2.04,-6.82)
+    for a in [-1,1]:
+        add("obelisk",a*3.51,-8.71,.0,2.243)
+        wall(a*3.51,-8.71,1.873)
+        add("standard1",a*3.51,-7.1,3.34)
+    person(-2.52,3.31,-.5,6.31,"звездочёт",false,"lecturer")
+    chest(1.23,-5.19)
 
 func pithead():
     var grave:bool=s.kind==6
@@ -274,9 +379,34 @@ func pithead():
     for i in range(11):
         var x:=r.randf_range(-5.41,5.41)
         var y:=r.randf_range(.5,1.3)
-        add("rune" if circle else ("obelisk" if grave else "quartz"),x,-6.62+r.randf_range(-1.73,1.42),5.16,y if grave else 2.*y,r.randf()*6.)
+        var z:float=-6.62+r.randf_range(-1.73,1.42)
+        var spin:=r.randf()*6.
+        if grave:add("obelisk",x,z,5.16,y,spin)
+        elif not circle:add("quartz",x,z,5.16,1.66*y,spin)
     doors(.0,-3.14)
-    if grave:add("saint",.0,-4.33,5.58,6.91)
+    if grave:
+        add("saint",.0,-4.33,5.58,8.31)
+        for a in [-1,1]:
+            add("trellis",3.97*a,-3.,4.89,1.263)
+            keep(a*6.71,-5.21,8.6+detail.randf_range(0.,6.4),.61)
+            add("standard0",a*6.71,-3.24,1.28)
+        add("vigil",0.,-8.09,4.87,2.57)
+    elif circle:
+        add("celestial",.0,-6.31,5.62,1.96)
+        for a in [-1,1]:
+            add("pillar",4.11*a,-4.32,.0,1.,.0,Vector3(2.93,2.19,2.93))
+            add("quartz",4.11*a,-4.32,12.96,3.32)
+            add("standard1",4.11*a,-2.24,4.11)
+        add("arcade",.0,-2.96)
+    else:
+        add("pitframe",.0,-2.48)
+        add("pitwheel",.0,-.99)
+        for a in [-1,1]:
+            wall(2.78*a,-2.48,.231,1.01)
+            add("wagon",3.11*a,3.21,.0,1.231,.18*a)
+            rail(3.11*a,3.21,1.,1.07,1.86)
+            box(23,.768*a,4.66,.014,.087,.092,13.78)
+        for i in range(16):box(26,0.,-1.41+i*.79,.002,2.17,.057,.173)
     for a in [-1,1]:
         if grave:
             for j in range(3):
@@ -291,8 +421,18 @@ func pithead():
             for j in range(6):
                 var x:float=a*(6.12+sin(j*2.3)*2.13)
                 var z:=j*3.49-8.1
-                add("rune" if circle else "quartz",x,z,-.22,r.randf_range(.73,2.42) if circle else r.randf_range(1.12,3.31),r.randf())
-                wall(x,z,.559)
+                var q:=r.randf_range(.73,2.42) if circle else r.randf_range(1.12,3.31)
+                var turn:=r.randf()
+                if circle:
+                    var angle:float=(j+.374)*PI/6.
+                    x=a*10.27*sin(angle);z=-10.27*cos(angle)
+                    add("rune",x,z,-.49,q,PI-angle*a)
+                    add("votive",x*.784,z*.784,.0,.76)
+                elif j%2:
+                    add("quartz",x,z,-.19,q*.827,turn)
+                else:
+                    add("obelisk",x,z,-.83,q*.452,turn)
+                wall(x,z,.53*q if circle else .84)
         torch(2.34*a,6.26,not grave)
     chest(-2.69,-1.71)
     hostile(-1.23,4.67,"moth" if circle else "revenant")
@@ -300,7 +440,12 @@ func pithead():
 
 func harbour():
     home(-9.71,-7.,.0,2)
-    doors(-9.71,-3.76)
+    add("signet",-7.33,-2.67,2.94,1.19)
+    add("ferry",-8.57,24.08,-base,1.,.041)
+    add("festoons",.0,8.01,.0,.849)
+    for q in [-1,1]:wall(q*4.33,8.01,.071)
+    for j in range(3):rail(-8.57,21.25+2.71*j,1.4,1.477,7.99)
+    doors(-9.71,-3.46)
     home(9.79,-8.44,.0)
     tent(6.97,3.84,PI)
     for j in range(2):
@@ -334,6 +479,11 @@ func crossing():
             wall(x+side*2.94,.0,.576,1.04)
             box(3,x+side*2.94,0,-16.,1.01,16.,1.61)
         if i%2==0:torch(x-1.33,2.31)
+    box(3,0.,.0,8.43,49.72,1.69,2.43)
+    box(14,0.,.0,9.89,49.84,.58,2.77)
+    for x in range(-3,4):
+        add("arcade",x*6.13,.0,10.47,1.,.0,Vector3(1.04,.61,.81))
+        if x%2:add("standard"+str(dress%3),x*6.13,1.42,5.41,.72)
     for side in [-1,1]:keep(side*24.9,.0,18.+dice(17),.754)
     chest(-2.51,-4.7)
     person(1.3,5.71,1.31,-3.88,"мостовщик")
@@ -347,6 +497,11 @@ func mill():
         plan.spins.append(at(x,z+2.31,h*.631))
         for n in range(3):add("cask",x-1+n,z+2.71)
     altar(.0,-5.41)
+    add("wagon",-2.73,9.41,.0,1.,.71)
+    rail(-2.73,9.41,1.01,1.13,1.62)
+    add("trestle",6.8,11.95,.0,1.)
+    add("breadboard",6.8,11.95,1.0)
+    rail(6.8,11.95,1.93,.48,1.1)
     chest(4.71,10.71)
     person(1.72,5.71,2.62,-9.73,"мельник",false,"miller")
 
@@ -364,6 +519,16 @@ func build() -> Dictionary:
         5:harbour()
         7:crossing()
         8:
+            if s.bio==2:
+                add("antler",-5.22,-3.74,-.183,.74)
+                wall(-5.22,-3.74,1.56)
+            elif dress in [1,4]:
+                add("wagon",4.341,1.72,.0,1.,-.17)
+                rail(4.341,1.72,.831,.94,1.63)
+                person(2.36,.81,1.88,3.51,"караванщик",false,"tollman")
+            elif s.bio in [4,5]:
+                add("vigil",3.94,-3.51,.0,1.11)
+                wall(3.94,-3.51,.84)
             if dress%2:altar(.0,.0)
             else:
                 add("rune",-3.6,.0,.0,1.21)
@@ -400,12 +565,28 @@ func tavern():
     exit_door(d-.25)
     for i in range(3):
         var x:float=(i-1)*3.99
-        add("counter",x,-d+3.91)
+        add("trestle" if i==1 else "counter",x,-d+3.91)
         rail(x,-d+3.91,1.96,.424,1.13)
-        add("votive",x+1.64,-d+3.75,1.,.62)
-        light(x+1.54,-d+3.73,1.82,6.34)
-        add("bookcase",x,-d+.627)
-        wall(x,-d+.627,1.13,.326)
+        if i!=1:add("votive",x+1.59,-d+3.75,1.,.62)
+        else:
+            for j in [0,1,2]:
+                add("wine" if j!=2 else "water",-.749-j*.36,-d+4.13-.15*(j%2),1.,.73+.19*j,.47*j)
+            add("votive",.821,-d+3.99,1.,.68)
+            add("votive",1.26,-d+3.79,1.,.429)
+            add("cordials",1.49,-d+4.14,1.,.61)
+            light(.816,-d+4.11,1.59,3.63)
+        light(x+1.54,-d+3.73,1.82,4.17)
+        if i==1:
+            add("taproom",x,-d+1.13)
+            add("standard"+str(dress%3),.0,-d+.44,2.215,.523)
+            rail(x,-d+.627,1.67,.56,2.33)
+        else:
+            add("bookcase",x,-d+.627)
+            wall(x,-d+.627,1.13,.326)
+        for sign in [-1,1]:
+            add("trellis",x+sign*.884,-d+1.39,detail.randf_range(3.17,4.11),detail.randf_range(.72,1.3))
+        add("cordials",x,-d+1.15,2.32)
+        box(26,x,-d+1.03,2.236,3.8,.11,.68)
         for k in [-1,1]:
             add("cask",x+1.54*k,-d+.721)
             wall(x+1.54*k,-d+.721,.471)
@@ -418,9 +599,14 @@ func tavern():
             add("cask",6.44*side,2.07+j*1.39,.0,.67)
             wall(6.44*side,2.07+j*1.39,.35)
         torch(side*3.73,d-1.41)
-        light(side*3.46,2.8,2.71,7.)
-    person(-.13,-d+2.91,.21,-d+2.83,"трактирщик",false,"enna" if dress%2 else "host_baker")
-    plan.people.back().host=true
+        light(side*3.46,2.8,2.71,5.17)
+        add("coppervine",(w-1.43)*side,-d+1.03,.0,1.6)
+        add("standard"+str(dress%3),side*(w-.453),1.73,1.42,.563,-side*PI*.5)
+        add("trellis",side*(w-.531),-1.51,3.62,.88,-side*PI*.5)
+        light(3.73*side,-d+1.64,2.71,-5.31)
+        add("cordials",4.47*side,3.01,.91,.87,side*PI*.5)
+    person(-.13,-d+2.91,.21,-d+2.83,"хозяйка таверны",false,"soroka" if s.kind==0 or dress%2 else "enna")
+    plan.people.back().host=true;plan.people.back().height=1.064
     person(2.79,2.54,2.98,-d+6.32,"меняла")
     person(-2.68,4.62,-2.19,.44,"рудокоп")
     item("haven","Передохнуть у огня",-3.71,d-2.19,"",1.)
@@ -510,7 +696,16 @@ func crypt():
         torch(x+3.74,z-2.66,cold)
         if c==end:
             item("verse","Услышать память места",x,z-1.77,"voice",2.74)
-            add("orrery" if s.kind==3 else "saint",x,z-4.31,.0,1.08 if s.kind==3 else 4.83)
+            # A different heart for each kind of underground site.
+            var relic:String={1:"vigil",2:"saint",3:"orrery",4:"pitwheel",6:"saint",10:"celestial"}[int(s.kind)]
+            var size:float={1:1.12,2:5.63,3:1.04,4:1.34,6:4.91,10:1.07}[int(s.kind)]
+            add(relic,x,z-4.83,-5.48 if s.kind==4 else .0,size)
+            if s.kind==6:add("vigil",x,z-5.37,.0,1.08)
+            for j in [-1,1]:
+                add("votive",x+1.71*j,z-2.74,.0,.774)
+                add("votive",x+1.61*j,z-3.57,.0,.59)
+                if s.kind!=4:add("standard"+str(dress%3),x+j*3.49,z-3.79,1.52,.769)
+                else:add("wagon",x+j*3.29,z-3.97,.0,.576,.29*j)
             light(x,z-2.77,3.11,-12.21)
             chest(x-2.23,z-1.33)
             hostile(x+1.41,z+1.81,"lord" if s.kind==1 else "revenant")
@@ -524,5 +719,30 @@ func crypt():
             if dice(4)==0 or (doors_idx[c] in [1,2,4,8]):chest(x-2.76,z-.91)
             elif dice(3)==0:item("herb","Звездоцвет",x-2.,z+.8,"balsam",.92)
             else:
-                add("sarcophagus",x-2.35,z-2.12)
+                if s.kind==4:add("wagon",x-2.35,z-2.12,.0,.81)
+                elif s.kind==10:add("rune",x-2.35,z-2.12,.0,.97)
+                else:add("sarcophagus",x-2.35,z-2.12)
                 wall(x-2.35,z-2.12,.694,1.32)
+        if s.kind==4:
+            for j in [-1,1]:
+                # Shore the ceiling without putting a support in the
+                # centre line of any east/west passage.
+                for sign in [-1,1]:
+                    box(26,x+3.04*j,z+3.94*sign,.0,.37,high,.49)
+                    wall(x+3.04*j,z+3.94*sign,.184,.241)
+                box(25,x,z+3.94*j,high-.55,11.63,.53,.572)
+        if s.kind in [1,2] and detail.randi()%3:
+            var j:=detail.randi()%4
+            var dir:Vector2=OCT[j]
+            if not (doors_idx[c]&(1<<j)) and not (c==first and j==2):
+                for sign in [-1,1]:
+                    var at_wall:Vector2=Vector2(x,z)+dir*5.53+Vector2(dir.y,-dir.x)*sign*2.48
+                    add("standard"+str(dress%3),at_wall.x,at_wall.y,1.25,.778,-j*PI*.5)
+        if s.kind==4:
+            for j in [-1,1]:box(23,x+j*.757,z,.007,.11,.044,12.)
+            for i in range(8):box(26,x,z-5.35+i*1.5,.004,2.,.036,.18)
+        elif s.kind==6:
+            for j in [-1,1]:
+                add("votive",x-3.16,z+3.17*j,.0,.937)
+                add("trellis",x-4.03,z+3.92*j,4.46,1.28)
+        elif s.kind==10 and c!=end:add("celestial",x,z,high-2.33,.341)

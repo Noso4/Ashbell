@@ -188,6 +188,190 @@ def tailor(m, scale, enemy):
     m.faces = [(points[i], ink, aux) for i, (_, ink, aux) in enumerate(m.faces)]
 
 
+# The eight new trades use the same pivots, but get their own cuts. Keep
+# this list separate from the census of the original thirty-one Veyrans.
+PATTERNS = {
+    "soroka": (2, (0, 0, 2)),  # a wreath of winter berries
+    "goldsmith": (1, (14, 3, 1)),  # amber eyeglasses, turned-up cap
+    "leaf": (2, (8, 2, 1)),  # herbs and green glass
+    "veil": (5, (7, 4, 2)),  # silver tears and a fan of pins
+    "lecturer": (1, (10, 5, 1)),  # a star chart on a violet cap
+    "dusk": (3, (6, 3, 2)),  # sabre-winged visor
+    "garnet": (3, (11, 1, 0)),  # swept bronze crown
+    "tollman": (4, (13, 0, 0)),  # oiled apron, crossed lacings
+}
+
+
+def finery(m, key, coat, hair):
+    if key not in PATTERNS:
+        return
+    m.joint = 0
+    clasp = GILT if key not in ("veil", "dusk") else FROST
+    if key in ("soroka", "leaf", "tollman"):
+        # A laced, leather plastron and squared apron over the skirt.
+        bib = "e8c68d" if key == "soroka" else ("925033" if key == "tollman" else "497339")
+        m.layers(
+            [
+                (0.49, 0.112, 0.025, 0, 0.085),
+                (0.531, 0.119, 0.029, 0, 0.081),
+                (0.648, 0.129, 0.034, 0, 0.089),
+                (0.681, 0.119, 0.026, 0, 0.093),
+            ],
+            [BOOT, "78332b", bib],
+            10,
+        )
+        for side in [-1, 1]:
+            m.vane(
+                (side * 0.136, 0.724, 0.102),
+                (side * 0.039, 0.608, 0.137),
+                0.043,
+                0.017,
+                MILK,
+            )
+            for j in range(4):
+                h = 0.518 + 0.024 * j
+                m.span(
+                    V(0.039 * side, h, 0.113),
+                    V(-0.039 * side, h + 0.023, 0.126),
+                    0.0045,
+                    clasp,
+                )
+            m.stone(V(0.108 * side, 0.561, 0.111), 0.012, 0.013, 0.018, BRONZE)
+    if key in ("veil", "lecturer", "goldsmith"):
+        for i in range(15):
+            a = (i - 7) / 7
+            m.stone(
+                V(0.171 * a, 0.568 + 0.132 * a * a, 0.129 - 0.044 * a * a),
+                0.011,
+                0.023 if not i % 3 else 0.012,
+                0.013,
+                clasp,
+            )
+        m.stone(V(0, 0.545, 0.128), 0.033, 0.051, 0.019, WINE if key == "veil" else TEAR)
+    m.joint = 3
+    if key in ("soroka", "leaf"):
+        for i in range(13):
+            d = direction(i * TAU / 13.0)
+            v = direction(i * TAU / 13.0 + pi * 0.5)
+            root = d * 0.112 + Y * (0.958 - 0.014 * cos(i * 2.418))
+            m.vane(
+                root - v * 0.058,
+                root + v * 0.071 + d * 0.027 + Y * 0.024,
+                0.031,
+                0.032,
+                "2b784a" if i % 2 else "597536",
+            )
+            m.stone(
+                root + d * 0.021 + Y * 0.011,
+                0.019,
+                0.02,
+                0.021,
+                "be3333" if key == "soroka" else MILK,
+            )
+        for side in [-1, 1]:
+            for i in range(6):
+                x = side * (0.107 + 0.023 * cos(i * 1.24) + 0.008 * sin(i * 2.31))
+                m.stone(
+                    V(x, 0.867 - 0.041 * i, 0.068 + 0.013 * i),
+                    0.026,
+                    0.064,
+                    0.023,
+                    hair[3 + (i % 2)],
+                    6,
+                )
+            m.vane(
+                V(0.12 * side, 0.912, 0.076),
+                V(0.105 * side, 0.756, 0.108),
+                0.021,
+                0.027,
+                hair[4],
+            )
+        m.stone(V(0.091, 0.903, 0.079), 0.031, 0.029, 0.031, LIGHT)
+        # The raised glasses line on a shopkeeper's apron stays still as
+        # her head turns. Each cuff moves with its own forearm.
+        for side in [-1, 1]:
+            m.joint = side
+            m.layers(
+                [
+                    (0.46, 0.063, 0.054, side * 0.179, 0.091),
+                    (0.486, 0.071, 0.063, side * 0.179, 0.077),
+                    (0.52, 0.066, 0.056, side * 0.179, 0.038),
+                ],
+                [MILK, "f4dab3"],
+                8,
+            )
+    elif key in ("lecturer", "goldsmith"):
+        m.layers(
+            [
+                (0.912, 0.151, 0.147),
+                (0.923, 0.192, 0.181),
+                (0.937, 0.179, 0.18),
+                (0.951, 0.124, 0.13),
+                (0.996, 0.089, 0.091),
+                (1.055, 0.049, 0.063, 0.047, -0.068),
+                (1.076, 0.022, 0.027, 0.093, -0.118),
+            ],
+            [BOOT, clasp, coat[3], coat[1], coat[4], coat[2]],
+            12,
+        )
+        for i in range(7):
+            d = direction(i * 0.46 - 1.38)
+            m.stone(Y * 0.967 + d * 0.119, 0.009, 0.02, 0.009, LIGHT)
+        m.vane(
+            (-0.106, 0.93, 0.067),
+            (-0.213, 1.17, -0.19),
+            0.049,
+            0.023,
+            "b55237" if key == "goldsmith" else TEAR,
+        )
+        for i in range(12):
+            a, b = [j * pi / 6 for j in (i, i + 1)]
+            v = V(0.041, 0.847, 0.134)
+            m.span(
+                v + 0.035 * (X * cos(a) + Y * sin(a)),
+                v + 0.035 * (X * cos(b) + Y * sin(b)),
+                0.0047,
+                clasp,
+            )
+        m.cord(
+            [
+                (0.076, 0.842, 0.135),
+                (0.129, 0.79, 0.085),
+                (0.123, 0.726, 0.061),
+                (0.094, 0.677, 0.1),
+            ],
+            0.004,
+            clasp,
+        )
+    elif key in ("dusk", "garnet", "veil"):
+        for side in [-1, 1]:
+            for j in range(3):
+                m.vane(
+                    (side * 0.083, 0.908, 0.027),
+                    (side * (0.15 + 0.029 * j), 1.128 - 0.053 * j, -0.114),
+                    0.037,
+                    0.024,
+                    clasp,
+                )
+            m.vane(
+                (0.125 * side, 0.903, 0.065),
+                (0.061 * side, 0.756, 0.133),
+                0.039,
+                0.014,
+                SILVER if key == "dusk" else BRONZE,
+            )
+            for i in range(4):
+                m.stone(
+                    V(side * (0.046 + 0.011 * i), 0.843 - 0.016 * i, 0.121),
+                    0.006,
+                    0.009,
+                    0.004,
+                    TEAR if key == "veil" else LIGHT,
+                )
+        m.vane((0, 0.951, 0.131), (0, 0.812, 0.157), 0.027, 0.017, clasp)
+    m.joint = 0
+
+
 def sitter(key, style=0):
     m = Effigy(key, 18, 71)
     keeper = key == "roadkeeper"
@@ -199,8 +383,8 @@ def sitter(key, style=0):
     guard = not enemy and style == 3
     long_dress = bride or style in (0, 2, 5)
     beard = smith or (style in (1, 4) and key not in ("roan", "brin"))
-    if key in livery:
-        cols = swatch(livery[key])
+    if key in livery or key in PATTERNS:
+        cols = swatch(livery[key] if key in livery else PATTERNS[key][1])
         coat, hair, flesh = cols[:7], cols[7:14], cols[14:]
     else:
         coat = (
@@ -222,9 +406,9 @@ def sitter(key, style=0):
             if bride
             else "220d1d 462236 8e4230 b96243 e58958 ffb878 ffd7a7"
         ).split()
-    # A different cut, fastener and hair part for each of the thirty-one sitters.
+    # A different cut, fastener and hair part for each of the sitters.
     cut = sum((k + 1) * ord(c) for k, c in enumerate(key))
-    if key in ("enna", "host_tea", "mint"):
+    if key in ("enna", "host_tea", "mint", "soroka"):
         hair = "291431 55182e 791d2d a03126 ce4931 ed823d ffce78".split()
     piping = FROST if bride or style == 5 else GILT
     for s in (-1, 1):
@@ -648,6 +832,7 @@ def sitter(key, style=0):
             m.vane((-0.079, 0.921, 0.077), (-0.152, 1.039, -0.049), 0.026, 0.012, LIGHT)
 
     if not enemy:
+        finery(m, key, coat, hair)
         keepsake(m, key, coat[4])
     scale = (1.107 if guard or smith else 0.966) + ((cut % 5) - 2) * 0.025
     tailor(m, scale, enemy)
@@ -919,6 +1104,8 @@ def make(people):
         sitter(a["id"], a["style"])
     for k, style in [("roadkeeper", 0), ("miller", 1), ("widow", 0), ("lord", 3), ("revenant", 5)]:
         sitter(k, style)
+    for key, (style, _) in PATTERNS.items():
+        sitter(key, style)
     flyers()
     angel()
     sundries()

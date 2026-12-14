@@ -39,6 +39,7 @@ func enlist(src:Dictionary) -> Dictionary:
     a.day=_points(src.route)
     a.night=_points(src.late)
     a.high=[1.79,1.87,1.69,1.93,1.82,1.74][a.style]
+    a.high*=float(src.get("height",1.))
     a.node=w.performer(costume,Vector3.ZERO,a.high,a.zone)
     a.shadow=w.shadow_marker(Vector3.ZERO,1.24,a.zone)
     a.salt=(posmod(a.id.hash(),20) if w.frontier else people.size())*.374

@@ -412,6 +412,9 @@ def curios():
 
 
 def make():
+    import fair
+
+    fair.make()
     masonry()
     street()
     curios()

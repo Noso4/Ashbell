@@ -95,6 +95,7 @@ func _terrain(t:Dictionary,order:PackedInt32Array) -> ArrayMesh:
     arrays[Mesh.ARRAY_VERTEX]=t.v
     arrays[Mesh.ARRAY_TEX_UV]=t.ink
     arrays[Mesh.ARRAY_TEX_UV2]=t.hue
+    if not t.paving.is_empty():arrays[Mesh.ARRAY_COLOR]=t.paving
     arrays[Mesh.ARRAY_INDEX]=order
     var mesh:=ArrayMesh.new()
     mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
@@ -146,6 +147,7 @@ func _square(c:Vector2i):
     for i in range(2401):height[i]=t.v[i].y
     var im:=Image.create_from_data(49,49,false,Image.FORMAT_RF,height.to_byte_array())
     im.convert(Image.FORMAT_RH);lot.plate=im
+    _spurs(lot,t)
     _root(lot)
     lot.sod=null
     lot.root.position=Vector3((c.x-origin.x)*96.,.0,(c.y-origin.y)*96.)
@@ -168,6 +170,32 @@ func _sharpen(lot:Dictionary,edge:int):
     elif edge>2 and lot.sod!=null:
         lot.sod.queue_free();lot.sod=null;lot.progress=0;lot.beds.clear()
 
+# Rock shelves in the high country. Four separate attempts per summit;
+# none permitted on a trail, in a town, in a harbour or on the tile join.
+func _spurs(lot:Dictionary,t:Dictionary):
+    var site:Dictionary=lot.site
+    if site.kind==5:return
+    var r:RandomNumberGenerator=chart.random(site.cell,1454)
+    var key:String=["scree","mesa","serac","scree","mesa","scree"][site.bio]
+    for x in [-1,1]:
+        for z in [-1,1]:
+            if r.randi()%5==0:continue
+            var best:=10. if site.bio in [2,4,5] else 19.
+            var point:=Vector2.ZERO
+            for pick in range(4):
+                var p:=Vector2(x*r.randf_range(24.,39.5),z*r.randf_range(26.,39.5))
+                var gap:Vector2=abs(p-site.p)
+                if maxf(gap.x,gap.y)<site.pad+7.5 or Chart.tone(t,p).x>.02:continue
+                var h:=Chart.sample(t,p)
+                if h<=best:continue
+                best=h;point=p
+            if point==Vector2.ZERO:continue
+            var bulk:=r.randf_range(.71,1.42)
+            var h:=r.randf_range(.64,1.62)
+            var tr:=Transform3D(Basis(Vector3.UP,r.randf_range(.0,TAU)).scaled(Vector3(bulk,h,bulk)),Vector3(point.x,best-1.61,point.y))
+            lot.parts.get_or_add(key,[]).append(tr)
+            lot.walls.append(Vector4(point.x,point.y,3.61*bulk,.0))
+
 func _woods(lot:Dictionary):
     var site:Dictionary=lot.site
     var r:RandomNumberGenerator=chart.random(site.cell,181)
@@ -178,6 +206,8 @@ func _woods(lot:Dictionary):
         var a:=p-Vector2(site.p)
         if maxf(absf(a.x),absf(a.y))<site.pad+1.6 or Chart.tone(lot.field,p).x>.05:continue
         if site.cell==Vector2i.ZERO and absf(p.x)<10.7:continue
+        if site.cell==Vector2i.UP and p.y>13. and absf(p.x-site.p.x*.63)<9.4:continue
+        if site.kind==5 and a.y>12. and a.x> -16. and a.x< -1.:continue
         if site.kind==7 and absf(a.y)<3.48:continue
         var h:=Chart.sample(lot.field,p)
         var stone:=j>=tries+37
@@ -197,7 +227,10 @@ func _woods(lot:Dictionary):
         var aspect:=Vector3.ONE if stone or shrub else Vector3(1.14,1.39+.18*sin(p.x*.521),1.14)
         var tr:=Transform3D(Basis(Vector3.UP,angle).scaled(aspect*size),Vector3(p.x,h-(.11 if stone or shrub else .24),p.y))
         lot.grove.append([FOREST[id],tr,Color(pigment/16.,r.randf(),0.,1.),size])
-        if not stone and not shrub:lot.walls.append(Vector4(p.x,p.y,.311*size,.0))
+        if not stone and not shrub:lot.walls.append(Vector4(p.x,p.y,(.443 if id in [2,3] else .68)*size,.0))
+        elif stone and size>1.74:
+            var ridge:=Vector4(p.x,p.y,.441*size,.0)
+            lot.walls.append(ridge);lot.tops[ridge]=h+.84*size
 
 func _meadow(lot:Dictionary,strip:=-1):
     if lot.sod==null:

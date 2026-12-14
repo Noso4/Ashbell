@@ -5,7 +5,9 @@ extends RefCounted
 const ROOT="user://marches/"
 const FORMAT=1
 const Chart=preload("res://code/strata.gd")
+const Builder=preload("res://code/architect.gd")
 const ROWS=4
+const LATIN=["1234567890-","QWERTYUIOP","ASDFGHJKL","ZXCVBNM_./"]
 const LETTERS=["1234567890","ЙЦУКЕНГШЩЗХЪ","ФЫВАПРОЛДЖЭ","ЯЧСМИТЬБЮЁ"]
 var g
 var rows:=[]
@@ -13,6 +15,11 @@ var page:=0
 var current:=-1
 var draft:=["",""]
 var field:=-1
+var lower:=false
+var latin:=false
+var preview:Dictionary={}
+var preview_seed:=""
+var suggested:=""
 var untouched:=true
 var warning:=""
 var serial:=0
@@ -70,8 +77,11 @@ func scan():
         if not data:
             warning="Не удалось прочесть мир №%d. Его файлы оставлены на месте."%id
             continue
-        var location:Dictionary=Chart.new(data.word).site(Chart.parse(data.address))
-        rows.append({"id":id,"title":data.title,"word":data.word,"time":data.hero.get("elapsed",.0),"count":data.opened.size(),"place":location.title,"bio":location.bio,"underground":data.get("under",false),"stamp":data.get("stamp",0)})
+        var chart:=Chart.new(data.word)
+        var layer:String=data.get("under","")
+        var location:Dictionary=chart.site(Chart.parse(layer if layer else data.address))
+        var label:String=Builder.PLACES.get(location.kind,location.title) if layer else location.title
+        rows.append({"id":id,"title":data.title,"word":data.word,"time":data.hero.get("elapsed",.0),"count":data.opened.size(),"place":label,"bio":location.bio,"stamp":data.get("stamp",0)})
     rows.sort_custom(func(a,b):return a.stamp>b.stamp if a.stamp!=b.stamp else a.id>b.id)
     page=clampi(page,0,pages()-1)
 
@@ -96,10 +106,18 @@ func write(data:Dictionary) -> bool:
     serial+=1;side=k
     return true
 
+func _preview():
+    var rune:String=draft[1].strip_edges()
+    if rune==preview_seed and preview:return
+    preview_seed=rune
+    preview={} if rune.is_empty() else Chart.new(rune).site(Vector2i.ZERO)
+    if preview and draft[0]==suggested:
+        suggested="Край "+preview.name
+        draft[0]=suggested
+
 func _shuffle():
-    var rune:=str(randi()%90000000+10000000)
-    var start:Dictionary=Chart.new(rune).site(Vector2i.ZERO)
-    draft=["Край "+start.name,rune]
+    draft[1]=str(randi()%90000000+10000000)
+    _preview()
     field=-1;untouched=true
 
 func open(id:int):
@@ -150,8 +168,8 @@ func typed(event:InputEventKey) -> bool:
     if field<0:return false
     var key:=event.keycode if event.keycode else event.physical_keycode
     match key:
-        KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER:field=-1;g.ui.reset_focus()
-        KEY_TAB:field=1-field;untouched=true
+        KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER:action("w:done")
+        KEY_TAB:action("w:field:"+str(1-field))
         KEY_BACKSPACE,KEY_DELETE:
             draft[field]="" if untouched else draft[field].left(-1)
             untouched=false
@@ -166,11 +184,17 @@ func action(cmd:String):
     match k:
         "list":enter()
         "prev","next":page=posmod(page+(-1 if k=="prev" else 1),pages());g.ui.reset_focus()
-        "new":_shuffle();g.menu("genesis")
+        "new":
+            draft=["",""];suggested="";preview={};lower=false;latin=false
+            _shuffle();g.menu("genesis")
         "shuffle":_shuffle();g.ui.reset_focus()
         "create":create(draft[0],draft[1])
         "open":open(int(option))
-        "field":field=int(option);untouched=true;g.ui.reset_focus()
+        "field":
+            _preview();field=int(option);untouched=true;lower=false
+            g.ui.reset_focus();g.ui.selected=field
+        "latin":latin=not latin;g.ui.reset_focus();g.ui.selected=field
+        "case":lower=not lower;g.ui.reset_focus();g.ui.selected=field
         "char":
             if field>=0:_input_char(option)
         "space":
@@ -179,7 +203,7 @@ func action(cmd:String):
             if field>=0:
                 draft[field]="" if untouched else draft[field].left(-1)
                 untouched=false
-        "done":field=-1;g.ui.reset_focus()
+        "done":field=-1;_preview();g.ui.reset_focus()
         "hide":
             for row in rows:
                 if row.id==int(option):selected=row;g.menu("shelve");return
@@ -232,7 +256,7 @@ func draw(u):
         u._diamond(202,y,21.,tint,false);u._star(202,y,10.,tint)
         u._text(row.title,243,y-12,27,u.HONEY,false,u.BOOK,0,352)
         u._text("Зерно: "+row.word,605,y-12,16,u.MUTED,false,u.FACE,0.,268.)
-        var where:String="Под землёй" if row.underground else row.place
+        var where:String=row.place
         u._text(("Здесь сейчас   ·   " if active else "")+where+"   ·   Мест: %d   ·   %d мин"%[row.count,int(row.time/60.)],243,y+15,16,u.PAPER,false,u.FACE,0,630.)
         if not active:u._button("w:hide:"+str(row.id),"Архив",943,y,78,47,2,16)
     if pages()>1:
@@ -251,15 +275,21 @@ func _editor(u):
         u._button("w:field:"+str(i),draft[i]+("  |" if i==field and int(u.t*3.)%2==0 else ""),658,182+i*69,534,56,2,22)
         if i==field:u._line(400,274-(1-i)*69,911,274-(1-i)*69,u.GOLD,2)
     if field<0:
-        u._text("Нажмите на поле, чтобы изменить текст.",576,309,18,u.MUTED,true)
-        u._prose("Одинаковое зерно повторит рельеф, города и подземелья. Вещи, решения и судьбы жителей сохраняются отдельно для каждого мира.",576,364,669,21,u.PAPER,true,1.42)
+        u._text("Нажмите на поле, чтобы изменить текст. Регистр букв важен.",576,304,17,u.MUTED,true)
+        var glimpse:="Земли откроются при рождении мира"
+        if preview:glimpse=preview.title+"     ·     "+Chart.BIOMES[preview.bio].capitalize()
+        u._big(glimpse,576,355,34,u.GOLD,true,756.)
+        u._prose("Одно зерно — те же горы, города и подземелья. Вещи, решения и судьбы жителей в каждом мире свои.",576,402,704,20,u.PAPER,true,1.34)
         u._button("w:shuffle","Случайное зерно",576,475,351,45,2,20)
         u._button("w:create","Начать скитание",388,552,365,54,1,26)
         u._button("back","К мирам",767,552,294,52,2,23)
     else:
         for i in range(4):
-            var row:String=LETTERS[i]
+            var row:String=LATIN[i] if latin else LETTERS[i]
+            if lower:row=row.to_lower()
             for j in range(row.length()):u._button("w:char:"+row[j],row[j],576+(j-(row.length()-1)*.5)*62,327+i*53,56,48,2,21)
-        u._button("w:erase","Стереть",317,550,194,52,2,21)
-        u._button("w:space","Пробел",576,550,243,52,2,21)
-        u._button("w:done","Готово",836,550,202,52,2,21)
+        u._button("w:case",("ABC" if latin else "АБВ") if lower else ("abc" if latin else "абв"),228,551,111,52,2,21)
+        u._button("w:latin","РУС" if latin else "ENG",351,551,109,52,2,19)
+        u._button("w:space","Пробел",521,551,202,52,2,21)
+        u._button("w:erase","Стереть",716,551,158,52,2,21)
+        u._button("w:done","Готово",896,551,174,52,2,21)

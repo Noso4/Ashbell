@@ -67,10 +67,10 @@ def main():
         run(
             "Seeded relief, seams and room graphs",
             ["-s", "../Forge/spans.gd"],
-            "2571 / 2571  errors: 0",
+            "3115 / 3115  errors: 0",
         )
         walks = ["-s", "../Forge/expedition.gd"]
-        run("Sandbox: seven voices and two worlds", walks, "235 / 235  errors: 0")
+        run("Sandbox: seven voices and two worlds", walks, "243 / 243  errors: 0")
         run(
             "Cold restart: fronts and torn save",
             walks + ["--", "reload"],

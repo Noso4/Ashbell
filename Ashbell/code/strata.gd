@@ -164,6 +164,11 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
     var level:float=s.h
     var ruins:bool=s.kind in [4,6,8,10]
     var saltflat:bool=s.kind==5
+    # In a town the road is paved. Keep this mask off the shared edges;
+    # it never changes the walking surface, wetness test or map colour.
+    var urban:bool=s.kind in [0,1,2,3,5]
+    var paving:=PackedColorArray()
+    if urban:paving.resize(side*side)
     for j in range(side):
         var z:float=j*step-HALF
         var iz:=mini(11,j*step/8)
@@ -206,7 +211,10 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
             var light:=.827+.12*r+clampf((lattice[k].x-lattice[k+1].x)*.025,-.28,.22)*margin
             paint[n]=Vector2(road,light)
             colour[n]=Vector2(v.y,v.z)
-    return {"v":verts,"ink":paint,"hue":colour,"side":side,"step":step}
+            if urban:
+                var core:=1.-smoothstep(pad*.53,pad+.33,dist)
+                paving[n]=Color(1.-core,1.,1.)
+    return {"v":verts,"paving":paving,"ink":paint,"hue":colour,"side":side,"step":step}
 
 # Same NW/SE diagonal as the indexed triangles, never bilinear collision.
 static func sample(t:Dictionary,p:Vector2) -> float:

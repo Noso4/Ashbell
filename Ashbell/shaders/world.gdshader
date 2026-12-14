@@ -98,6 +98,7 @@ void vertex(){
     meta=UV2;
     normal_plane=vec2(0.);
     stipple=1.;
+    if(mode==24)center=1.-COLOR.r;
     if(mode==22){
         float variety=floor(INSTANCE_CUSTOM.r*64.+.49);
         spread=seed(floor(anchor.xz*9.));
@@ -274,6 +275,16 @@ void fragment(){
             turf=pack;
         }
         turf*=stroke<.378?.74:stroke>.609?1.144:1.;
+        // Laid cobbles break up towards the unpaved track. This mask fades
+        // to zero at the town edge, well before any terrain LOD change.
+        if(center>.01){
+            vec3 stones=tile(1.,dyed.xz*.262).rgb;
+            vec3 slate=stones.bgr*vec3(.728,.77,.913);
+            stones=mix(stones,slate,.39+.33*bog+.38*dusk);
+            stones=mix(stones,vec3(.718,.821,.946),snow*smoothstep(.392,.716,stroke));
+            float gravel=smoothstep(.517,.84,center+stroke*.461-.19*mark.g);
+            turf=mix(turf,stones,gravel*(.739+.188*step(.36,broad.r)));
+        }
         base.rgb=mix(turf,cliff,crest);
         lightness=mix(UV.y*(.624+shade*.604),.69+shade*.43,crest);
         // Snow lies on the horizontal shoulders, not the vertical cuts.

@@ -61,7 +61,8 @@ func start(data:Dictionary):
     g.lamp=hero.get("lamp",false);g.low=hero.get("low",false)
     g.tracking=hero.get("tracking","");g.has_mark=not g.tracking.is_empty()
     var track:Array=hero.get("waypoint",[0.,0.]);g.waypoint=Vector2(track[0],track[1])
-    w.time_of_day=hero.get("time",14.31)
+    var morning:float=[8.21,16.62,7.15,6.26,16.87,17.56][w.chart.biome(Vector2i.ZERO)]
+    w.time_of_day=hero.get("time",morning+float(w.chart.key%33)*.009)
     w.bright_sky=g.flags.has("morning_star");w.ebon_sky=g.flags.has("pale_moon")
     g.bag.restore(hero.get("bag",{}))
     g.hp=clampf(g.hp,.1,g.max_hp());g.mana=clampf(g.mana,.0,g.max_mana())

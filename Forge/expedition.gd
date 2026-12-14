@@ -119,7 +119,11 @@ func journey():
     await button('w:field:1')
     await button('w:char:Я');await button('w:char:7');await button('w:erase')
     check(b.draft[1]=='Я','on-screen keyboard')
+    await button('w:case');await button('w:char:р');await button('w:latin')
+    await button('w:char:i');await button('w:char:-');await button('w:char:6')
+    check(b.draft[1]=='Ярi-6','mixed alphabet touch seed')
     await button('w:done')
+    check(b.draft[0]==LABEL and b.preview==Chart.new('Ярi-6').site(Vector2i.ZERO),'real preview and custom title')
     b.draft[1]=SEED
     await button('w:create')
     w=g.land;step(10)

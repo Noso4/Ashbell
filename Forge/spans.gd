@@ -11,6 +11,7 @@ var errors:=0
 var graph_hashes:={}
 var climates:={}
 var towers:={}
+var links:=0
 var seams:=0
 var knot_error:=.0
 var depths:={}
@@ -38,6 +39,7 @@ func run():
     expect(towers.size()>=27,'distinct keeps')
     expect(depths.size()>=9 and graph_hashes.size()>171,'not one repeated dungeon')
     print('Different plans: ',graph_hashes.size(),'; rooms: ',rooms,'; depths: ',depths.size(),'; keeps: ',towers.size())
+    print('Walkable spans checked: ',links)
     print(seams,' shared vertices; peak height difference ',knot_error,' m; ',Time.get_ticks_msec()-t,' ms')
     print('SPANS: ',checks-errors,' / ',checks,'  errors: ',errors)
     quit(1 if errors else 0)
@@ -62,6 +64,8 @@ func district_plan(district:Vector2i):
                 var inside:=Architect.new(chart,site,true).build()
                 layers.append(inside)
                 expect(inside.items[0].k=='escape' and lot.items.any(func(e):return e.k=='entry') and inside.rooms.size()>0,'round trip '+title)
+                var start:Vector2=lot.entrance+Vector2.DOWN*1.86
+                expect(clear(lot,start,start) and clear(inside,inside.landing,inside.landing),'free door landing '+title)
                 if site.kind in ACCOUNTS and site.kind!=5:maze(site,inside)
                 elif site.kind==5:expect(lot.items.any(func(e):return e.k=='verse'),'pier account '+title)
             for row in layers:
@@ -73,6 +77,19 @@ func district_plan(district:Vector2i):
     expect(variety==expected,'landscape coverage '+str(district))
     expect(unique,'unique surface and interior ids '+str(district))
 
+func clear(lot:Dictionary,a:Vector2,b:Vector2) -> bool:
+    # Nearest point on an axis-aligned span. Rectangle vs square or
+    # circle vs circle depending on the same fourth coordinate as land.
+    var lo:=a.min(b)
+    var hi:=a.max(b)
+    for obstacle:Vector4 in lot.walls:
+        var p:=Vector2(obstacle.x,obstacle.y)
+        var delta:Vector2=abs(p-p.clamp(lo,hi))
+        if obstacle.w>0.:
+            if delta.x<obstacle.z+.31 and delta.y<obstacle.w+.31:return false
+        elif delta.length_squared()<(obstacle.z+.31)*(obstacle.z+.31):return false
+    return true
+
 func maze(site:Dictionary,hall:Dictionary):
     var again:=Architect.new(chart,site,true).build()
     var graph:Dictionary=hall.links
@@ -80,6 +97,7 @@ func maze(site:Dictionary,hall:Dictionary):
     graph_hashes[hash(graph)]=true
     rooms+=graph.size();depths[hall.depth]=true
     var reciprocal:=true
+    var physical:=clear(hall,hall.landing,Vector2.ZERO)
     var frontier:=[Vector2i.ZERO]
     var path:={Vector2i.ZERO:0}
     var far:=0
@@ -89,9 +107,13 @@ func maze(site:Dictionary,hall:Dictionary):
         for i in range(4):
             if not graph[a]&(1<<i):continue
             var b:Vector2i=a+Chart.CARDINAL[i]
+            if i in [1,2]:
+                links+=1
+                if not clear(hall,Vector2(a)*12.,Vector2(b)*12.):physical=false
             if not graph.has(b) or not graph[b]&(1<<posmod(i+2,4)):
                 reciprocal=false;continue
             if not path.has(b):path[b]=1+path[a];frontier.append(b)
+    expect(physical,'clear centre-to-centre passages '+site.title)
     expect(reciprocal and path.size()==graph.size() and graph.size()>=9 and graph.size()<=25,'connected dungeon '+site.id)
     expect(far==hall.depth and far==path[hall.goal] and hall.items.any(func(e):return e.k=='verse' and e.spot.distance_to(Vector3(hall.goal.x*12.,.0,hall.goal.y*12.))<3.),'farthest account '+site.id)
 
