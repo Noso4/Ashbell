@@ -474,9 +474,23 @@ def effects():
         )
 
 
+def splash():
+    # Broken spray above a low, sliding entry. Isolated random stream so
+    # rendering this foley clip alone and reprinting the score agree.
+    g=np.random.default_rng(912)
+    t=clock(.775)
+    wash=band(g.standard_normal(len(t)),194,1226)*shape(t,.076,.37)*np.exp(-4.81*t)
+    wash+=.43*band(g.standard_normal(len(t)),1910,5311)*np.exp(-6.33*t)
+    for _ in range(52):
+        u=np.maximum(0,t-g.uniform(.013,.423))
+        wash+=wave(g.uniform(327,2037)*u+2701*u*u)*np.exp(-u*107)*.149
+    print_take("splash",wash,-19.,.47,5080)
+
+
 if __name__ == "__main__":
     for name, count in [("valley", 16), ("vault", 16), ("pulse", 16)]:
         partiture(name, count)
     field()
     effects()
+    splash()
     print("Vorbis takes:", sum(p.stat().st_size for p in dest.glob("*.ogg")), "bytes")

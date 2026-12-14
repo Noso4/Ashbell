@@ -312,7 +312,10 @@ func run():
     key(KEY_F);step(.72);expect(g.lamp_fade>.95,'moving light')
     key(KEY_F);step(.42)
     var p:Vector2=g.pos
-    key(KEY_SPACE);step(.33);expect(g.pos.distance_to(p)>2.1,'dodge');step(.8)
+    key(KEY_ALT);step(.33);expect(g.pos.distance_to(p)>2.1,'dodge');step(.8)
+    var h:float=g.feet
+    key(KEY_SPACE);step(.34);expect(not g.landed and g.feet>h+1.,'Space is a vertical leap')
+    step(.64);expect(g.landed and absf(g.feet-h)<.02,'return to ground')
     for zone in range(w.levels.size()):
         w.set_zone(zone)
         g.houses.rebuild_blocks()

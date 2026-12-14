@@ -15,7 +15,7 @@ var last_gain:=-1.
 var last_fx:=-1.
 var bus:=-1
 const LOOPS=["valley","vault","pulse","meadow","water","embers"]
-const ONE_SHOTS=["awakening","bell1","bell2","bell3","break","cast","charge","dash","found","fury","heal","hint","hit","hurt","leaf","loss","step","touch","travel","ward","wave","wood","latch","floor","earth"]
+const ONE_SHOTS=["awakening","bell1","bell2","bell3","break","cast","charge","dash","found","fury","heal","hint","hit","hurt","leaf","loss","step","touch","travel","ward","wave","wood","latch","floor","earth","splash"]
 
 func _ready():
     for id in LOOPS+ONE_SHOTS:
@@ -113,7 +113,7 @@ func start():
 func footfall(land,at:Vector2,force:=1.):
     if silent:return
     var kind:String=land.surface_at(at)
-    if kind=="water":kind="earth"
+    if kind=="water":kind="splash"
     play(kind,force*(.354 if kind!="earth" else .31),randf_range(.91,1.045))
 
 func play(key:String,scale:float=.55,pitch:float=1.):
@@ -147,8 +147,9 @@ func mix_scene(dt:float,land,active:bool,threat:bool):
         place=minf(place,absf(Vector2(pos.x-150.,(pos.z-128.)*1.25).length()-17.))
         place=minf(place,absf(Vector2((pos.x+71.)*.91,(pos.z+153.)*1.23).length()-23.))
     var water:float=1.-smoothstep(2.,16.,place) if open else (.46 if land.zone==4 else 0.)
+    if open and land.ground(Vector2(pos.x,pos.z))<.22:water=1.37
     var near:=0.
-    for light in land.near_lights:
+    for light in land._closest:
         if light.w>0.:near=maxf(near,1.-smoothstep(1.4,6.,pos.distance_to(Vector3(light.x,light.y,light.z))))
     var action:=1.0 if threat and active else 0.0
     var volume:float=music_level*(1.-action*.56)*(1.-duck*.37)

@@ -240,7 +240,7 @@ def fence(*pts, stone=False, solid=True):
             else:
                 face(u, h - 0.22, v, 0.22, 0.21, 1.49 + U(-0.1, 0.1), 24, 1, 0.78, 82)
             if solid:
-                cyl(u, v, 0.15)
+                cyl(u, v, 0.15, 1.36 if stone else 1.26)
             if last:
                 A, B, C = last
                 if stone:
@@ -260,7 +260,7 @@ def fence(*pts, stone=False, solid=True):
                         beam((A, B + dh, C), (u, h + dh, v), 0.13, 6, 0.95, 70)
                 if solid:
                     for j in range(1, 5):
-                        cyl(A + (u - A) * j / 5, C + (v - C) * j / 5, 0.11)
+                        cyl(A + (u - A) * j / 5, C + (v - C) * j / 5, 0.11, 1.18 if stone else 1.035)
             last = u, h, v
 
 
@@ -537,7 +537,7 @@ def crag(x, z, r, h, k=11, cl=True, ofs=0):
             patch=[hub,hub,rim[j],rim[j-1]]
             q(patch,k,[((px-x)*.31,(pz-z)*.31) for px,py,pz in patch],tone)
     if cl:
-        cyl(x, z, r * 0.91)
+        cyl(x, z, r * 0.91, h if h <= 1.14 else 99)
     top(x, z, r * 1.41, r * 1.15, 123)
 
 

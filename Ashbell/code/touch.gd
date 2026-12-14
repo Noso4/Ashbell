@@ -9,7 +9,7 @@ const BUTTONS={
     "low":[68,225,33],"carry":[68,312,33],"throw":[155,274,34],"jump":[1093,585,36],
     "cast":[1056,472,52],"block":[935,449,42],"dodge":[986,580,41],"ring":[874,552,39],
     "act":[1054,340,43]}
-const ACTIONS={"low":KEY_B,"carry":KEY_G,"throw":KEY_T,"jump":KEY_V,"drink":KEY_Q,"lamp":KEY_F,"ring":KEY_R,"dodge":KEY_SPACE,"act":KEY_E,"cast":KEY_Z,"block":KEY_X,"photo":KEY_H,"map":KEY_M,"book":KEY_J,"menu":KEY_P}
+const ACTIONS={"low":KEY_B,"carry":KEY_G,"throw":KEY_T,"jump":KEY_SPACE,"drink":KEY_Q,"lamp":KEY_F,"ring":KEY_R,"dodge":KEY_ALT,"act":KEY_E,"cast":KEY_Z,"block":KEY_X,"photo":KEY_H,"map":KEY_M,"book":KEY_J,"menu":KEY_P}
 const HINTS=["Слева — движение. Проведите справа, чтобы осмотреться.","Ведите левый палец дальше от центра, чтобы бежать.","Ладонь — нести. Дуга — бросить. Фигура — красться."]
 var enabled:=false
 var anchor:=CENTRE

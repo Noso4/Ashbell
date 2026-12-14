@@ -21,6 +21,7 @@ var geometry := {}
 var atmosphere := ShaderMaterial.new()
 var indices := PackedInt32Array()
 var _buckets := []
+var sills:Dictionary={}
 var _emitters := []
 var is_locked := true
 var movable:=[]
@@ -95,6 +96,10 @@ func create_world() -> void:
             for x in range(floori((obs[0]-w)*.25),floori((obs[0]+w)*.25)+1):
                 for z in range(floori((obs[1]-depth)*.25),floori((obs[1]+depth)*.25)+1):
                     var id:=Vector2i(x,z)
+                    if area.id==0 and obs[4]<9. and obs[3]==0.:
+                        if not sills.has(id):sills[id]=[]
+                        sills[id].append(Vector4(obs[0],obs[1],obs[2],obs[4]))
+                        continue
                     if not table.has(id): table[id]=[]
                     table[id].append(Vector4(obs[0],obs[1],obs[2],obs[3]))
         _buckets.append(table)
@@ -188,8 +193,8 @@ func tone_at(p:Vector2) -> Color:
 
 func surface_at(p:Vector2) -> String:
     if zone==0:
-        if p.x< -174. or (absf(p.y-18.)<13. and (absf(p.x+34.)<2. or absf(p.x-166.)<2.)):return "floor"
         if ground(p)<.39:return "water"
+        if p.x< -174. or (absf(p.y-18.)<13. and (absf(p.x+34.)<2. or absf(p.x-166.)<2.)):return "floor"
         return "step" if tone_at(p).r>.43 else "earth"
     if zone==2 or zone>=5 and zone not in [10,16,18,19,21,22,24,25,30,32] or ground(p)>.28:return "floor"
     return "step"
@@ -684,16 +689,27 @@ func _base_ground(p:Vector2) -> float:
             if absf(p.x-bridge[0])<bridge[2] and absf(p.y-bridge[1])<bridge[3]: return maxf(h,bridge[4])
     return h
 
+func rail_top(p:Vector2,r:float) -> float:
+    if zone!=0:return -999.
+    var key:=Vector2i(floori(p.x*.25),floori(p.y*.25))
+    if not sills.has(key):return -999.
+    var h:=-999.
+    for item:Vector4 in sills[key]:
+        var at:=Vector2(item.x,item.y)
+        if p.distance_squared_to(at)<(item.z+r)*(item.z+r):h=maxf(h,ground(at)+item.w)
+    return h
+
 func support(p:Vector2,r:=.29) -> float:
-    var h:=ground(p)
+    var h:=maxf(ground(p),rail_top(p,r))
     for box:Vector3 in cargo:
         if absf(box.x-p.x)<r+.47 and absf(box.z-p.y)<r+.47:h=maxf(h,box.y+.96)
     return h
 
-func valid(p:Vector2,r:float=.31,projectile:bool=false,feet:float=-999.) -> bool:
+func valid(p:Vector2,r:float=.31,projectile:bool=false,feet:float=-999.,aquatic:=false) -> bool:
     if zone==0:
         if absf(p.x)>LIMIT or absf(p.y)>LIMIT: return false
-        if not projectile and ground(p)<0.04: return false
+        if not projectile and not aquatic and ground(p)<0.04:return false
+        if feet<rail_top(p,r)-.024:return false
     else:
         var within:=false
         for rect in data.zones[zone].rooms:
@@ -736,19 +752,19 @@ func trace(p:Vector3,q:Vector3,trim:=.18) -> bool:
         if not valid(at,.018,true,point.y) or ground(at)>point.y+.04:return false
     return true
 
-func move(p:Vector2,velocity:Vector2,r:float=.31,feet:float=-999.) -> Vector2:
+func move(p:Vector2,velocity:Vector2,r:float=.31,feet:float=-999.,aquatic:=false) -> Vector2:
     var steps:=maxi(1,ceili(velocity.length()/.136))
     var dv:=velocity/steps
     for j in range(steps):
         var test:=p+dv
         var step:=maxf(feet,ground(p))+.32
-        if valid(test,r,false,feet) and ground(test)<step:
+        if valid(test,r,false,feet,aquatic) and ground(test)<step:
             p=test
         else:
             var tx:=p+Vector2(dv.x,0.)
-            if valid(tx,r,false,feet) and ground(tx)<step: p=tx
+            if valid(tx,r,false,feet,aquatic) and ground(tx)<step: p=tx
             var tz:=p+Vector2(0.,dv.y)
-            if valid(tz,r,false,feet) and ground(tz)<step: p=tz
+            if valid(tz,r,false,feet,aquatic) and ground(tz)<step: p=tz
     return p
 
 # Cluster in world space, not eye space. A source is written to every cell
@@ -760,6 +776,7 @@ var light_page:ImageTexture
 var _glints:=PackedVector4Array()
 var _page_dirty:=true
 var light_load:=0
+var wake:=Vector4.ZERO
 func _light_image():
     var table:=Image.create_empty(LIGHT_BINS*LIGHT_STRIDE,LIGHT_BINS,false,Image.FORMAT_RGBAF)
     var active:Array=_emitters[zone].duplicate()
@@ -817,6 +834,7 @@ func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.)
         var mat:ShaderMaterial=surface[key]
         mat.set_shader_parameter("cycle",light_cycle)
         mat.set_shader_parameter("shine",tint)
+        if key==3:mat.set_shader_parameter("wake",wake)
         if key!=4 and key!=14 and key!=15:
             mat.set_shader_parameter("torches",light_page)
             mat.set_shader_parameter("motes",flare_sources)

@@ -17,6 +17,7 @@ uniform vec4 shine; // lantern, ward, cast, sundown
 uniform sampler2D torches : filter_nearest,repeat_disable; // local light lists
 uniform sampler2D wash : filter_nearest_mipmap,repeat_enable;
 uniform vec4 motes[3];
+uniform vec4 wake;
 
 varying vec3 world;
 varying float spread;
@@ -37,6 +38,13 @@ vec4 tile(float i,vec2 v){
     return textureLod(tiles,(cell+clamp(fract(v),vec2(.001),vec2(.999)))*.125,level);
 }
 
+// Sightline to the *root*, not camera yaw. A pan in place cannot make a
+// blade pivot. A little lean shows the tips in a view towards our feet.
+vec2 rooted_side(vec3 at,vec3 eye,float angle){
+    vec2 delta=at.xz-eye.xz;
+    vec2 side=normalize(vec2(-delta.y,delta.x)+vec2(.0001,.0002));
+    return side*cos(angle)+vec2(side.y,-side.x)*sin(angle);
+}
 void vertex(){
     vec3 p=VERTEX;
     spread=0.;
@@ -52,14 +60,13 @@ void vertex(){
         spread=seed(floor(root.xz*9.));
         center=1.-UV.y;
         meta=vec2(INSTANCE_CUSTOM.g,spread);
-        float spin=(spread-.5)*1.852;
-        vec2 side=normalize(INV_VIEW_MATRIX[0].xz);
-        side=side*cos(spin)+vec2(side.y,-side.x)*sin(spin);
+        vec2 side=rooted_side(root,CAMERA_POSITION_WORLD,(spread-.5)*1.32);
         vec2 dx=side*length(MODEL_MATRIX[0].xz)*(UV.x-.5);
         p.xz=root.xz+dx;
         p.y=root.y+MODEL_MATRIX[1].y*center+dot(dx,INSTANCE_CUSTOM.ba-.5);
         float gust=sin(floor(cycle.x*9.)*.19+p.x*.638+p.z*.48+spread*.43);
-        p.xz+=vec2(.061,.023)*gust*center*center;
+        p.xz+=vec2(.054,.017)*gust*center*center;
+        p.xz+=vec2(side.y,-side.x)*MODEL_MATRIX[1].y*center*(.18+.24*spread);
         VERTEX=p;
         UV=(vec2(mod(tile_id,8.),floor(tile_id*.125))+mix(vec2(.016,.018),vec2(.984,.982),UV))/vec2(8.,6.);
     }
@@ -102,11 +109,8 @@ void vertex(){
             float wind=sin(8.*spread+floor(cycle.x*9.)*.195+.129*p.z+.25*p.x);
             off.x+=min(1.2,off.y)*wind*.058;
             if(off.y>2.)off.x+=off.y*.011*wind;
-        }
-        if(mode==6){
-            // Fixed blades root into the sod. Turning never pivots the tuft.
-            float a=spread*3.142;
-            p.xz+=vec2(cos(a),sin(a))*off.x*1.43+vec2(-sin(a),cos(a))*off.y*(spread-.5)*.49;
+            vec2 side=rooted_side(p,CAMERA_POSITION_WORLD,(spread-.5)*1.28);
+            p.xz+=side*off.x*1.184+vec2(side.y,-side.x)*off.y*(.18+.226*spread);
         }else p.xz+=normalize(INV_VIEW_MATRIX[0].xz)*off.x;
         p.y+=off.y;
         VERTEX=p;
@@ -156,7 +160,8 @@ void fragment(){
         sod=mix(sod,vec3(.134,.258,.21),.62*(1.-smoothstep(.34,.72,data.g)));
         vec3 stubble=mix(vec3(.298,.185,.137),vec3(.676,.496,.213),cuts);
         sod=mix(sod,stubble,smoothstep(.343,.677,warm));
-        vec3 soil=mix(vec3(.256,.124,.167),vec3(.581,.286,.221),smoothstep(.224,.644,dirt));
+        sod*=vec3(.79,.925,1.02);
+        vec3 soil=mix(vec3(.252,.092,.152),vec3(.581,.227,.197),smoothstep(.224,.644,dirt));
         soil=mix(soil,vec3(.711,.447,.299),smoothstep(.574,.751,dirt));
         vec3 paint=mix(sod,soil,(1.-smoothstep(.196,.296,broad.r+.134*(stroke.r-.42)))*.91);
         float beach=1.-smoothstep(.14,.72,world.y+stroke.g*.227);
@@ -175,6 +180,10 @@ void fragment(){
         }else if(stroke.b>.31 && broad.r<.314){
             paint=mix(paint,vec3(.624,.446,.315)*stroke.b,.6);
         }
+        // Flecks remain even where the glade opens or the grass goes out of view.
+        if(!path && !harbor && stroke.b>.19 && warm<.43 && beach<.1){
+            paint=mix(paint,paint*(stroke.b>.51?1.306:.589),.77);
+        }
         base.rgb=paint*(.925+.153*floor(5.*stroke.g+.33)/5.);
         // Stencilled canopy shade instead of a plastic gradient on each triangle.
         float shade=clamp(data.g+.21*(stroke.r-.5)+.27*(broad.g-.53),.0,1.);
@@ -183,7 +192,7 @@ void fragment(){
     }else if(mode==22){
         base=texture(figures,UV);
         if(base.a<.43)discard;
-        base.rgb*=vec3(.832,1.,.973);
+        base.rgb*=vec3(.777,.944,1.);
         lightness=(.61+.424*smoothstep(.37,.913,meta.x))*(.773+.241*smoothstep(.12,.64,center)+.071*meta.y);
     }else if(mode==1){
         float k=floor(meta.x+.1);
@@ -262,6 +271,12 @@ void fragment(){
         vec2 cell=floor(world.xz*vec2(1.64,9.68));
         float wave=cell.y;
         float f=seed(cell+floor(vec2(.43*time+sin(wave),1.48*time+sin(cell.x))));
+        // Near the eye break broad reflections into shorter strokes rather
+        // than magnifying one distant highlight into a giant rectangle.
+        vec2 here=floor(world.xz*vec2(8.6,34.));
+        float foam_seed=seed(here+floor(vec2(1.5*time,2.1*time)));
+        float ripple=seed(vec2(floor((here.x+sin(here.y*.23)*3.)*.64),floor(here.y*.5-time*2.)));
+        f=mix(f,.31*f+.21*foam_seed+.48*ripple,1.-smoothstep(.96,6.33,dist));
         float lake=sin(world.x*.36+world.z*.992+.85*time)*.16;
         float gloom_band=clamp(.53+lake+.43*f+d.y*.38,0.,1.);
         vec3 low=mix(vec3(.043,.119,.254),vec3(.058,.37,.48),gloom_band);
@@ -276,6 +291,13 @@ void fragment(){
         if(f>.986 || (sunpath>.05 && f>1.-sunpath*.649)){
             base.rgb+=mix(vec3(1.,.94,.869),vec3(1.,.399,.447),night)*(.31+.76*sunpath);
             emit=.648;
+        }
+        if(wake.w>0.){
+            float radius=length(world.xz-wake.xy);
+            float cycle_t=fract(1.12*radius-time*(.57+.514*wake.z)+.127*ripple+.036*foam_seed);
+            cycle_t=floor(cycle_t*38.)/38.;
+            float foam=(1.-smoothstep(.024,.074,abs(cycle_t-.7)))*(1.-smoothstep(.5,2.97,radius));
+            base.rgb=mix(base.rgb,vec3(.769,.955,.929),foam*wake.w*(.31+f*.71)*smoothstep(.16,.53,foam_seed));
         }
         lightness=1.07;
     }else{

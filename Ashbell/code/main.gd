@@ -12,7 +12,7 @@ var INDOOR_SPAWN=[Vector2.ZERO,Vector2(0.,21.21),Vector2(0.,12.9),Vector2(0.,22.
 var ENTRIES=["","crypt","manor","crown","grotto"]
 var ROOM_NAMES=["Вейра","Склеп девяти свечей","Поместье Мирены","Тронный собор","Лазурный провал"]
 var DESCRIPTORS=["ДОЛИНА","ЗАЛ КАМЕННОГО ЯЗЫКА","СЕВЕРНАЯ ГАЛЕРЕЯ","ИГЛЫ ЗАТМЕНИЯ","ЗА СИНЕЙ ЧАШЕЙ"]
-const TIPS=["W A S D   идти      ·      Мышь   осмотреться      ·      Shift   бежать", "E   взаимодействовать      ·      M   карта      ·      J   дневник", "B   красться     ·     G   взять    ·    T   бросить    ·    V   прыжок    ·    F   свет"]
+const TIPS=["W A S D   идти      ·      Мышь   осмотреться      ·      Shift   бежать", "E   взаимодействовать      ·      M   карта      ·      J   дневник", "B   красться     ·     G   взять    ·    T   бросить    ·    Пробел   прыжок    ·    F   свет"]
 var land:=LAND.new()
 var sound:=SOUND.new()
 var story:=TALES.new()
@@ -368,7 +368,11 @@ func _detect():
         toast("Подойдите к колоколу между свечами",3.5)
 
 func _snap_view():
-    feet=land.support(pos)
+    last_floor=land.support(pos)
+    swimming=land.zone==0 and last_floor<=FLOAT_LINE
+    feet=FLOAT_LINE if swimming else last_floor
+    if swimming or feet<-.15:low=false
+    splash=0.;stroke=0.;swim_distance=0.;wet_stride=0.;buffer=0.;coyote=0.
     air_speed=0.
     landed=true
     crouch=1. if low else 0.
@@ -396,7 +400,7 @@ func _relocate(zone:int,spawn:Vector2,angle:float,look:=.057,restore:=false):
     life.arrive()
     # Restoring a position on a crate is different from arriving at a door
     # which was blocked from outside. Preserve elevation only on resume.
-    if not (restore and land.valid(spawn,.31,false,land.support(spawn))):
+    if not (restore and land.valid(spawn,.31,false,land.support(spawn),true)):
         pos=land.free_spot(spawn)
     yaw=angle
     pitch=look
@@ -504,7 +508,7 @@ func store_settings():
 
 func save_game(announced:=false) -> bool:
     if not initialized or not started or hp<=0. or combat.danger>0. or watch.hunting or life.thrown or not landed:
-        if announced:toast("Сохранение доступно на земле, вне боя и погони")
+        if announced:toast("Сохранение недоступно в прыжке, при броске, в бою и в погоне")
         return false
     var record={"v":1,"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark,"living":life.state(),"watch":watch.state(),"low":low}
     if not testing:
@@ -545,7 +549,7 @@ func _read_game() -> bool:
     watch.load_state(info.get("watch",{}))
     life.load_state(info.get("living",{}))
     _relocate(info.zone,Vector2(info.pos[0],info.pos[1]),info.yaw,info.pitch,true)
-    if not land.valid(pos,.31,false,feet):transport(checkpoint,true)
+    if not land.valid(pos,.31,false,feet,true):transport(checkpoint,true)
     return true
 
 func begin(load_saved:=false):
@@ -611,6 +615,8 @@ func menu(next:String):
         combat.cancel()
         flags={}
         low=false
+        swimming=false
+        land.wake=Vector4.ZERO
         land.set_zone(0)
         watch.load_state({})
         life.load_state({})
@@ -799,17 +805,19 @@ func play_action(key:int):
                     else:story.interact(prompt)
                     if movable and mode=="play":reach_time=.47
         KEY_CTRL,KEY_B:
-            low=not low
+            if not swimming and feet>-.15:low=not low
             tip_timer=0.
         KEY_G:life.carry()
         KEY_T:life.throw_item()
-        KEY_V:jump()
+        KEY_SPACE,KEY_V:jump()
         KEY_F:
             lamp=not lamp
             sound.play("touch",.35,.74 if lamp else .92)
         KEY_R:combat.ring()
         KEY_Q:combat.drink()
-        KEY_SPACE:combat.sprint(_move_dir())
+        KEY_ALT,KEY_1:
+            if swimming:jump()
+            else:combat.sprint(_move_dir())
         KEY_Z:combat.cast_spell()
         KEY_X:combat.start_ward()
         KEY_H:photo=not photo
@@ -818,44 +826,103 @@ func play_action(key:int):
             if tracking!="":mark("")
             else:mark("king" if story.voices()==3 else "dawn")
 
+# The player alone has buoyancy. Never treat the river as dry ground for an
+# NPC, thrown crate or spawning logic. The water plane is at world y = 0.
+const FLOAT_LINE:=-1.075
+var swimming:=false
+var stroke:=0.
+var splash:=0.
+var coyote:=.0
+var buffer:=.0
+var swim_distance:=.0
+var wet_stride:=0.
+var last_floor:=0.
 func eye_height() -> float:return 1.64-.831*crouch
 
 func jump():
-    if not landed or combat.roll>.0 or low:return
-    air_speed=5.71 if life.hand.get("k","")!="cedar" else 4.12
+    # Small input buffer for presses just before touchdown. Walking off an
+    # edge leaves a grace period; an actual jump consumes it immediately.
+    if swimming:
+        if stroke<=0.:
+            stroke=.71
+            sound.play('splash',.41,1.13)
+            life.sound_at(pos,8.)
+        return
+    if combat.roll>.0 or (not landed and coyote<=0.):
+        buffer=.138
+        return
+    low=false
+    air_speed=6.14 if life.hand.get("k","")!="cedar" else 4.34
+    buffer=0.
+    coyote=0.
     landed=false
     life.sound_at(pos,2.64)
+    sound.play('earth',.22,1.31)
 
 func walk(step:Vector2,dt:float):
-    # Crates become solid stepping stones when feet clear their top. Downward
-    # motion is ballistic even when walking off a landing rather than jumping.
-    var n:=maxi(1,ceili(dt*60.))
+    var n:=maxi(1,ceili(dt*72.))
     var dv:=step/n
     for i in range(n):
         var tick:=dt/n
         var last:=feet
         var previous:=pos
+        var was_wet:=swimming
+        buffer=maxf(.0,buffer-tick)
+        coyote=maxf(.0,coyote-tick)
+        if landed and not swimming:coyote=.107
+        if buffer>0. and landed and combat.roll<=0. and not swimming:jump()
         if not landed:
-            air_speed-=14.52*tick
+            air_speed-=14.89*tick
             feet+=air_speed*tick
-        pos=land.move(pos,dv,.31,maxf(feet,last))
-        var floor_y:=land.support(pos,.312)
-        if floor_y>feet+.32:
+        pos=land.move(pos,dv,.31,maxf(feet,last),true)
+        var bed:=land.support(pos,.312)
+        if bed>feet+.32:
             pos=previous
-            floor_y=land.support(pos,.312)
+            bed=land.support(pos,.312)
+        var floor_y:=maxf(FLOAT_LINE,bed) if land.zone==0 else bed
         if feet<=floor_y or (landed and feet-floor_y<.17):
             if not landed and air_speed< -3.9:
                 life.sound_at(pos,absf(air_speed)*1.75)
-                sound.footfall(land,pos,1.14)
+                if floor_y>=0.:sound.footfall(land,pos,1.14)
             feet=floor_y
             landed=true
             air_speed=0.
         else:landed=false
+        swimming=land.zone==0 and bed<=FLOAT_LINE+.001 and landed
+        if land.zone==0 and feet<-.15:low=false
+        if was_wet!=swimming:
+            life.wet_time=4.
+            life.oil_time=0.
+            life.sound_at(pos,8.7)
+            splash=.94
+            stroke=.0
+            step_time=.0
+            wet_stride=.0
+            if swimming:
+                sound.play('splash',.62,.91)
+                buffer=0.
+                combat.roll=0.
+                if not flags.has('crossed_water'):
+                    flags.crossed_water=true
+                    toast('Плывите к берегу.   Прыжок в воде — сильный гребок.',3.45)
+        if swimming:
+            coyote=0.
+            var metres:=pos.distance_to(previous)
+            swim_distance+=metres
+            wet_stride+=metres
+            if wet_stride>1.61:
+                wet_stride-=1.61
+                life.sound_at(pos,7.2)
+                sound.play('splash',.255,randf_range(.89,1.11))
+        last_floor=bed
 
 func _camera(dt:float):
     crouch=move_toward(crouch,1. if low else 0.,dt*4.7)
     cam_floor=lerpf(cam_floor,feet,1.-exp(-dt*(11. if landed else 24.)))
     var bob:=.021*sin(stride)*pace*head_motion
+    if swimming:
+        bob=.019*sin(clock*2.36)+.061*pace*sin(swim_distance*1.95)*head_motion+.047*stroke
+    land.wake=Vector4(pos.x,pos.y,pace if swimming else .0,1. if swimming else splash)
     avatar_shift=lerpf(avatar_shift,clampf(-mouse_delta.x*.023,-1.,1.),minf(dt*5.,1.))
     var shake:=Vector2(sin(clock*137.),sin(clock*87.))*impulse*head_motion*.04
     land.camera.position=Vector3(pos.x,cam_floor+eye_height()+bob,pos.y)
@@ -868,10 +935,14 @@ func adventure(dt:float):
     yaw=wrapf(yaw-diff.x*sensitivity+_axis(KEY_LEFT,KEY_RIGHT)*dt*1.94,-PI,PI)
     pitch=clampf(pitch-diff.y*sensitivity+_axis(KEY_UP,KEY_DOWN)*dt*1.36,-1.32,1.36)
     var max_speed:=5.85 if pad.run or Input.is_physical_key_pressed(KEY_SHIFT) else 3.26
+    stroke=maxf(0.,stroke-dt)
+    splash=maxf(0.,splash-dt)
     if low:max_speed=1.61
+    if swimming:max_speed=(3.07 if max_speed>5. else 2.36)+2.17*stroke
+    elif land.zone==0 and feet<.0:max_speed*=1.+.285*feet
     if life.hand.get("k","")=="cedar":max_speed*=.76
     if combat.ward:max_speed*=.48
-    vel=vel.lerp(_move_dir()*max_speed,1.-exp(-dt*14.))
+    vel=vel.lerp(_move_dir()*max_speed,1.-exp(-dt*(4.86 if swimming else (13.87 if landed else 5.8))))
     var step:=vel*dt
     if combat.roll>0.:step=combat.roll_vector*dt*11.27
     var old:=pos
@@ -880,7 +951,7 @@ func adventure(dt:float):
     var rate:=covered/maxf(.001,dt)
     pace=lerpf(pace,minf(1.,rate/3.6),minf(1.,dt*9.))
     stride+=covered*3.94
-    if landed:step_time+=covered
+    if landed and not swimming:step_time+=covered
     if step_time>=1.51:
         step_time-=1.51
         life.footstep(rate)
