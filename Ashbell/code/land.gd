@@ -6,7 +6,6 @@ const HEAVEN = preload("res://shaders/sky.gdshader")
 var players_tex:ImageTexture
 const CUTOUTS = preload("res://art/things.png")
 const TILES = preload("res://art/tiles.png")
-const SKY = preload("res://art/sky.png")
 const FIELD = preload("res://art/field.png")
 const GRID := 193
 var camera := Camera3D.new()
@@ -75,7 +74,7 @@ func create_world() -> void:
     camera.far=490.
     var env:=Environment.new()
     atmosphere.shader=HEAVEN
-    atmosphere.set_shader_parameter("ridge",SKY)
+    atmosphere.set_shader_parameter("heavens",preload("res://art/heavens.png"))
     atmosphere.set_shader_parameter("storm",preload("res://art/storm.png"))
     env.background_mode=Environment.BG_SKY
     env.sky=Sky.new()
@@ -110,7 +109,6 @@ func material(kind:int) -> ShaderMaterial:
         mat.set_shader_parameter("leafinks",preload("res://art/leafinks.png"))
         mat.set_shader_parameter("field",FIELD)
         mat.set_shader_parameter("figures",players_tex if kind in [18,19,20] else CUTOUTS)
-        mat.set_shader_parameter("ridge",SKY)
     mat.set_shader_parameter("mode",kind-10 if kind in [18,19,20] else kind)
     surface[kind]=mat
     return mat

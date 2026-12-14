@@ -27,6 +27,8 @@ void fragment(){
     float rim=-min(min(edges.x,edges.y),min(edges.z,edges.w));
     color=mix(color,vec3(.027,.018,.079),smoothstep(.153,.43,pen)*.49*(1.-smoothstep(.17,.39,rim)));
     color+=vec3(.051,.037,.028)*smoothstep(.152,.42,rim)*(1.-smoothstep(.08,.26,pen));
-    color=mix(vec3(light),color,1.12);
+    color=mix(vec3(light),color,1.13);
+    color+=(c-.25*(a+b+u+v))*.218;
+    color=color*(1.08+.06*smoothstep(.15,.49,light))-.031;
     COLOR=vec4(ink(color),1.);
 }

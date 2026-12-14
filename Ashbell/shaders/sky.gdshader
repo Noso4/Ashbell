@@ -1,9 +1,10 @@
 shader_type sky;
 render_mode disable_fog;
 
+// Three registered woodcuts. R = the lit faces of cloud banks, G = layered
+// foothills, B = independently drifting filaments that transit the moon.
+uniform sampler2D heavens : filter_nearest,repeat_disable;
 uniform sampler2D storm : source_color,filter_nearest,repeat_disable;
-uniform sampler2D ridge : source_color,filter_nearest,repeat_disable;
-// clock, moon, eclipse strength, room
 uniform vec4 cycle;
 uniform float sunset;
 
@@ -12,42 +13,64 @@ float noise2(vec2 p){
     a+=dot(a,a.yzx+33.33);
     return fract((a.x+a.y)*a.z);
 }
-
 void sky(){
     vec3 ray=EYEDIR;
-    float cloud=sin(cycle.x*.008)*.017;
     float u=atan(ray.x,-ray.z)/6.2831853;
     float v=asin(clamp(ray.y,-1.,1.));
-    // Mirrored seams are behind the ridges, one panorama for each quarter of the sky.
-    vec2 p=vec2(abs(fract(u*2.+.183)*2.-1.),.862-v*1.215);
-    float original_y=p.y;
-    p.x+=smoothstep(.69,.18,p.y)*cloud;
-    if(p.y<.13){p.y=.13*exp((p.y-.13)*6.6);}
-    vec3 raw=texture(ridge,clamp(p,vec2(.002),vec2(.998))).rgb;
-    float luma=dot(raw,vec3(.36,.49,.15));
-    float is_sky=smoothstep(.69,.35,p.y)+.24*step(.6,raw.b-raw.r);
-    vec3 day=mix(raw,vec3(.076,.27,.55),smoothstep(.12,-.028,original_y));
-    vec3 gold=vec3(.88,.335,.225)*(.33+.72*luma)+day*vec3(.31,.44,.69);
-    gold=mix(gold,day*vec3(1.,.76,.76),smoothstep(.53,.7,p.y));
-    vec3 dark=vec3(.019,.025,.083)+day*vec3(.20,.274,.414)*(.47+.56*luma);
-    vec3 red=vec3(.098,.051,.135)+luma*luma*vec3(.99,.25,.117);
-    red=mix(red,vec3(.074,.067,.139)+day*vec3(.58,.34,.33),smoothstep(.44,.76,p.y));
-    vec2 flames=vec2(abs(fract(1.42*u+.185+cloud)*2.-1.),clamp(.941-v*.94,.0,1.));
-    red=mix(texture(storm,flames).rgb,red,smoothstep(.54,.76,p.y));
-    float stars=step(.9987,noise2(floor(vec2(u*2070.,v*360.))))*max(.0,is_sky);
-    vec3 color=mix(mix(day,gold,sunset*.81),dark,cycle.y);
-    color=mix(color,red,smoothstep(.11,.75,cycle.z)*.972);
-    color+=stars*cycle.y*vec3(.9,.84,.73)*(1.-cycle.z);
-    // Distant winter moon and the copper ring seen from the northern pass.
-    vec3 sky_center=normalize(mix(vec3(-.46,.66,-1.),vec3(.30,.82,-1.),cycle.z));
-    float r=length(ray-sky_center);
-    vec3 moon=mix(vec3(.84,.946,1.),vec3(1.,.51,.21),cycle.z);
-    float opacity=max(cycle.y*.91,cycle.z*cycle.z);
-    color+=moon*max(0.,.19-r)*1.33*opacity;
-    if(r<.066){
-        vec3 sun=mix(moon,vec3(.088,.047,.102),step(r,.060)*cycle.z);
-        color=mix(color,sun,opacity);
+    float night=cycle.y;
+    float drift=sin(cycle.x*.012)*.018;
+    float veil=smoothstep(.07,.87,cycle.z);
+    vec2 p=vec2(u+.5,(256.-v*244.46)/304.);
+    float hill=texture(heavens,p).g;
+    float c=texture(heavens,vec2(fract(p.x+drift),p.y)).r;
+    float silk=texture(heavens,vec2(fract(p.x-drift*1.75),p.y)).b;
+    float roof=ceil(smoothstep(-.13,1.01,v)*21.)/21.;
+    vec3 day=mix(vec3(1.,.774,.695),vec3(.149,.334,.61),sqrt(roof));
+    day=mix(day,vec3(.495,.731,.911),.79*smoothstep(.04,.46,v)*(1.-smoothstep(.48,.93,v)));
+    vec3 noon=mix(vec3(.298,.271,.551),vec3(.997,.532,.635),smoothstep(.0,.57,c));
+    noon=mix(noon,vec3(1.,.847,.625),smoothstep(.51,.787,c));
+    noon=mix(noon,vec3(1.0,.994,.919),smoothstep(.77,.934,c));
+    noon+=vec3(.026,.145,.141)*(1.-smoothstep(.08,.81,c));
+    day=mix(day,vec3(.965,.412,.25)*(.96-roof*.58)+vec3(.015,.013,.219),sunset*.89);
+    vec3 indigo=mix(vec3(.309,.275,.609),vec3(.119,.169,.39),smoothstep(.015,.44,roof));
+    indigo=mix(indigo,vec3(.027,.026,.118),smoothstep(.24,.985,roof));
+    vec3 nights=mix(vec3(.072,.054,.19),vec3(.246,.242,.531),smoothstep(.14,.919,c));
+    nights+=vec3(.114,.157,.21)*smoothstep(.775,.96,c);
+    vec3 air=mix(day,indigo,night);
+    vec3 billow=mix(noon*mix(vec3(1.),vec3(1.,.63,.57),sunset*.83),nights,night);
+    vec3 color=mix(air,billow,smoothstep(.05,.204,c));
+    // Sparse stars in two sizes, fixed to the sky, absent behind opaque banks.
+    vec2 arc=vec2(u*1536.,v*244.46);
+    float dust=noise2(floor(arc));
+    float stars=step(.996,dust)*(.64+.26*cos(1.21*cycle.x+38.*dust+floor(arc.x)));
+    stars+=step(.9985,noise2(floor(.633*arc)));
+    color+=stars*night*(1.-smoothstep(.015,.31,c))*smoothstep(.085,.41,v)*vec3(.884,.922,1.);
+    // The break above the citadel looks north-west; the lake picks up this same azimuth.
+    vec3 beacon=normalize(mix(vec3(-.218,.325,-1.),vec3(.244,.533,-1.),veil));
+    float r=length(ray-beacon);
+    float disc=mix(.044,.104,night);
+    vec3 rays=mix(vec3(1.,.608,.297),vec3(.952,.102,.159),night);
+    color+=rays*max(0.,.62-r)*(.41-.26*night);
+    color+=rays*max(.0,.224-r)*(.79+.38*sunset);
+    color=mix(color,vec3(1.,.764,.559),.46*(1.-night)*(1.-smoothstep(.02,.22,r)));
+    if(r<disc){
+        vec2 cell=floor((ray.xy-beacon.xy)*248.);
+        float sea=.54*noise2(floor(cell*.22))+.38*noise2(cell)+.092*noise2(floor(cell*.6));
+        vec3 moon=mix(vec3(1.,.207,.359),vec3(1.,.696,.534),smoothstep(-.107,.09,beacon.y-ray.y+sea*.034));
+        moon*=1.-step(.676,sea)*.148;
+        moon+=step(disc-.007,r)*vec3(.22,.231,.093);
+        color=mix(vec3(1.,1.,.96),moon,night);
     }
-    if(cycle.w>.5){color=vec3(.024,.016,.057);}
+    color=mix(color,air*vec3(.57,.65,.931)+vec3(.136,.09,.05)*(1.-night),silk*.672);
+    if(hill>.055){
+        vec3 peak=mix(vec3(.174,.166,.365),vec3(.946,.638,.672),hill);
+        color=mix(peak,vec3(.028,.029,.106)+vec3(.194,.211,.39)*hill*hill,night);
+    }
+    vec2 fire=vec2(abs(fract(1.42*u+.185+drift)*2.-1.),clamp(.94-v*.98,.0,1.));
+    vec3 eclipse=texture(storm,fire).rgb*vec3(1.075,.79,.836);
+    if(r<.093)eclipse=r<.085?vec3(.041,.026,.098):vec3(1.,.684,.283);
+    eclipse+=max(.0,.214-r)*vec3(.85,.184,.071);
+    color=mix(color,eclipse,veil);
+    if(cycle.w>.5)color=vec3(.024,.016,.057);
     COLOR=color;
 }

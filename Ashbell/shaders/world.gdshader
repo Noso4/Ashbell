@@ -7,7 +7,6 @@ uniform sampler2D leafinks : source_color,filter_nearest,repeat_disable;
 uniform sampler2D tiles : source_color, filter_nearest_mipmap, repeat_disable;
 uniform sampler2D field : filter_nearest, repeat_disable;
 uniform sampler2D figures : source_color, filter_nearest_mipmap, repeat_disable;
-uniform sampler2D ridge : source_color,filter_nearest,repeat_disable;
 uniform int mode=0;
 uniform vec4 cycle;
 uniform vec4 shine; // lantern, ward, cast, sundown
@@ -124,10 +123,10 @@ void fragment(){
             base.rgb=mix(base.rgb,vec3(.49,.613,.197),smoothstep(.33,.79,patchwork.r)*.443);
         }
         if(id==9.)base.rgb*=vec3(.98,.89,.98);
-        if(id==1.)base.rgb*=vec3(1.10,1.14,1.04);
-        if(id==0.)base.rgb*=vec3(1.06,1.16,.91);
+        if(id==1.)base.rgb*=vec3(.968,.886,.906);
+        if(id==0.)base.rgb*=vec3(.8,1.13,.967);
         float fleck=seed(floor(world.xz*.77));
-        lightness=meta.x*(data.g*.86+.21)*(.962+.075*fleck);
+        lightness=meta.x*(.569+.467*smoothstep(.264,.96,data.g))*(.962+.075*fleck);
         lightness*=.68+.34*smoothstep(-.18,.52,world.y);
     }else if(mode==1){
         float k=floor(meta.x+.1);
@@ -183,10 +182,10 @@ void fragment(){
             float edge=abs(dot(ln,d));
             float fuzzy=1.-smoothstep(.09,.72,edge);
             if(cut<.304+fuzzy*.238+(fir?.04:.0)-.09*smoothstep(23.,60.,dist))discard;
-            float v=.315 +.361*meta.y+.218*(-ln.x+.46*ln.z);
-            v+=.68*(marks.r-.51)+.44*(highlights.r-.51)+.337*(marks.b-.51)+.085*spread;
-            if(fir)v+=.035;
-            if(hedge)v+=.04;
+            float v=.216 +.433*meta.y+.294*(-ln.x-.24*ln.z);
+            v+=.88*(marks.r-.51)+.47*(highlights.r-.51)+.264*(marks.b-.51)+.085*spread;
+            if(fir)v+=.014;
+            if(hedge)v+=.062;
             float level=clamp(floor(v*11.+.31),.0,11.);
             base=texture(leafinks,vec2((level+.5)/12.,(floor(center+.5)+.5)/10.));
             if(center>7.6 && highlights.g>.646 && marks.g>.641){
@@ -201,17 +200,27 @@ void fragment(){
         }else{base=tile(43.,UV*vec2(17.,12.));}
         lightness=meta.y*1.21;
     }else if(mode==3){
-        // Reflection in long horizontal ink strokes, not a blurred screen copy.
-        float wave=floor(world.z*8.)*.125;
-        vec2 cell=floor(vec2(world.x*1.62+sin(wave*6.+t*.76),world.z*9.+t*.46));
-        float f=seed(cell);
-        float u=atan(d.x,-d.z)/6.2831853;
-        vec2 uv=vec2(abs(fract(u*2.+.183)*2.-1.),.884+d.y*.87+.081*f+.019*sin(t+wave*12.));
-        vec3 refl=texture(ridge,uv).rgb;
-        base.rgb=mix(vec3(.08,.38,.414),refl*vec3(.83,1.05,.98),clamp(.81+d.y,.12,.93));
-        base.rgb*=.8+.34*f;
-        if(f>.964&&sin(wave+t+world.x)>.43)base.rgb+=vec3(.31,.39,.37);
-        lightness=1.09;
+        // Parallel, broken ripples and a narrow trail below the sun / garnet moon.
+        float time=floor(t*9.)/9.;
+        vec2 cell=floor(world.xz*vec2(1.64,9.68));
+        float wave=cell.y;
+        float f=seed(cell+floor(vec2(.43*time+sin(wave),1.48*time+sin(cell.x))));
+        float lake=sin(world.x*.36+world.z*.992+.85*time)*.16;
+        float gloom_band=clamp(.53+lake+.43*f+d.y*.38,0.,1.);
+        vec3 low=mix(vec3(.043,.119,.254),vec3(.058,.37,.48),gloom_band);
+        vec3 high=mix(vec3(.291,.26,.514),vec3(.99,.65,.64),gloom_band);
+        float far=smoothstep(-.54,.06,d.y+f*.108+lake*.1);
+        base.rgb=mix(low,high,far*.86);
+        float glint=abs(dot(normalize(d.xz),vec2(.97705,-.213)));
+        float sunpath=(1.-smoothstep(.002,.111,glint))*step(.234,-d.z);
+        base.rgb*=1.+.13*step(.754,f);
+        base.rgb=mix(base.rgb,vec3(.085,.113,.364)*(.71+f*.52),night*.53);
+        base.rgb+=mix(vec3(.539,.31,.27),vec3(.978,.197,.284),night)*sunpath*(.48+f*.6);
+        if(f>.986 || (sunpath>.05 && f>1.-sunpath*.649)){
+            base.rgb+=mix(vec3(1.,.94,.869),vec3(1.,.399,.447),night)*(.31+.76*sunpath);
+            emit=.648;
+        }
+        lightness=1.07;
     }else{
         base=texture(figures,UV);
         if(mode==6){
@@ -237,15 +246,15 @@ void fragment(){
         float penumbra=sin(.086*world.x+.14*world.z-.121*t)+.48*sin(.261*world.x-.085*world.z+.076*t);
         lightness*=1.-.109*smoothstep(.54,1.25,penumbra)*(1.-night);
     }
-    vec3 amb=mix(vec3(1.06,1.019,1.008),vec3(1.12,.776,.726),shine.w*.94);
-    amb=mix(amb,vec3(.31,.369,.561),night);
+    vec3 amb=mix(vec3(1.026,1.001,1.026),vec3(1.264,.686,.643),shine.w*.94);
+    amb=mix(amb,vec3(.332,.382,.791),night);
     amb=mix(amb,vec3(.624,.454,.533),.91*gloom);
     if(room>.5){
-        amb=vec3(.236,.308,.42);
+        amb=vec3(.206,.211,.414);
         if(room>1.5&&room<2.5)amb=vec3(.49,.408,.501);
         if(room>2.5&&room<3.5)amb=vec3(.329,.23,.391);
         if(room>3.5)amb=vec3(.134,.24,.4);
-        if(room>4.5)amb=mix(vec3(.57,.5,.534),vec3(.24,.279,.42),night);
+        if(room>4.5)amb=mix(vec3(.387,.364,.52),vec3(.181,.155,.346),night);
     }
     vec3 lux=vec3(0.);
     if(dist<46.){
@@ -253,11 +262,11 @@ void fragment(){
             vec4 light=lights[i];
             vec3 delta=light.xyz-world;
             float k=max(0.,1.-length(delta)/max(.001,abs(light.w)));
-            vec3 tone=light.w<0.?vec3(.34,1.16,1.38):vec3(2.38,1.173,.333);
+            vec3 tone=light.w<0.?vec3(.34,1.16,1.38):vec3(2.562,1.219,.398);
             lux+=tone*k*k;
         }
-        if(room<.5)lux*=min(.91,.15+.72*night+.44*gloom);
-        else lux*=(room>4.5?.596:.9);
+        if(room<.5)lux*=min(1.3,.26+1.03*night+.61*gloom);
+        else lux*=(room>4.5?.795:1.12);
         for(int i=0;i<3;i++){
             vec4 b=motes[i];
             float k=max(0.,1.-length(b.xyz-world)/max(.01,abs(b.w)));
@@ -268,7 +277,16 @@ void fragment(){
         lux+=vec3(.073,.129,.14)*max(0.,1.-dist/3.8);
     }
     // Cel-lit texture ramps; the palette and contours live in the texels themselves.
-    float ramp=floor(lightness*14.+.4)/14.;
+    float ramp=floor(lightness*9.+.44)/9.;
+    // Separate the sunlit side into gold leaf, lilac half-light and blue ink.
+    if(room<.5 && (mode==0 || mode==1 || mode==6 || mode==16 || mode==17)){
+        float k=smoothstep(.49,1.07,ramp);
+        amb*=mix(vec3(.593,.606,.831),vec3(1.075,1.023,1.02),k);
+        if(mode==1 && (meta.x<16.||meta.x>22.)){
+            float eaves=.6+.42*smoothstep(.1,.73,texture(brush,vec2(world.x+world.z,world.y)*.056).r);
+            amb*=eaves;
+        }
+    }
     vec3 reflectance=base.rgb*mix(vec3(.77,.864,1.18),vec3(1.02,1.,.985),clamp((ramp-.4)*1.83,0.,1.));
     if(mode==8){
         // Light cloth without erasing facial pixels in bright highlights.
@@ -277,26 +295,33 @@ void fragment(){
     }
     vec3 shadow_tint=vec3(.018,.013,.048)*max(.0,1.14-ramp);
     vec3 color=reflectance*(ramp*amb+floor(lux*12.+.43)/12.)+clamp(lux-.33,vec3(0.),vec3(3.))*.038+shadow_tint;
-    if(room>.5 && world.y<.04 && mode==1 && (meta.x==30.||meta.x==29.)){
+    if((room>.5 && world.y<.04 && mode==1 && (meta.x==30.||meta.x==29.||meta.x==25.)) || (mode==0 && night>.12 && dist<32.)){
         // Staggered strokes of reflected fire painted into wet flagstones.
         vec3 inlay=texture(brush,world.xz*vec2(.144,.51)).rgb;
-        float wet=smoothstep(.38,.693,inlay.g+.27*inlay.b);
+        float wet=smoothstep(.46,.73,inlay.g+.27*inlay.b);
         vec3 bounce=vec3(.0);
         for(int i=0;i<8;i++){
             vec4 flame=lights[i];
-            vec3 ray=vec3(flame.x,-flame.y,flame.z)-CAMERA_POSITION_WORLD;
-            float diff=length(ray.xz*CAMERA_POSITION_WORLD.y/max(.12,-ray.y)+CAMERA_POSITION_WORLD.xz-world.xz);
+            if(abs(flame.w)<.001)continue;
+            vec3 ray=vec3(flame.x,world.y*2.-flame.y,flame.z)-CAMERA_POSITION_WORLD;
+            float diff=length(ray.xz*(CAMERA_POSITION_WORLD.y-world.y)/max(.12,-ray.y)+CAMERA_POSITION_WORLD.xz-world.xz);
             float k=max(.0,1.-diff/3.49);
-            bounce+=k*k*(flame.w>0.?vec3(.74,.361,.137):vec3(.11,.43,.51));
+            bounce+=k*k*(flame.w>0.?vec3(.872,.263,.127):vec3(.11,.43,.51));
         }
-        color+=wet*(lux*.093+bounce*inlay.r*.78);
+        color+=wet*(lux*.061+bounce*inlay.r*.77)*(room>.5?.74:night);
     }
     color=mix(color,max(color,base.rgb*1.09),emit);
-    vec3 haze=mix(vec3(.51,.754,.861),vec3(.134,.174,.306),night);
+    vec3 haze=mix(vec3(.743,.599,.723),vec3(.166,.158,.381),night);
     haze=mix(haze,vec3(.783,.462,.482),shine.w*.77);
     haze=mix(haze,vec3(.538,.22,.299),gloom);
     float amount=clamp((dist-5.)/261.,0.,1.);
-    amount=.79*pow(amount,.92);
+    amount=.827*pow(amount,.953);
+    if(room<.5){
+        amount=floor(amount*32.+.43)/32.;
+        float vapour=1.-smoothstep(2.,17.,world.y);
+        amount+=vapour*.085*smoothstep(19.,103.,dist);
+        haze+=vec3(.163,.096,.061)*vapour*(1.-night);
+    }
     if(room>.5){
         haze=room<1.5?vec3(.032,.09,.126):vec3(.102,.055,.144);
         if(room>3.5)haze=vec3(.01,.11,.14);
