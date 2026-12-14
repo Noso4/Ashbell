@@ -5,11 +5,18 @@ from mesh import *
 
 def jamb(x, h, z, w, d, u, k=3, s=1):
     face(x, h, z, w, d, u, k, 2.25, s)
-    for a, t, v in [(0, 0.42, 0.3), (0.47, 0.19, 0.16), (u - 0.42, 0.17, 0.15), (u - 0.2, 0.24, 0.27)]:
+    for a, t, v in [
+        (0, 0.42, 0.3),
+        (0.47, 0.19, 0.16),
+        (u - 0.42, 0.17, 0.15),
+        (u - 0.2, 0.24, 0.27),
+    ]:
         face(x, h + a, z, w + v, d + v, t, k, 2.5, 1.32 * s, 120)
 
 
-def arch(x, h, z, w, u, depth=0.94, k=3, side=0, roof=0, piers=True, s=1, broken=0, bind=True):
+def arch(
+    x, h, z, w, u, depth=0.94, k=3, side=0, roof=0, piers=True, s=1, broken=0, bind=True
+):
     # A pointed Gothic arch made from two parabolic springs with individually cut faces.
     r = w / 2
     rise = min(u * 0.61, r * 1.33)
@@ -23,7 +30,16 @@ def arch(x, h, z, w, u, depth=0.94, k=3, side=0, roof=0, piers=True, s=1, broken
     for sign in [-1, 1]:
         if piers:
             a, b, c = local(sign * (r + 0.36), h, 0)
-            jamb(a, b - 0.4, c, depth if side else 0.82, 0.82 if side else depth, start - h + 0.54, k, s)
+            jamb(
+                a,
+                b - 0.4,
+                c,
+                depth if side else 0.82,
+                0.82 if side else depth,
+                start - h + 0.54,
+                k,
+                s,
+            )
             if bind:
                 block(a, c, depth if side else 0.82, 0.82 if side else depth)
         for i in range(n):
@@ -33,7 +49,9 @@ def arch(x, h, z, w, u, depth=0.94, k=3, side=0, roof=0, piers=True, s=1, broken
             l = (i + 1) / n
 
             def point(a, b=0):
-                return sign * (r + stone * b) * (1 - a**1.85), start + (rise + stone * b) * a
+                return sign * (r + stone * b) * (1 - a**1.85), start + (
+                    rise + stone * b
+                ) * a
 
             a, b = point(f)
             c, d = point(l)
@@ -50,7 +68,12 @@ def arch(x, h, z, w, u, depth=0.94, k=3, side=0, roof=0, piers=True, s=1, broken
                     tint * (1.06 if e > 0 else 0.77),
                 )
                 q(
-                    [local(a, b, v), local(c, d, v), local(c, d, v - e * 0.09), local(a, b, v - e * 0.09)],
+                    [
+                        local(a, b, v),
+                        local(c, d, v),
+                        local(c, d, v - e * 0.09),
+                        local(a, b, v - e * 0.09),
+                    ],
                     k,
                     (0.5, 0.1),
                     tint * 0.7,
@@ -72,9 +95,19 @@ def arch(x, h, z, w, u, depth=0.94, k=3, side=0, roof=0, piers=True, s=1, broken
                         ],
                         s,
                     )
-            q([local(a, b, -m), local(c, d, -m), local(c, d, m), local(a, b, m)], k, (0.39, 0.5), 0.6 * tint)
+            q(
+                [local(a, b, -m), local(c, d, -m), local(c, d, m), local(a, b, m)],
+                k,
+                (0.39, 0.5),
+                0.6 * tint,
+            )
             if not roof:
-                q([local(A, C, -m), local(D, E, -m), local(D, E, m), local(A, C, m)], k, (0.45, 0.52), tint * 1.31)
+                q(
+                    [local(A, C, -m), local(D, E, -m), local(D, E, m), local(A, C, m)],
+                    k,
+                    (0.45, 0.52),
+                    tint * 1.31,
+                )
 
 
 def rose(x, h, z, r, id=18):
@@ -134,13 +167,27 @@ def tower(x, h, z, r, H, k=3, spire=1, lit=16, s=1, pinnacles=False):
                     reach=0,
                 )
         if not spire or pinnacles:
-            face(A, h + H, z + a * dz, 0.7 * r * TAU / sides, 0.67, r * 0.38, k, 2.3, 1.3)
+            face(
+                A, h + H, z + a * dz, 0.7 * r * TAU / sides, 0.67, r * 0.38, k, 2.3, 1.3
+            )
             if pinnacles and i % 2 == 0:
                 prism(A, h + H + 0.4, D, 0.88, 0.05, r * 1.72, 8, 6, 2.55, cap=False)
     if spire:
         qh = max(5, r * 2.8) * spire
         prism(x, h + H, z, r * 1.29, r * 0.78, qh * 0.24, 8, sides, 2.2, s=1, cap=False)
-        prism(x, h + H + qh * 0.24, z, 0.78 * r, 0.04, qh * 0.76, 8, sides, 2.3, s=1, cap=False)
+        prism(
+            x,
+            h + H + qh * 0.24,
+            z,
+            0.78 * r,
+            0.04,
+            qh * 0.76,
+            8,
+            sides,
+            2.3,
+            s=1,
+            cap=False,
+        )
         prism(x, h + H + qh - 0.3, z, 0.19, 0.02, 2.35, 15, 5, 1, cap=False)
 
 
@@ -214,10 +261,9 @@ def stronghold():
         panel(x + 6.5 * s, h + 11, -96.43, 2.66, 9.2, 16)
         lamp(x + 3.16 * s, h + 3.7, -93.21, rad=7.2, sz=1.37)
     arch(x, h, -95.6, 5.66, 8.1, 2, 3, roof=9.1)
-    panel(23, h, -96.35, 5.87, 8.64, 22)
+    threshold("crown", "Врата Затмения", 23, h, -95.72, 5.87, 8.64, 0, 1, 3)
     rose(23, h + 16, -96.3, 3.43)
-    panel(23, h + 2.5, -96.22, 2.3, 3.8, 20)
-    obj("portal", "crown", 23, -94.86, "Врата Затмения", to=3)
+    panel(23, h + 9.05, -95.94, 2.43, 2.58, 20)
     clear(23, -88, 25, 32)
 
 
@@ -233,7 +279,14 @@ def manor():
         tower(x + s * 10, h, z - 5, 2.9, 14.7, 3, 1.4, 16)
         for j in range(2):
             for i in range(3):
-                panel(x + 3.7 * s + i * 2.07 * s, h + 1.03 + 5.7 * j, z + 6.53, 1.28, 3.7, 19 if i != 1 else 16)
+                panel(
+                    x + 3.7 * s + i * 2.07 * s,
+                    h + 1.03 + 5.7 * j,
+                    z + 6.53,
+                    1.28,
+                    3.7,
+                    19 if i != 1 else 16,
+                )
         for k in [-1, 1]:
             for j in range(2):
                 panel(x + 12.55 * s, h + 1 + 6 * j, z + 2 * k, 1.9, 4, 19, 1)
@@ -257,7 +310,8 @@ def manor():
             prism(a, h + 11.6, z + 4, 0.68, 0, 4.12, 8, 5, 2)
         # End gables
         q(
-            [(x + 12.5 * s, h + 19, z)] * 2 + [(x + 12.5 * s, h + 12, z - 7), (x + 12.5 * s, h + 12, z + 7)],
+            [(x + 12.5 * s, h + 19, z)] * 2
+            + [(x + 12.5 * s, h + 12, z - 7), (x + 12.5 * s, h + 12, z + 7)],
             3,
             (5, 3),
             0.69,
@@ -278,14 +332,18 @@ def manor():
             1 if s < 0 else 0.65,
         )
         jamb(x + 3.03 * s, h, z + 8, 0.72, 0.9, 14.67, 2)
-    q([(x, h + 21.45, z + 8.39)] * 2 + [(x + 3.5, h + 14, z + 8.39), (x - 3.5, h + 14, z + 8.39)], 3, (2.4, 3))
+    q(
+        [(x, h + 21.45, z + 8.39)] * 2
+        + [(x + 3.5, h + 14, z + 8.39), (x - 3.5, h + 14, z + 8.39)],
+        3,
+        (2.4, 3),
+    )
     arch(x, h, z + 8.39, 3.1, 5.4, 1.1, 3, roof=6.3)
     rose(x, h + 10.9, z + 8.4, 2.37)
-    panel(x, h, z + 8.29, 3.46, 5.66, 22)
+    threshold("manor", "Поместье Мирены", x, h, z + 8.51, 3.46, 5.66, 0, 1, 2)
     for s in (-1, 1):
         panel(x + s * 1.9, h + 6.62, z + 8.33, 2.6, 1.85, 37)
         lamp(x + 1.96 * s, h + 2.8, z + 9, 5.9)
-    obj("portal", "manor", x, z + 9.33, "Поместье Мирены", to=2)
     clear(x, z, 16, 14)
     for side in [-1, 1]:
         # courtyard walls and gateway
@@ -309,7 +367,18 @@ def monastery():
     for s in [-1, 1]:
         for i in range(5):
             z = -66 - i * 6.6
-            arch(x + 10.8 * s, h, z, 5.8, 9, 1.1, 2, side=1, broken=pick([0, 0, 3, 5, 1]), s=1.13)
+            arch(
+                x + 10.8 * s,
+                h,
+                z,
+                5.8,
+                9,
+                1.1,
+                2,
+                side=1,
+                broken=pick([0, 0, 3, 5, 1]),
+                s=1.13,
+            )
             if i % 2 == 1:
                 panel(x + 10.8 * s, h + 5, z + 3.2, 2.3, 3.88, 37, 1)
         face(x + 10.8 * s, h - 0.2, -79, 1.12, 31, 0.86, 2)
@@ -347,7 +416,13 @@ def monastery():
         a = x + U(-9, 9)
         b = U(-89, -68)
         if abs(a - x) > 3:
-            sprite(pick(["rubble", "grass0", "briar", "stones"]), a, h - 0.06, b, U(0.29, 0.85))
+            sprite(
+                pick(["rubble", "grass0", "briar", "stones"]),
+                a,
+                h - 0.06,
+                b,
+                U(0.29, 0.85),
+            )
     obj("inscription", "tune", x, -69, "Стихи над аркой")
     block(x, -69, 1.5, 0.84)
     face(x, h, -69, 1.5, 0.9, 1.34, 2)
@@ -374,16 +449,25 @@ def necropolis():
         panel(x + t * 3.1, h + 2, z + 4.66, 2.12, 4.3, 37)
         face(x, h + 6.7, z, 11.6, 10.2, 0.38, 14)
         q(
-            [(x, h + 10, z - 5.3), (x, h + 10, z + 5.3), (x + t * 6, h + 7, z + 5.3), (x + t * 6, h + 7, z - 5.3)],
+            [
+                (x, h + 10, z - 5.3),
+                (x, h + 10, z + 5.3),
+                (x + t * 6, h + 7, z + 5.3),
+                (x + t * 6, h + 7, z - 5.3),
+            ],
             8,
             (5, 3),
             1,
         )
-    q([(x, h + 10, z + 5.28)] * 2 + [(x + 6, h + 7, z + 5.28), (x - 6, h + 7, z + 5.28)], 3, (4, 2))
+    q(
+        [(x, h + 10, z + 5.28)] * 2
+        + [(x + 6, h + 7, z + 5.28), (x - 6, h + 7, z + 5.28)],
+        3,
+        (4, 2),
+    )
     rose(x, h + 7.72, z + 5.36, 1.21)
     arch(x, h, z + 5.4, 3.56, 4.8, 1.36, 3, roof=6.15)
-    panel(x, h, z + 4.64, 4, 5.23, 36)
-    obj("portal", "crypt", x, z + 5.6, "Склеп девяти свечей", to=1)
+    threshold("crypt", "Склеп девяти свечей", x, h, z + 5.23, 4, 5.23, 0, 1, 1)
     clear(x, z + 5, 9, 11)
     for t in [-1, 1]:
         for j in range(4):

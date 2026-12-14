@@ -39,6 +39,7 @@ func near(id:String,dist:=1.48):
 func take(id:String):
     near(id)
     key(KEY_E)
+    if g.houses.moving:step(.44)
 func watch(a):
     var d:Vector3=b.focus_point(a)-w.camera.position
     g.yaw=atan2(-d.x,-d.z)
@@ -59,6 +60,187 @@ func fixture(area:int,at:Vector2):
     g.mode='play'
     g._relocate(area,at,0.)
     g.interact_cool=0.
+# Walk by short collision-tested displacements rather than teleporting across the stairs.
+func stroll(to:Vector2,description:String):
+    var start:Vector2=g.pos
+    var count:=ceili(start.distance_to(to)/.081)
+    for j in range(count):
+        g.pos=w.move(g.pos,(to-start)/count)
+    expect(g.pos.distance_to(to)<.06,description+' : '+str(g.pos)+' vs '+str(to))
+    g._snap_view()
+    g._detect()
+
+func doorway(e:Dictionary):
+    var at:Vector2=e.xy+e.out*(2.73 if e.has('blocked') else 1.91)
+    fixture(0,at)
+    g.yaw=atan2(e.out.x,e.out.y)
+    g._snap_view();g._detect()
+    expect(w.valid(g.pos) and g.pos.distance_to(at)<.61,'can stand outside '+e.id)
+    expect(g.prompt.get('id','')==e.get('blocked',e.id),'see front of '+e.id+' (got '+g.prompt.get('id','nothing')+')')
+
+func neighborhood():
+    for name in ['clock','boathouse']:
+        doorway(g.entity_by_id[name]);key(KEY_E)
+        expect(g.mode=='talk' and w.zone==0 and not g.story.body.is_empty(),'key hint '+name)
+        g.command('resume')
+    for zone in [5,6,7,8,9,10,11,12,13,14,15,16,18,17,19,20,21,22,23,24,25,1,2,3,4]:
+        var entry:String=g.ENTRIES[zone]
+        var e:Dictionary=g.entity_by_id[entry]
+        doorway(e)
+        if e.has('blocked'):
+            var box:Dictionary=g.entity_by_id[e.blocked]
+            expect(not w.valid(box.xy),'stack solid '+entry)
+            if entry=='weaver':
+                key(KEY_Z);key(KEY_Z,false);step(.28)
+            elif entry=='salt':key(KEY_R);step(.24)
+            else:key(KEY_E);step(.24)
+            expect(g.flags.has(box.id) and not box.node.visible and g.houses.chips.size()>0,'break '+entry)
+            expect(w.valid(box.xy) and g.prompt.get('id','')==entry,'access after collapse '+entry)
+        elif e.has('jammed'):
+            key(KEY_E);step(.26)
+            expect(g.flags.has('pried_'+entry) and w.zone==0 and g.houses.chips,'pry '+entry)
+        if b.danger>0.:
+            key(KEY_E)
+            expect(w.zone==0 and g.houses.moving.is_empty(),'cannot leave a pursuer at '+entry)
+            for unit in b.units:
+                if unit.area==0 and unit.alive and unit.angry:cast_until(unit,6.)
+            step(2.63)
+            g.yaw=atan2(e.out.x,e.out.y);g._snap_view();g._detect()
+        if e.has('required'):expect(g.flags.has(e.required),'found '+e.required)
+        key(KEY_E)
+        if e.has('door'):
+            step(.16)
+            expect(w.zone==0 and not g.houses.moving.is_empty() and absf(angle_difference(e.panels[0].rotation.y,e.bearing))>.04,'opening '+entry)
+            step(.31)
+        expect(w.zone==zone and w.valid(g.pos) and g.mode=='play','cross '+entry)
+        if w.zone!=zone:continue
+        var spawn:Vector2=g.pos
+        if zone>=5:
+            take('story_'+entry)
+            expect(g.mode=='talk' and g.flags.has('story_'+entry),'examine '+entry)
+            g.command('resume')
+            if entry=='inn':take('time_key')
+            if entry=='mill_room':take('water_key')
+            if w.data.zones[zone].has('loft'):
+                var ramp:Array=w.data.zones[zone].loft
+                var foot:=Vector2(ramp[0],ramp[2]+ramp[3]+.55)
+                var top:=Vector2(ramp[0],ramp[2]-.77)
+                g.pos=spawn
+                stroll(Vector2(0.,foot.y),'from door '+entry)
+                stroll(foot,'to stairs '+entry)
+                g.yaw=0.
+                stroll(top,'up stairs '+entry)
+                expect(w.ground(g.pos)>2.8 and g.prompt.get('id','')=='stash_'+entry,'reach upstairs stash '+entry)
+                var c:Dictionary=g.entity_by_id['stash_'+entry]
+                g.interact_cool=0.;key(KEY_E);step(.48)
+                expect(g.flags.has(c.id) and c.extra.rotation.x< -1.3,'lid lifted '+entry)
+                stroll(foot,'down stairs '+entry)
+                expect(w.ground(g.pos)<.03,'land '+entry)
+        g.pos=spawn
+        if zone==3:g.pos.y+=.68
+        g.yaw=PI;g.interact_cool=0.;g._snap_view();g._detect()
+        expect(g.prompt.get('id','')=='leave','visible exit '+entry)
+        key(KEY_E);step(.49)
+        expect(w.zone==0 and g.pos.distance_to(e.xy)<2.72 and g.forward().dot(e.out)>.99 and w.valid(g.pos),'returned to correct porch '+entry)
+    fixture(1,g.INDOOR_SPAWN[1])
+    for cell in g.houses.grilles:
+        if cell.k!='grille':continue
+        var direction:=Vector2(signf(cell.xy.x),0.)
+        var from:Vector2=cell.xy-direction*1.4
+        fixture(1,from);g.yaw=-direction.x*PI*.5;g._detect()
+        expect(g.prompt.get('id','')==cell.id and not w.valid(cell.xy) and cell.node.visible,'closed '+cell.id)
+        key(KEY_E);step(.82)
+        expect(g.flags.has(cell.id) and w.valid(cell.xy) and not cell.node.visible,'lift '+cell.id)
+        var stash:String=cell.id.replace('cell_','tomb_')
+        var delta:=Vector2(0.,.93) if g.entity_by_id.has(stash) else Vector2.ZERO
+        stroll(from+delta,'approach cell '+cell.id)
+        stroll(cell.xy+direction*1.73+delta,'enter cell '+cell.id)
+        if delta!=Vector2.ZERO:
+            g.yaw=0.;g._detect();g.interact_cool=0.;key(KEY_E)
+            expect(g.flags.has(stash),'collect inside '+cell.id)
+        stroll(from+delta,'leave cell '+cell.id)
+    fixture(0,g.START)
+    expect(g.flags.has('time_key') and g.flags.has('water_key'),'both keys')
+    print('  Threshold passes: 25 paired entries, 10 landings and 10 iron grilles')
+
+func contact(i:int,p:Vector2,down:bool):
+    var e:=InputEventScreenTouch.new()
+    e.position=p;e.index=i;e.pressed=down
+    g._input(e)
+
+func slide(i:int,p:Vector2,delta:Vector2):
+    var e:=InputEventScreenDrag.new()
+    e.position=p;e.index=i;e.relative=delta
+    g._input(e)
+
+func tap_button(name:String,down:=true,up:=true):
+    var pos:Array=g.pad.BUTTONS[name]
+    var p:=Vector2(pos[0],pos[1])
+    if down:contact(8,p,true)
+    if up:contact(8,p,false)
+
+func touch_controls():
+    fixture(0,g.START)
+    var from:Vector2=g.pos
+    var dir:float=g.yaw
+    var angle:float=g.pitch
+    contact(2,Vector2(146,488),true)
+    slide(2,Vector2(146,373),Vector2(0,-115))
+    contact(4,Vector2(719,376),true)
+    slide(4,Vector2(778,408),Vector2(59,32))
+    step(.28)
+    expect(g.pad.enabled and g.pad.run and g.pad.axes.y<-.95 and g.pos.distance_to(from)>1.,'left finger walks and runs')
+    expect(g.yaw<dir-.2 and g.pitch<angle-.08,'independent right hand look')
+    contact(4,Vector2(778,408),false)
+    expect(g.pad.run,'release pan while walking')
+    tap_button('cast',true,false);step(.5)
+    expect(b.held and b.orbs.size()==2 and g.mana<87. and g.pad.run,'hold spell on the run')
+    tap_button('cast',false,true)
+    tap_button('block',true,false);step(.1)
+    expect(b.guarding and b.ward and not b.held,'raise ward')
+    tap_button('block',false,true);step(.05)
+    expect(not b.ward,'lower ward')
+    tap_button('dodge');expect(b.roll>0,'screen dodge')
+    contact(2,Vector2(146,373),false);step(.4)
+    expect(g.pad.axes==Vector2.ZERO and not g.pad.run,'no stuck movement')
+    tap_button('ring');expect(b.wave_cd>4.,'screen pulse')
+    g.hp=g.max_hp()-40.;g.vials=g.capacity();tap_button('drink')
+    expect(g.hp==g.max_hp() and b.healing>.0,'screen healing')
+    g.lamp=false;tap_button('lamp');step(.31);expect(g.lamp and g.lamp_fade>.99,'screen lamp')
+    tap_button('photo');expect(g.photo,'screen hide overlay')
+    contact(3,Vector2(743,316),true);contact(3,Vector2(743,316),false);expect(not g.photo,'screen restore overlay')
+    for name in ['map','book','menu']:
+        tap_button(name)
+        expect(g.mode=={'map':'map','book':'journal','menu':'pause'}[name],'screen '+name)
+        g.back()
+    doorway(g.entity_by_id.inn);tap_button('act');step(.52)
+    expect(w.zone==5,'screen door')
+    g.yaw=PI;step(.48)
+    contact(0,Vector2(576,488),true);contact(0,Vector2(576,488),false);step(.6)
+    expect(w.zone==0,'tap prompt to leave')
+    g.command('journal_notes')
+    expect(g.story.archives().size()>=21,'archive keeps house stories')
+    g.command('next_page');expect(g.note_page==1,'page forward')
+    g.command('read:story_mill_room');expect(g.mode=='talk' and g.story.heading=='Мучной след','reread a memory')
+    g.back();expect(g.mode=='journal' and g.note_page==1,'back to the open page')
+    g.command('prev_page');g.command('resume')
+    g.pad.enabled=false
+    print('  Touch: move + look + hold, release, buttons, map, journal and paired doors')
+
+# Check label placement against actual outgoing rays, also near the high-FOV corners.
+func projection():
+    for field in [51.,53.,63.,84.]:
+        for tilt in [-1.25,-.22,0.,.33,1.16]:
+            g._bearing(.331,tilt,field)
+            for uv in [Vector2(.0,.0),Vector2(-.99,.99),Vector2(.99,-.99),Vector2(.63,.91)]:
+                var x:float=uv.x*g.optic.x
+                var y:float=tan(uv.y*g.optic.y)*lerpf(1.,1./cos(x),g.optic.w)
+                var ray:=Vector3(tan(x)*(g.slant.x+y*g.slant.y),-y,-1.)
+                var ink:Vector2=g.ink_position(w.camera.to_global(ray*6.))
+                var desired:Vector2=(uv+Vector2.ONE)*Vector2(576.,324.)
+                expect(ink.distance_to(desired)<.005 and absf(ray.x)<1.77778*g.optic.z and absf(ray.y)<g.optic.z,'projection and overscan')
+    g._snap_view()
+
 func run():
     seed(194)
     g=load('res://valley.tscn').instantiate()
@@ -67,8 +249,8 @@ func run():
     g.set_process(false)
     w=g.land;b=g.combat
     expect(g.initialized and g.mode=='title','game boot')
-    expect(w.levels.size()==5 and w.heightmap.size()==193*193,'geometry')
-    expect(g.entities.size()==81 and b.units.size()==30,'entities and enemies')
+    expect(w.levels.size()==26 and w.heightmap.size()==193*193,'geometry')
+    expect(g.entities.size()==192 and b.units.size()==30,'entities and enemies')
     g.command('new')
     expect(g.mode=='play' and w.valid(g.pos),'start')
     step(1.)
@@ -77,11 +259,12 @@ func run():
     key(KEY_F);step(.42)
     var p:Vector2=g.pos
     key(KEY_SPACE);step(.33);expect(g.pos.distance_to(p)>2.1,'dodge');step(.8)
-    for zone in range(5):
+    for zone in range(w.levels.size()):
         w.set_zone(zone)
+        g.houses.rebuild_blocks()
         for e in g.entities:
-            if e.zone!=zone or e.id in ['leave','wind','eclipse']:continue
-            near(e.id)
+            if e.zone!=zone or e.id in ['leave','wind','eclipse'] or e.has('blocked') or e.k=='wheel' or e.id.begins_with('tomb_'):continue
+            near(e.id,1.8 if e.k=="rest" else 1.48)
         for a in b.units:
             if a.area==zone:expect(w.valid(a.home,.3),'valid spawn '+a.id)
     fixture(0,g.START)
@@ -109,7 +292,7 @@ func run():
     take('manor');expect(w.zone==2,'manor')
     take('widow');g.command('resume');take('diary');g.command('resume');take('widow');g.command('name_iva');g.command('resume')
     expect(g.story.voices()==2 and g.flags.has('memory'),'memory trial')
-    g.pos=Vector2(0,13.4);g.yaw=PI;g.interact_cool=.0;key(KEY_E)
+    g.pos=Vector2(0,13.4);g.yaw=PI;g.interact_cool=.0;key(KEY_E);step(.44)
     expect(w.zone==0 and w.valid(g.pos),'manor door')
     take('east');g.command('upgrade');expect(g.power==1,'shrine upgrade');g.command('resume')
     take('crypt');expect(w.zone==1,'enter crypt')
@@ -140,6 +323,7 @@ func run():
     g.hp=1.;b.stun=0.;b.hurt(10.,Vector3.ZERO);expect(g.mode=='fallen','death')
     g.command('respawn');expect(g.mode=='play' and g.hp==g.max_hp() and g.story.voices()==3,'respawn retains story')
     g._process(.04)
+    neighborhood()
     if OS.get_environment('ASHBELL_SAVE_QA')=='1' and 'ashbell-test' in OS.get_user_data_dir():
         g.testing=false
         expect(g.save_game(),'save')
@@ -147,6 +331,13 @@ func run():
         g.menu('title');g.testing=true
         g.begin(true)
         expect(g.story.voices()==3 and g.flags.has('freed') and g.pos.distance_to(at)<.01,'read saved world')
+        for flag in ['pried_lookout','debris_candler','time_key','water_key','cell_0w','stash_inn','story_cantor']:
+            expect(g.flags.has(flag),'saved '+flag)
+        expect(not g.entity_by_id.debris_candler.active and w.valid(g.entity_by_id.debris_candler.xy),'saved open porch')
+        fixture(5,g.INDOOR_SPAWN[5]);expect(g.entity_by_id.stash_inn.slide==1.,'saved open lid')
+        fixture(1,g.INDOOR_SPAWN[1]);expect(w.valid(g.entity_by_id.cell_0w.xy),'saved gate')
+    touch_controls()
+    projection()
     print('PASS COUNT: ',checks-errors,' / ',checks,'  errors: ',errors)
     root.remove_child(g);g.free()
     quit(1 if errors else 0)

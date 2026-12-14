@@ -78,8 +78,26 @@ func say(title:String,text:String,buttons:Array,who:String=""):
     portrait=who
     g.menu("talk")
 
+func archives()->Array:
+    var ids:=[]
+    for id in NOTES:
+        if g.flags.has(id):ids.append(id)
+    for e in g.entities:
+        if e.k=="memento" and g.flags.has(e.id):ids.append(e.id)
+    return ids
+
+func record_title(id:String)->String:
+    if NOTES.has(id):return NOTES[id][0]
+    return g.entity_by_id[id].name
+
 func read(id:String,from_journal:bool=false):
-    if not NOTES.has(id):return
+    if not NOTES.has(id):
+        if from_journal and g.entity_by_id.has(id) and g.flags.has(id):
+            var entry:Dictionary=g.entity_by_id[id]
+            if entry.k=="memento":
+                g.sound.play("leaf",.34)
+                say(entry.name,entry.text,[["journal_notes","К записям"]],"note")
+        return
     if not from_journal:
         g.flags[id]=true
         g.dirty=true
@@ -187,8 +205,9 @@ func interact(a:Dictionary):
         "portal":
             if a.to==3 and voices()<3:
                 say("Иглы Затмения","Печать едва слышно дрожит. Откроется, когда в посохе зазвучат ветер, память и камень.\n\nГолосов собрано: %d из 3."%voices(),[["journal","Свериться с записями"],["resume","Отойти"]],"final")
-            else:g.enter_room(int(a.to))
-        "return":g.leave_room()
+            else:g.houses.cross(a)
+        "return":g.houses.cross(a)
+        "key","grille","crate","rest","memento":g.houses.interact(a)
         "page","inscription":read(id)
         "npc":dialogue(id)
         "seal":collect(id)
@@ -199,13 +218,15 @@ func interact(a:Dictionary):
         "lever":
             g.flags.winch=true
             g.sync_entities()
-            g.sound.play("bell3",.76,.44)
+            g.sound.play("latch",.65,.61)
+            g.sound.play("bell3",.61,.65)
             g.impulse=.18
             g.toast("За стеной поднялась решётка",3.)
             g.dirty=true
         "chest":
+            g.sound.play("latch",.504,1.21)
             g.flags[id]=true
-            g.ash+=4 if a.reward=="relic" else 3
+            g.ash+=4 if a.reward=="relic" else (1 if a.reward=="home" else 3)
             g.vials=mini(g.capacity(),g.vials+1)
             if a.reward=="relic":
                 g.relics+=1
@@ -213,8 +234,8 @@ func interact(a:Dictionary):
                 g.landmark("Янтарное сердце","ЗДОРОВЬЕ  +12      ·      ИСКРЫ  +4")
                 g.sound.play("awakening",.72)
             else:
-                g.sound.play("travel",.58)
-                g.toast("Ларец открыт   ·   Искры  +3   ·   Настой",2.4)
+                g.sound.play("found",.48)
+                g.toast("Ларец открыт   ·   Искра  +1   ·   Настой" if a.reward=="home" else "Ларец открыт   ·   Искры  +3   ·   Настой",2.4)
             g.sync_entities()
             g.dirty=true
         "herb":

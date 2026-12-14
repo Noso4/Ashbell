@@ -9,6 +9,7 @@ var target:Dictionary={}
 var boss:Dictionary={}
 var danger:=0.
 var ward:=false
+var guard_blend:=0.
 var perfect:=0.
 var blocked:=0.
 var hit_flash:=0.
@@ -46,7 +47,7 @@ func prepare(game):
             var p:Vector2=world.free_spot(Vector2(src.pt[0],src.pt[2]),.34)
             var base:=Vector3(p.x,world.ground(p),p.y)
             var high:float=HEIGHT[src.k]
-            var body=world.thing(src.k,base,high)
+            var body=world.performer(src.k,base,high)
             var halo=world.thing("halo",base,1.9,14)
             var shadow=world.shadow_marker(base,high*(1.37 if src.k=="moth" else .67))
             var foe={"node":body,"halo":halo,"shadow":shadow,"area":area,"k":src.k,"id":src.id,"home":p,"p":p,"max":MAX_LIFE[src.k],"high":high,"seed":randf()*21.,"delta":.0}
@@ -70,6 +71,7 @@ func reset():
         a.awaiting=.9
         a.angry=false
         a.charge=0.
+        a.prep=1.
         a.swing=-1.
         a.flinch=0.
         a.glint=0.
@@ -96,6 +98,7 @@ func cancel():
     held=false
     guarding=false
     ward=false
+    guard_blend=0.
     world.flare_sources.fill(Vector4.ZERO)
     danger=0.
     cast=0.
@@ -116,18 +119,34 @@ func cancel():
 func _stance(a:Dictionary):
     var p:Vector2=a.p
     var h:float=world.ground(p)
-    var t:float=floor(g.clock*10.)*.1+a.seed
+    var t:float=g.clock+a.seed
     var flying:bool=a.k=="moth"
-    var f:=1.1+sin(t*2.6)*.27 if flying else (.14+.117*sin(t*2.12))
+    var f:=1.11+sin(t*2.6)*.216 if flying else (.12+.116*sin(t*2.12) if a.k=="revenant" else .014)
     var v:=Vector3(p.x,h,p.y)
     a.node.position=v+Vector3.UP*f
     a.shadow.position=v+Vector3.UP*.043
     var scale:float=a.high
-    var swing:float=1.-smoothstep(0.,.28,a.swing) if a.swing>=0. else 0.
-    var bounce:=sin(t*18.)*.125 if flying else .012*sin(t*1.96)
+    var swing:float=1.-smoothstep(0.,.39,a.swing) if a.swing>=0. else 0.
     var charge:float=clampf(a.charge,.0,1.)
-    a.node.scale=Vector3(scale*(1.+bounce+.137*charge),scale*(1.-bounce-.112*charge+.14*swing),scale)
-    a.node.material_override=world.material(9 if a.glint>0. else (10 if charge>0. or a.phase>0 and a.k=="lord" else 8))
+    var clip:="wait"
+    var cel:=floori(t*5.)
+    if flying:
+        clip="flap"
+        cel=floori(t*21.)
+    elif a.glint>0.:
+        clip="hurt"
+        cel=int(a.glint<.061)
+    elif a.charge>0.:
+        clip="summon"
+        cel=clampi(floori(6.*(1.-a.charge/maxf(.01,a.prep))),0,4)
+    elif swing>0.:
+        clip="release"
+        cel=clampi(int(a.swing*13.),0,4)
+    elif a.angry or a.p.distance_to(a.home)>.54:
+        clip="advance"
+        cel=floori(t*(12. if a.phase else 9.))
+    a.node.mesh=world.pose(a.k+"/"+clip,cel)
+    a.node.material_override=world.material(19 if a.glint>0. else (20 if charge>0. or a.phase>0 and a.k=="lord" else 18))
     a.halo.visible=a.angry and (charge>0 or swing>0. or a.k=="lord")
     a.halo.position=a.node.position+Vector3.UP*scale*.62
     a.halo.scale=Vector3.ONE*scale*(1.03+.45*charge+.16*sin(15*t))
@@ -220,6 +239,7 @@ func ring():
     stun=maxf(stun,.41)
     g.sound.play("wave",.87)
     g.impulse=.15
+    g.houses.pulse()
     for a in units:
         if a.area==world.zone and a.alive and a.p.distance_to(g.pos)<7.2 and world.can_see(g.pos,a.p):
             a.p=world.move(a.p,g.pos.direction_to(a.p)*1.44,.32)
@@ -264,7 +284,9 @@ func strike(a:Dictionary,amount:float,stagger:float=.17):
     burst(p,true,6)
     if a.hp<=0.:
         a.alive=false
-        a.node.visible=false
+        a.timer=.63
+        a.node.mesh=world.pose(a.k+"/fade",0)
+        a.node.material_override=world.material(19)
         a.shadow.visible=false
         a.halo.visible=false
         g.flags[a.id]=true
@@ -352,7 +374,7 @@ func _hostile(a:Dictionary,dt:float):
     if a.vision<=0.:
         a.clear=dist<(30. if large else 18.) and world.can_see(a.p,g.pos)
         a.vision=randf_range(.124,.29)
-    if a.clear and (dist<awareness or a.angry):
+    if a.clear and ((dist<awareness and g.arrival_grace<=0.) or a.angry):
         a.angry=true
         a.memory=g.pos
         a.last=3.2
@@ -396,6 +418,7 @@ func _hostile(a:Dictionary,dt:float):
     elif a.awaiting<=0 and a.clear and (dist<=(19. if large else 10.88)):
         a.sweep=not flying and dist<(3.55 if large else 2.27)
         a.charge=(.67 if a.phase else 1.06) if large else (.76 if a.sweep else .93)
+        a.prep=a.charge
         a.target_dir=focus_point(a).direction_to(world.camera.position-Vector3.UP*.24)
         g.sound.play("charge",.43 if large else .21,1.12 if a.charge<.9 else .91)
         burst(focus_point(a),true,4)
@@ -417,6 +440,7 @@ func _hostile(a:Dictionary,dt:float):
 func _hit_orb(b:Dictionary) -> bool:
     var p:Vector3=b.at
     if b.ally:
+        if g.houses.impact(p):return true
         for a in units:
             if a.area!=world.zone or not a.alive:continue
             var v:=p-focus_point(a)
@@ -495,6 +519,7 @@ func advance(dt:float):
     stun=maxf(0.,stun-dt)
     spent=maxf(0.,spent-dt)
     if not guarding:ward=false
+    guard_blend=move_toward(guard_blend,1. if ward else 0.,dt*(9.7 if ward else 6.3))
     if ward:
         g.mana=maxf(0.,g.mana-dt*10.)
         if g.mana<=0.:
@@ -507,7 +532,13 @@ func advance(dt:float):
     if held and not ward and lock<=0. and g.mana>=7.:cast_spell()
     boss={}
     for a in units:
-        if a.area==world.zone and a.alive:_hostile(a,dt)
+        if a.area!=world.zone:continue
+        if a.alive:_hostile(a,dt)
+        elif a.timer>0.:
+            a.timer=maxf(0.,a.timer-dt)
+            a.node.visible=a.timer>0.
+            a.node.mesh=world.pose(a.k+"/fade",clampi(floori((.63-a.timer)*12.7),0,7))
+            a.node.material_override=world.material(19 if a.timer>.549 else 18)
     _update_orbs(dt)
     _sigils(dt)
 

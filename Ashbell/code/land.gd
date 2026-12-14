@@ -3,6 +3,7 @@ extends Node3D
 const GROUND = preload("res://shaders/world.gdshader")
 const HALO = preload("res://shaders/halo.gdshader")
 const HEAVEN = preload("res://shaders/sky.gdshader")
+var players_tex:ImageTexture
 const CUTOUTS = preload("res://art/things.png")
 const TILES = preload("res://art/tiles.png")
 const SKY = preload("res://art/sky.png")
@@ -21,6 +22,7 @@ var indices := PackedInt32Array()
 var _buckets := []
 var _emitters := []
 var is_locked := true
+var movable:=[]
 var time_of_day := 10.0
 var sun := 0.0
 var night := 0.0
@@ -35,6 +37,16 @@ var tint := Vector4.ZERO
 func create_world() -> void:
     data=JSON.parse_string(FileAccess.get_file_as_string("res://world/map.json"))
     frames=JSON.parse_string(FileAccess.get_file_as_string("res://art/things.json"))
+    clips=JSON.parse_string(FileAccess.get_file_as_string("res://art/players.json"))
+    # Retain the palette PNG in exports instead of encoding every mip of the cels.
+    var sheet:=Image.new()
+    var err:=sheet.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/players.png"))
+    if err!=OK:
+        push_error("Missing animation atlas")
+        return
+    sheet.fix_alpha_edges()
+    sheet.generate_mipmaps()
+    players_tex=ImageTexture.create_from_image(sheet)
     for area in data.zones:
         var node:=Node3D.new()
         add_child(node)
@@ -83,6 +95,8 @@ func create_world() -> void:
         indices[j+4]=i*4+2
         indices[j+5]=i*4+3
     _unpack_world()
+    _unpack_objects()
+    _grow()
 
 func material(kind:int) -> ShaderMaterial:
     if surface.has(kind): return surface[kind]
@@ -92,10 +106,12 @@ func material(kind:int) -> ShaderMaterial:
     else:
         mat.shader=GROUND
         mat.set_shader_parameter("tiles",TILES)
+        mat.set_shader_parameter("brush",preload("res://art/marks.png"))
+        mat.set_shader_parameter("leafinks",preload("res://art/leafinks.png"))
         mat.set_shader_parameter("field",FIELD)
-        mat.set_shader_parameter("figures",CUTOUTS)
+        mat.set_shader_parameter("figures",players_tex if kind in [18,19,20] else CUTOUTS)
         mat.set_shader_parameter("ridge",SKY)
-    mat.set_shader_parameter("mode",kind)
+    mat.set_shader_parameter("mode",kind-10 if kind in [18,19,20] else kind)
     surface[kind]=mat
     return mat
 
@@ -118,7 +134,7 @@ func _make_mesh(points:PackedVector3Array, uv:PackedVector2Array, meta:PackedVec
 
 func _unpack_world() -> void:
     var archive:=FileAccess.get_file_as_bytes("res://world/valley.dat")
-    var buf:=archive.slice(4).decompress(archive.decode_u32(0),FileAccess.COMPRESSION_DEFLATE)
+    var buf:=archive.slice(4).decompress(archive.decode_u32(0),FileAccess.COMPRESSION_ZSTD)
     var k:=GRID*GRID*4
     heightmap=buf.slice(0,k).to_float32_array()
     var count:=buf.decode_u32(k)
@@ -143,6 +159,106 @@ func _unpack_world() -> void:
         if kind>1: obj.extra_cull_margin=13.0 if limit>=121 else 4.0
         levels[id].add_child(obj)
     assert(k==buf.size())
+
+# One template per family. In particular, trees share branch and crown solids;
+# the transform and pigment are instance data, never derived from the camera.
+var carvings:Dictionary={}
+var instance_count:=0
+func _unpack_objects():
+    var archive:=FileAccess.get_file_as_bytes("res://world/objects.dat")
+    var buf:=archive.slice(4).decompress(archive.decode_u32(0),FileAccess.COMPRESSION_ZSTD)
+    var k:=4
+    var keys:=[]
+    for i in range(buf.decode_u32(0)):
+        var key:=buf.slice(k,k+16).get_string_from_ascii()
+        var kind:=buf.decode_u32(k+16)
+        var reach:=buf.decode_u32(k+20)
+        var n:=buf.decode_u32(k+24)*4
+        k+=28
+        var mesh:=_make_mesh(_vectors(buf,k,n,3),_vectors(buf,k+n*12,n,2),_vectors(buf,k+n*20,n,2))
+        k+=n*28
+        keys.append(key)
+        carvings[key]={"mesh":mesh,"material":material(kind),"reach":reach}
+    var count:=buf.decode_u32(k)
+    k+=4
+    for i in range(count):
+        var id:=buf.decode_u32(k)
+        var label:String=keys[buf.decode_u32(k+4)]
+        var form:Dictionary=carvings[label]
+        var n:=buf.decode_u32(k+8)
+        k+=12
+        var mult:=MultiMesh.new()
+        mult.transform_format=MultiMesh.TRANSFORM_3D
+        mult.use_custom_data=true
+        mult.mesh=form.mesh
+        mult.instance_count=n
+        instance_count+=n
+        for j in range(n):
+            var p:=Vector3(buf.decode_float(k),buf.decode_float(k+4),buf.decode_float(k+8))
+            var size:=buf.decode_float(k+12)
+            var angle:=buf.decode_float(k+16)
+            var palette:=buf.decode_float(k+20)
+            mult.set_instance_transform(j,Transform3D(Basis(Vector3.UP,angle).scaled(Vector3.ONE*size),p))
+            mult.set_instance_custom_data(j,Color(palette/16.,fposmod(angle*.913,1.),0.,1.))
+            k+=24
+        if id==0 and (carvings.has(label+"_far") or label.begins_with("rock")):
+            _register_tree_batch(label,mult)
+            continue
+        var obj:=MultiMeshInstance3D.new()
+        obj.multimesh=mult
+        obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        obj.material_override=form.material
+        if id==0:obj.visibility_range_end=form.reach+27.
+        levels[id].add_child(obj)
+    assert(k==buf.size())
+
+func model(key:String,p:Vector3,size:float=1.,id:int=-1) -> MeshInstance3D:
+    var spec:Dictionary=carvings[key]
+    var m:=MeshInstance3D.new()
+    m.mesh=spec.mesh
+    m.material_override=spec.material
+    m.position=p
+    m.scale=Vector3.ONE*size
+    m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    m.visibility_range_end=spec.reach
+    levels[zone if id<0 else id].add_child(m)
+    return m
+
+# Cels are trimmed around a stable pair of feet. This permits a moving hand, mantle,
+# paper or wing to leave the resting silhouette without shifting the whole character.
+var clips:Dictionary={}
+func cel(clip:String,index:int) -> Array:
+    var seq:Array=clips[clip]
+    return seq[posmod(index,seq.size())]
+
+func pose(clip:String,index:int) -> ArrayMesh:
+    var frame:=posmod(index,clips[clip].size())
+    var key:="@"+clip+str(frame)
+    if geometry.has(key):return geometry[key]
+    var c:=cel(clip,frame)
+    var a:=(Vector2(c[0],c[1])+Vector2.ONE*.15)/players_tex.get_size()
+    var b:=(Vector2(c[0]+c[2],c[1]+c[3])-Vector2.ONE*.15)/players_tex.get_size()
+    var uv:=PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)])
+    var left:float=-c[4]/c[6]
+    var top:float=c[5]/c[6]
+    var right:float=(c[2]-c[4])/c[6]
+    var low:float=(c[5]-c[3])/c[6]
+    var offsets:=PackedVector2Array([Vector2(left,top),Vector2(right,top),Vector2(right,low),Vector2(left,low)])
+    var pts:=PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO])
+    geometry[key]=_make_mesh(pts,uv,offsets)
+    return geometry[key]
+
+func performer(key:String,at:Vector3,height:float,area:int=-1) -> MeshInstance3D:
+    var actor:=MeshInstance3D.new()
+    actor.mesh=pose(key+("/flap" if key=="moth" else "/wait"),0)
+    actor.material_override=material(18)
+    actor.position=at
+    actor.scale=Vector3.ONE*height
+    actor.extra_cull_margin=height*1.4
+    actor.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    actor.visibility_range_end=71.
+    levels[area if area>=0 else zone].add_child(actor)
+    return actor
 
 func shape(key:String) -> ArrayMesh:
     if geometry.has(key): return geometry[key]
@@ -185,13 +301,91 @@ func thing(key:String,pt:Vector3,height:float=1.,kind:int=8,id:int=-1) -> MeshIn
     levels[zone if id<0 else id].add_child(m)
     return m
 
+# Re-bin close, middle and silhouette meshes per instance, not by a whole chunk. No
+# billboard impostors. A generous guard cone covers rapid mouse pans between updates.
+var thickets:Dictionary={}
+var last_eye:=Vector3(1e4,1e4,1e4)
+var last_gaze:=Vector3.ZERO
+func _register_tree_batch(key:String,batch:MultiMesh):
+    if not thickets.has(key):thickets[key]={"pos":PackedVector3Array(),"bases":[],"data":PackedColorArray(),"lod":[]}
+    var grove:Dictionary=thickets[key]
+    for j in range(batch.instance_count):
+        var tr:=batch.get_instance_transform(j)
+        grove.pos.push_back(tr.origin)
+        grove.bases.append(tr)
+        grove.data.push_back(batch.get_instance_custom_data(j))
+
+func _grow():
+    for key in thickets:
+        var grove:Dictionary=thickets[key]
+        for suffix in ["","_mid","_far"]:
+            if not carvings.has(key+suffix):break
+            var form:Dictionary=carvings[key+suffix]
+            var mult:=MultiMesh.new()
+            mult.transform_format=MultiMesh.TRANSFORM_3D
+            mult.use_custom_data=true
+            mult.mesh=form.mesh
+            mult.instance_count=grove.pos.size()
+            mult.visible_instance_count=0
+            var obj:=MultiMeshInstance3D.new()
+            obj.multimesh=mult
+            obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            obj.material_override=form.material
+            obj.custom_aabb=AABB(Vector3(-152,-10,-152),Vector3(304,122,304))
+            levels[0].add_child(obj)
+            grove.lod.append(mult)
+
+func _tree_cull():
+    var eye:=camera.position
+    var gaze:=-camera.global_transform.basis.z
+    if eye.distance_squared_to(last_eye)<2.1 and gaze.dot(last_gaze)>.994:return
+    last_eye=eye
+    last_gaze=gaze
+    var fov:=cos(atan(tan(deg_to_rad(camera.fov*.5))*2.04)+.17)
+    for key in thickets:
+        var grove:Dictionary=thickets[key]
+        var pebble:bool=key.begins_with("rock")
+        var shrubs:bool=key=="bramble"
+        var reach:float=pow(47. if pebble else (66. if shrubs else 222.),2.)
+        # A guard band around the two boundaries permits a continuous, complementary
+        # ink-dissolve over several metres, even when coarse visibility is unchanged.
+        var first:float=13. if shrubs else 26.
+        var second:float=34. if shrubs else 66.
+        var pad1:float=3. if shrubs else 5.
+        var pad2:float=4. if shrubs else 8.
+        var counts:=[0,0,0]
+        var pts:PackedVector3Array=grove.pos
+        for j in range(pts.size()):
+            var delta:=pts[j]-eye
+            var dd:=delta.length_squared()
+            if dd>reach:continue
+            var distance:=sqrt(dd)
+            if delta.dot(gaze)<distance*fov-(3.5 if shrubs or pebble else 16.5):continue
+            var start:=0 if pebble or distance<first+pad1 else (1 if distance<second+pad2 else 2)
+            var end:=0 if pebble or distance<first-pad1 else (1 if distance<second-pad2 else 2)
+            for level in range(start,end+1):
+                var mult:MultiMesh=grove.lod[level]
+                var next:int=counts[level]
+                var color:Color=grove.data[j]
+                color.b=level*.25
+                color.a=.5 if shrubs else 1.
+                mult.set_instance_transform(next,grove.bases[j])
+                mult.set_instance_custom_data(next,color)
+                counts[level]+=1
+        for i in range(grove.lod.size()):grove.lod[i].visible_instance_count=counts[i]
+
 func set_zone(id:int):
     zone=id
     for i in range(levels.size()): levels[i].visible=i==id
     _last_camera=Vector3(999,999,999)
+    last_eye=_last_camera
 
 func ground(p:Vector2) -> float:
     if zone!=0:
+        if zone>=5 and data.zones[zone].has("loft"):
+            var ramp:Array=data.zones[zone].loft
+            if p.y<=ramp[2]:return ramp[4]
+            if absf(p.x-ramp[0])<=ramp[1]*.5:return ramp[4]*(1.-clampf((p.y-ramp[2])/ramp[3],0.,1.))
         if zone==3 and p.y< -29.2 and absf(p.x)<9.84:
             return clampf((-p.y-29.2)*.34+.09,0.,1.6)
         return 0.0
@@ -220,6 +414,8 @@ func valid(p:Vector2,r:float=.31,projectile:bool=false) -> bool:
                 break
         if not within: return false
         if zone==1 and is_locked and absf(p.y+17.58)<.19+r: return false
+    for shape:Vector4 in movable:
+        if absf(p.x-shape.x)<shape.z+r and absf(p.y-shape.y)<shape.w+r:return false
     var key:=Vector2i(floori(p.x*.25),floori(p.y*.25))
     var colliders:Dictionary=_buckets[zone]
     if colliders.has(key):
@@ -269,6 +465,7 @@ func _nearby(location:Vector3):
 
 func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.):
     var pos:=camera.position
+    if zone==0:_tree_cull()
     var intensity:=smoothstep(0.,.85,cos((time_of_day-12.)*PI/12.)+.42)
     night=1.-intensity
     sun=1.-smoothstep(.03,.31,absf(cos((time_of_day-12.)*PI/12.)))

@@ -1,6 +1,6 @@
 """Grid, road splines and static mesh compiler. All distances are metres, North = -Z."""
 
-import json, struct, zlib, random, math, sys
+import json, struct, zstandard, random, math, sys
 from math import sin, cos, pi, sqrt, hypot
 from pathlib import Path
 from collections import defaultdict
@@ -9,6 +9,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter, distance_transform_edt
 from scipy.interpolate import CubicSpline
 from paint import col, pal, mix, tint
+import carving
 
 base = Path(__file__).resolve().parents[1] / "Ashbell"
 dst = base / "world"
@@ -85,20 +86,31 @@ H += (
 )
 H += ss(0, -86, Z) * ss(65, 27, np.abs(X - 21)) * 17 + ga(-71, -39, 21, 16, 14)
 cliffs = ss(113, 147, np.maximum(np.abs(X), np.abs(Z)))
-H += cliffs * (19 + 6 * np.sin(Z * 0.27) + 7 * np.cos(X * 0.22) + 7 * rng.random(H.shape))
+H += cliffs * (
+    19 + 6 * np.sin(Z * 0.27) + 7 * np.cos(X * 0.22) + 7 * rng.random(H.shape)
+)
 D = pools(X, Z)
 H = np.minimum(D * 0.47 + 0.53, H) * (1 - ss(1, 22, D)) + H * ss(1, 22, D)
 H = np.maximum(H, -4)
 # The central road and its river stone crossings.
 for bx in [3, 72, -34]:
     bz = river(bx)
-    w = ss(14, 4, np.abs(X - bx)) * ss(31, 12, np.abs(Z - bz)) * ss(2.6, 8.3, np.abs(Z - bz))
+    w = (
+        ss(14, 4, np.abs(X - bx))
+        * ss(31, 12, np.abs(Z - bz))
+        * ss(2.6, 8.3, np.abs(Z - bz))
+    )
     H = H * (1 - w) + w * 2.9
 w = ss(7, 2, np.abs(X - 115)) * ss(18, 3, np.abs(Z - river(X)))
 H = H * (1 - w) + w * 0.14
 # Softly terrace the hamlet slope and the rising castle path.
 w = ss(28, 9, abs(X - 2)) * ss(110, 92, Z) * ss(37, 61, Z)
-v = 3.5 + 0.035 * (Z - 55) + 0.0015 * np.maximum(0, Z - 64) ** 2 + 0.38 * np.cos(X * 0.21)
+v = (
+    3.5
+    + 0.035 * (Z - 55)
+    + 0.0015 * np.maximum(0, Z - 64) ** 2
+    + 0.38 * np.cos(X * 0.21)
+)
 H = H * (1 - w) + w * v
 w = ss(32, 6, np.abs(X - (5 - 0.22 * Z))) * ss(9, -6, Z)
 v = 3 + 18 * ss(7, -77, Z)
@@ -120,8 +132,12 @@ def y(x, z):
     u = i - a
     v = j - b
     if u < v:
-        return float(H[b, a] + (H[b + 1, a] - H[b, a]) * v + (H[b + 1, a + 1] - H[b + 1, a]) * u)
-    return float(H[b, a] + (H[b, a + 1] - H[b, a]) * u + (H[b + 1, a + 1] - H[b, a + 1]) * v)
+        return float(
+            H[b, a] + (H[b + 1, a] - H[b, a]) * v + (H[b + 1, a + 1] - H[b + 1, a]) * u
+        )
+    return float(
+        H[b, a] + (H[b, a + 1] - H[b, a]) * u + (H[b + 1, a + 1] - H[b, a + 1]) * v
+    )
 
 
 level(23, -92, 27, 25, 21, 9)
@@ -196,10 +212,31 @@ path(
     (-69, -87),
 )
 path(2.55, (-1, 55), (-17, 48), (-33, 39), (-45, 43), (-56, 39))
-path(2.1, (-34, 41), (-37, 33), (-34, 27), (-34, 10), (-32, -4), (-47, -34), (-62, -43), (-76, -59))
+path(
+    2.1,
+    (-34, 41),
+    (-37, 33),
+    (-34, 27),
+    (-34, 10),
+    (-32, -4),
+    (-47, -34),
+    (-62, -43),
+    (-76, -59),
+)
 path(2.85, (13, -21), (1, -19), (-11, -22), (-31, -19), (-43, -30))
 path(2.36, (-56, -67), (-35, -58), (-25, -49), (-5, -54), (23, -55))
-path(2.55, (16, 73), (33, 62), (43, 43), (64, 37), (72, 30), (72, 10), (83, 1), (88, -8), (88, -23))
+path(
+    2.55,
+    (16, 73),
+    (33, 62),
+    (43, 43),
+    (64, 37),
+    (72, 30),
+    (72, 10),
+    (83, 1),
+    (88, -8),
+    (88, -23),
+)
 path(
     2.28,
     (74, 74),
@@ -232,7 +269,16 @@ path(
     (69, -60),
     (63, -44),
 )
-path(1.4, (-68, -61), (-48, -72), (-50, -86), (-69, -94), (-89, -88), (-88, -70), (-71, -60))
+path(
+    1.4,
+    (-68, -61),
+    (-48, -72),
+    (-50, -86),
+    (-69, -94),
+    (-89, -88),
+    (-88, -70),
+    (-71, -60),
+)
 
 
 def ip(x, z):
@@ -244,7 +290,9 @@ def road_image(scale=res):
     d = ImageDraw.Draw(m)
     for width, pts in paths:
         n = len(pts)
-        v = CubicSpline(np.arange(n), np.array(pts), bc_type="natural")(np.arange(0, n - 1 + 0.001, 0.04))
+        v = CubicSpline(np.arange(n), np.array(pts), bc_type="natural")(
+            np.arange(0, n - 1 + 0.001, 0.04)
+        )
         d.line(
             [tuple(round((i + B) * scale) for i in p) for p in v],
             fill=255,
@@ -287,6 +335,8 @@ skip = []
 def setzone(k):
     global zone
     zone = k
+    while len(ZONES) <= k:
+        ZONES.append({"id": len(ZONES), "rooms": [], "obs": []})
 
 
 def floor(x, z):
@@ -320,8 +370,36 @@ def obj(k, id, x, z, name="", dy=0, **extras):
     return a
 
 
+def threshold(key, name, x, h, z, w, high, nx, nz, target, **extras):
+    # Every door leaf belongs to a traversable threshold. Black depth beyond the moving leaves.
+    panel(
+        x - nx * 0.026,
+        h,
+        z - nz * 0.026,
+        w + 0.039,
+        high + 0.039,
+        23,
+        int(bool(nx)),
+        0.27,
+        0,
+    )
+    return obj(
+        "return" if target < 0 else "portal",
+        key,
+        x,
+        z,
+        name,
+        dy=h - floor(x, z),
+        to=target,
+        door=[w, high, nx, nz],
+        **extras,
+    )
+
+
 def foe(k, x, z, id=""):
-    spawns.append(dict(id=id or "foe" + str(len(spawns)), k=k, pt=[x, floor(x, z), z], zone=zone))
+    spawns.append(
+        dict(id=id or "foe" + str(len(spawns)), k=k, pt=[x, floor(x, z), z], zone=zone)
+    )
 
 
 def light(x, h, z, reach):
@@ -347,7 +425,15 @@ def house_shadow(x, z, w, d, h):
     u = 0.67 * h
     v = -h * 0.46
     sd.polygon(
-        [ip(x0, z0), ip(x0 + u, z0 + v), ip(x1 + u, z0 + v), ip(x1 + u, z1 + v), ip(x1, z1), ip(x0, z1)], 113
+        [
+            ip(x0, z0),
+            ip(x0 + u, z0 + v),
+            ip(x1 + u, z0 + v),
+            ip(x1 + u, z1 + v),
+            ip(x1, z1),
+            ip(x0, z1),
+        ],
+        113,
     )
     sd.rectangle([ip(x0 - 0.32, z0 - 0.32), ip(x1 + 0.32, z1 + 0.32)], 80)
 
@@ -375,7 +461,11 @@ def q(p, tile=2, uv=(1, 1), shade=1, mode=1, reach=0, flip=False):
     key = zone, mode, reach, cx, cz
     if isinstance(uv[0], (int, float, np.floating)):
         u, v = uv
-        uv = [(0, 0), (u, 0), (u, v), (0, v)] if not flip else [(u, 0), (0, 0), (0, v), (u, v)]
+        uv = (
+            [(0, 0), (u, 0), (u, v), (0, v)]
+            if not flip
+            else [(u, 0), (0, 0), (0, v), (u, v)]
+        )
     if isinstance(tile, (int, float)):
         attr = [(tile, shade)] * 4
     else:
@@ -401,7 +491,14 @@ def rect(x, h, z, w, d, k, s=1, f=2, reach=0):
 def wall(x1, z1, x2, z2, lo, hi, k=2, t=2.6, s=1, reach=0, flip=False):
     l = hypot(x2 - x1, z2 - z1)
     uv = (l / t, (hi - lo) / t) if t else (1, 1)
-    q([(x1, hi, z1), (x2, hi, z2), (x2, lo, z2), (x1, lo, z1)], k, uv, s, reach=reach, flip=flip)
+    q(
+        [(x1, hi, z1), (x2, hi, z2), (x2, lo, z2), (x1, lo, z1)],
+        k,
+        uv,
+        s,
+        reach=reach,
+        flip=flip,
+    )
 
 
 def face(x, h, z, w, d, u, k, t=2.5, s=1, reach=0, cap=True):
@@ -444,7 +541,12 @@ def prism(x, h, z, r1, r2, height, k=2, n=10, t=2.8, rot=0, s=1, cap=True, reach
         q(p, k, uv, shade * s, reach=reach)
         if cap and r2 > 0.04:
             q(
-                [(x, h + height, z), (ww, h + height, vv), (w, h + height, v), (x, h + height, z)],
+                [
+                    (x, h + height, z),
+                    (ww, h + height, vv),
+                    (w, h + height, v),
+                    (x, h + height, z),
+                ],
                 k,
                 (r2 / (t or r2), r2 / (t or r2)),
                 s * 1.19,
@@ -475,6 +577,8 @@ def beam(a, b, w, k=26, s=1, reach=86):
 
 
 def sprite(name, x, h, z, height, w=0, reach=65, flip=False, kind=2):
+    if carving.replace(zone, name, x, h, z, height, flip):
+        return
     a, b, c, d = frames[name]
     u = (a + 0.18) / 1536
     v = (b + 0.18) / 1920
@@ -557,7 +661,11 @@ def terrain():
     for x in range(-144, 144, 16):
         for z in range(-144, 144, 16):
             if min(pools(x + u, z + v) for u in [0, 8, 16] for v in [0, 8, 16]) < 10:
-                q([(x, 0, z), (x + 16, 0, z), (x + 16, 0, z + 16), (x, 0, z + 16)], 0, mode=3)
+                q(
+                    [(x, 0, z), (x + 16, 0, z), (x + 16, 0, z + 16), (x, 0, z + 16)],
+                    0,
+                    mode=3,
+                )
 
 
 def write():
@@ -568,10 +676,17 @@ def write():
 
     def noise(n):
         a = rng.normal(size=(n, n)).astype("f")
-        return np.asarray(Image.fromarray(a).resize((size, size), Image.Resampling.BICUBIC))
+        return np.asarray(
+            Image.fromarray(a).resize((size, size), Image.Resampling.BICUBIC)
+        )
 
     r0 = np.asarray(roads).astype("f") / 255
-    dd = gaussian_filter(r0, 1.8) * 0.83 + gaussian_filter(r0, 5) * 0.22 + noise(760) * 0.12 + noise(233) * 0.13
+    dd = (
+        gaussian_filter(r0, 1.8) * 0.83
+        + gaussian_filter(r0, 5) * 0.22
+        + noise(760) * 0.12
+        + noise(233) * 0.13
+    )
     red = ss(0.23, 0.65, dd)
     s = np.asarray(shade).astype("f") / 255
     green = np.clip(
@@ -584,16 +699,25 @@ def write():
         1,
     )
     blue = np.clip(biome(xx, zz) + noise(39) * 0.072 + noise(280) * 0.029, 0, 1)
-    rgb = np.stack([red, green, blue], 2)  # deliberately compact to stable lighting levels
-    a = np.uint8(np.rint(rgb * 31) * 8)
-    Image.fromarray(a).save(art / "field.png")
+    rgb = np.stack(
+        [red, green, blue], 2
+    )  # deliberately compact to stable lighting levels
+    a = np.uint8(np.rint(rgb * 15) * 17)
+    Image.fromarray(a).resize((1152, 1152), Image.Resampling.NEAREST).save(
+        art / "field.png"
+    )
+    carving.write()
     data = bytearray(H.astype("<f").tobytes())
     data.extend(struct.pack("<I", len(pages)))
     for (z, k, r, _, __), batch in pages.items():
         data.extend(struct.pack("<4I", z, k, r, len(batch)))
         for i in range(3):
-            data.extend(np.array([p[i] for p in batch], dtype="<f").tobytes())
-    (dst / "valley.dat").write_bytes(struct.pack("<I", len(data)) + zlib.compress(data, 7))
+            values = np.array([p[i] for p in batch], dtype="<f")
+            step = 1024 if i == 0 else (65536 if k in [2, 6, 5] and i == 1 else 4096)
+            data.extend((np.rint(values * step) / step).astype("<f").tobytes())
+    (dst / "valley.dat").write_bytes(
+        struct.pack("<I", len(data)) + zstandard.ZstdCompressor(level=19).compress(data)
+    )
     print(
         "Batches",
         len(pages),
@@ -614,8 +738,19 @@ def write():
             return list(map(clean, a))
         return a
 
-    level = clean(dict(zones=ZONES, entities=objs, lights=lights, foes=spawns, pins=pins, bridges=bridges))
-    (dst / "map.json").write_text(json.dumps(level, ensure_ascii=False, separators=(",", ":")))
+    level = clean(
+        dict(
+            zones=ZONES,
+            entities=objs,
+            lights=lights,
+            foes=spawns,
+            pins=pins,
+            bridges=bridges,
+        )
+    )
+    (dst / "map.json").write_text(
+        json.dumps(level, ensure_ascii=False, separators=(",", ":"))
+    )
     print(
         len(objs),
         "interactions;",

@@ -1,7 +1,9 @@
 shader_type spatial;
 render_mode unshaded, world_vertex_coords, cull_disabled, fog_disabled, shadows_disabled;
 
-// Opaque cutouts write to the depth buffer, including the paper-thin reeds and robes.
+// Materials, heraldry, carved foliage, soft light, water and small cutouts share the sun cycle.
+uniform sampler2D brush : filter_nearest_mipmap,repeat_enable;
+uniform sampler2D leafinks : source_color,filter_nearest,repeat_disable;
 uniform sampler2D tiles : source_color, filter_nearest_mipmap, repeat_disable;
 uniform sampler2D field : filter_nearest, repeat_disable;
 uniform sampler2D figures : source_color, filter_nearest_mipmap, repeat_disable;
@@ -16,6 +18,8 @@ varying vec3 world;
 varying float spread;
 varying float center;
 varying vec2 meta;
+varying vec2 normal_plane;
+varying float stipple;
 
 float seed(vec2 p){
     vec3 b=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
@@ -24,7 +28,7 @@ float seed(vec2 p){
 }
 vec4 tile(float i,vec2 v){
     vec2 gradient=abs(dFdx(v))+abs(dFdy(v));
-    float level=clamp(floor(log2(max(.024,max(gradient.x,gradient.y))*64.)-.13),0.,3.);
+    float level=clamp(log2(max(.016,max(gradient.x,gradient.y))*64.)-.27,0.,3.);
     vec2 cell=vec2(mod(i,8.),floor(i*.125));
     return textureLod(tiles,(cell+clamp(fract(v),vec2(.001),vec2(.999)))*.125,level);
 }
@@ -35,7 +39,30 @@ void vertex(){
     if(mode==5||mode==6) spread=seed(floor(p.xz*1.7));
     center=0.;
     meta=UV2;
-    if(mode==2||mode==5||mode==6||mode>=8){
+    normal_plane=vec2(0.);
+    stipple=1.;
+    if(mode==16){
+        if(cycle.w<.5){
+            float dist=distance(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
+            float tier=INSTANCE_CUSTOM.b*4.;
+            bool bush=INSTANCE_CUSTOM.a<.8;
+            float mid=bush?smoothstep(11.52,14.48,dist):smoothstep(22.52,29.48,dist);
+            float far=bush?smoothstep(31.55,36.45,dist):smoothstep(59.55,72.45,dist);
+            // Positive intervals keep lower ranks of a coverage mask, negative the upper.
+            if(tier<.5)stipple=1.-mid;
+            else if(tier<1.5)stipple=-mid*(1.-far);
+            else stipple=far;
+        }
+        spread=INSTANCE_CUSTOM.g;
+        center=INSTANCE_CUSTOM.r*16.;
+        normal_plane=mat2(normalize(MODEL_MATRIX[0].xz),normalize(MODEL_MATRIX[2].xz))*UV;
+        if(UV2.x>.5){
+            float beat=floor(cycle.x*9.)/9.;
+            float sway=.041*sin(beat*1.47+p.z*.69+p.x*.54)+.023*cos(beat*2.15+p.z*.18+p.y*1.45);
+            VERTEX.xz+=vec2(sway,sway*.37);
+        }
+    }
+    if(mode==2||mode==5||mode==6||(mode>=8&&mode<=13)){
         vec2 off=UV2;
         center=off.y;
         if(mode>=8){off*=vec2(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz));}
@@ -46,11 +73,15 @@ void vertex(){
             off.x+=off.y*.11*cos(8.*cycle.x+spread*54.);
         }
         if(mode==6){
-            float wind=sin(8.*spread+cycle.x*1.76+.129*p.z+.25*p.x);
+            float wind=sin(8.*spread+floor(cycle.x*9.)*.195+.129*p.z+.25*p.x);
             off.x+=min(1.2,off.y)*wind*.058;
             if(off.y>2.)off.x+=off.y*.011*wind;
         }
-        p.xz+=normalize(INV_VIEW_MATRIX[0].xz)*off.x;
+        if(mode==6){
+            // Fixed blades root into the sod. Turning never pivots the tuft.
+            float a=spread*3.142;
+            p.xz+=vec2(cos(a),sin(a))*off.x*1.43+vec2(-sin(a),cos(a))*off.y*(spread-.5)*.49;
+        }else p.xz+=normalize(INV_VIEW_MATRIX[0].xz)*off.x;
         p.y+=off.y;
         VERTEX=p;
     }
@@ -80,6 +111,18 @@ void fragment(){
         bool path=data.r>.16+.56*speckle;
         if(path){id=dry<.46?1.:13.;}
         base=tile(id,UV*vec2(1.,1.08)+vec2(floor(UV.y*1.08)*.183,0.));
+        vec3 patchwork=texture(brush,world.xz*.202).rgb;
+        if(path){
+            // Earth showing through broken cobbles and islands of warm grit.
+            float erosion=smoothstep(.52,.80,patchwork.b+.08*speckle+.25*(1.-data.r));
+            vec3 dirt=tile(dry<.46?9.:10.,UV*.71).rgb;
+            dirt=mix(dirt,vec3(.64,.514,.32),.48);
+            base.rgb=mix(base.rgb,dirt,erosion*.71);
+            base.rgb*=.88+.248*patchwork.r;
+            if(data.r<.68 && patchwork.g>.46){base.rgb=mix(base.rgb,tile(0.,UV).rgb,.66);}
+        }else if(id==0.||id==12.){
+            base.rgb=mix(base.rgb,vec3(.49,.613,.197),smoothstep(.33,.79,patchwork.r)*.443);
+        }
         if(id==9.)base.rgb*=vec3(.98,.89,.98);
         if(id==1.)base.rgb*=vec3(1.10,1.14,1.04);
         if(id==0.)base.rgb*=vec3(1.06,1.16,.91);
@@ -93,8 +136,19 @@ void fragment(){
         if(k>=16.&&k<=19.){
             emit=clamp(dot(base.rgb,vec3(.62,.81,.28))-.23,0.,1.);
         }
-        if(k==32.||k==33.||k==34.)emit=.98;
-        if(k==23.)lightness*=.64;
+        if(k==32.||k==33.||k==34.||k==41.)emit=.98;
+        if(k==23.)lightness*=.71;
+        if(k<=15.||k==29.||k==30.||k==26.||k==24.||k==25.){
+            // Two scales of wear, anchored in the walls rather than in screen space.
+            vec2 rect=vec2(world.x*1.03+world.z*.68,world.y-world.z*.39+world.x*.24);
+            vec3 patina=texture(brush,rect*.196).rgb;
+            float stain=texture(brush,vec2(world.x+world.z,world.y-world.z)*.059).b;
+            float shadow=smoothstep(.23,.74,stain+.23*(patina.r-.5));
+            base.rgb*=(.81+.34*shadow+.294*(patina.b-.42));
+            base.rgb=mix(base.rgb,base.rgb*vec3(.69,.91,1.11),.32*(1.-shadow));
+            if(k==4.)base.rgb+=vec3(.034,.024,.008)*step(.66,patina.r);
+            if((k==3.||k==2.||k==30.) && patina.r+stain<.613){base.rgb*=vec3(.71,.95,.87);}
+        }
         if(k==11.){
             float moss=seed(floor(world.xy*.47)+floor(world.z*.71));
             float shade=seed(floor(world.xz*.19+world.y*.04));
@@ -104,6 +158,48 @@ void fragment(){
         if(k==3.||k==8.){
             lightness*=mix(1.,.71,clamp(.69*gloom+.54*smoothstep(25.,124.,dist),0.,1.));
         }
+    }else if(mode==16){
+        if(abs(stipple)<.999){
+            float rank=fract(dot(floor(FRAGCOORD.xy),vec2(.754877666,.56984029)));
+            if(stipple>0.?rank>=stipple:rank<1.+stipple)discard;
+        }
+        if(meta.x<.5){
+            // Knots and long, broken bark furrows on the twisted limb, not its projection.
+            base=tile(40.,UV);
+            float moss=texture(brush,world.xz*.412-world.y*.27).b;
+            lightness=meta.y*(.84+.28*spread);
+            if(moss>.764 && meta.y>.77){base.rgb=mix(base.rgb,vec3(.33,.39,.16),.65);}
+        }else{
+            bool fir=meta.x>1.5&&meta.x<2.5;
+            bool hedge=meta.x>2.5;
+            // Lobed volume; brush coordinates stay fixed to the branch as it sways.
+            vec2 slope=vec2(world.x+.32*world.z, -world.y+.28*world.z);
+            vec2 slope2=vec2(world.z-.26*world.y, -.683*world.x-world.y);
+            float brush_lod=clamp(log2(max(.01,dist*(hedge?.134:.061))),0.,2.85);
+            vec3 marks=textureLod(brush,slope*(hedge?.51:.227),brush_lod).rgb;
+            vec3 highlights=textureLod(brush,slope2*(hedge?.73:.357),brush_lod+.2).rgb;
+            float cut=marks.g*.61+highlights.g*.39;
+            vec3 ln=vec3(normal_plane.x,meta.y,normal_plane.y);
+            float edge=abs(dot(ln,d));
+            float fuzzy=1.-smoothstep(.09,.72,edge);
+            if(cut<.304+fuzzy*.238+(fir?.04:.0)-.09*smoothstep(23.,60.,dist))discard;
+            float v=.315 +.361*meta.y+.218*(-ln.x+.46*ln.z);
+            v+=.68*(marks.r-.51)+.44*(highlights.r-.51)+.337*(marks.b-.51)+.085*spread;
+            if(fir)v+=.035;
+            if(hedge)v+=.04;
+            float level=clamp(floor(v*11.+.31),.0,11.);
+            base=texture(leafinks,vec2((level+.5)/12.,(floor(center+.5)+.5)/10.));
+            if(center>7.6 && highlights.g>.646 && marks.g>.641){
+                base.rgb=marks.r>.59?vec3(1.,.719,.47):mix(vec3(.543,.084,.167),vec3(.983,.262,.287),step(.44,marks.r));
+            }
+            lightness=1.02;
+        }
+    }else if(mode==17){
+        if(meta.x<1.5){
+            base=texture(figures,UV);
+            if(base.a<.51)base=vec4(.153,.252,.307,1.);
+        }else{base=tile(43.,UV*vec2(17.,12.));}
+        lightness=meta.y*1.21;
     }else if(mode==3){
         // Reflection in long horizontal ink strokes, not a blurred screen copy.
         float wave=floor(world.z*8.)*.125;
@@ -137,7 +233,7 @@ void fragment(){
         }
     }
     if(base.a<.49)discard;
-    if(room<.5 && gloom<.93 && mode<8){
+    if(room<.5 && gloom<.93 && (mode<8||mode>15)){
         float penumbra=sin(.086*world.x+.14*world.z-.121*t)+.48*sin(.261*world.x-.085*world.z+.076*t);
         lightness*=1.-.109*smoothstep(.54,1.25,penumbra)*(1.-night);
     }
@@ -149,6 +245,7 @@ void fragment(){
         if(room>1.5&&room<2.5)amb=vec3(.49,.408,.501);
         if(room>2.5&&room<3.5)amb=vec3(.329,.23,.391);
         if(room>3.5)amb=vec3(.134,.24,.4);
+        if(room>4.5)amb=mix(vec3(.57,.5,.534),vec3(.24,.279,.42),night);
     }
     vec3 lux=vec3(0.);
     if(dist<46.){
@@ -160,7 +257,7 @@ void fragment(){
             lux+=tone*k*k;
         }
         if(room<.5)lux*=min(.91,.15+.72*night+.44*gloom);
-        else lux*=.9;
+        else lux*=(room>4.5?.596:.9);
         for(int i=0;i<3;i++){
             vec4 b=motes[i];
             float k=max(0.,1.-length(b.xyz-world)/max(.01,abs(b.w)));
@@ -180,15 +277,30 @@ void fragment(){
     }
     vec3 shadow_tint=vec3(.018,.013,.048)*max(.0,1.14-ramp);
     vec3 color=reflectance*(ramp*amb+floor(lux*12.+.43)/12.)+clamp(lux-.33,vec3(0.),vec3(3.))*.038+shadow_tint;
+    if(room>.5 && world.y<.04 && mode==1 && (meta.x==30.||meta.x==29.)){
+        // Staggered strokes of reflected fire painted into wet flagstones.
+        vec3 inlay=texture(brush,world.xz*vec2(.144,.51)).rgb;
+        float wet=smoothstep(.38,.693,inlay.g+.27*inlay.b);
+        vec3 bounce=vec3(.0);
+        for(int i=0;i<8;i++){
+            vec4 flame=lights[i];
+            vec3 ray=vec3(flame.x,-flame.y,flame.z)-CAMERA_POSITION_WORLD;
+            float diff=length(ray.xz*CAMERA_POSITION_WORLD.y/max(.12,-ray.y)+CAMERA_POSITION_WORLD.xz-world.xz);
+            float k=max(.0,1.-diff/3.49);
+            bounce+=k*k*(flame.w>0.?vec3(.74,.361,.137):vec3(.11,.43,.51));
+        }
+        color+=wet*(lux*.093+bounce*inlay.r*.78);
+    }
     color=mix(color,max(color,base.rgb*1.09),emit);
     vec3 haze=mix(vec3(.51,.754,.861),vec3(.134,.174,.306),night);
     haze=mix(haze,vec3(.783,.462,.482),shine.w*.77);
     haze=mix(haze,vec3(.538,.22,.299),gloom);
-    float amount=clamp((dist-6.)/237.,0.,1.);
-    amount=.74*pow(amount,1.08);
+    float amount=clamp((dist-5.)/261.,0.,1.);
+    amount=.79*pow(amount,.92);
     if(room>.5){
         haze=room<1.5?vec3(.032,.09,.126):vec3(.102,.055,.144);
         if(room>3.5)haze=vec3(.01,.11,.14);
+        if(room>4.5)haze=vec3(.175,.102,.167);
         amount=min(.78,pow(max(dist-7.,0.)*.018,1.14));
     }
     if(mode==1&&meta.x>10.8&&meta.x<11.2)amount=min(.79,amount*1.27+smoothstep(30.,106.,dist)*.18);

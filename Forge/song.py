@@ -1,329 +1,482 @@
-"""Original score: damped strings, small bells, airy choral pads, glass, wind and water.
-Rebuild with NumPy, soundfile and SciPy. Durations in seconds, notes in MIDI pitches."""
+"""Veyra • score for chamber ensemble and bells, ambience, and foley.
+
+The three musical stems start and loop in phase (same metre and ground bass).
+Pitches use MIDI numbering. The twelve cut VSCO CE recordings in ensemble/ are CC0;
+see Ashbell/licenses/vsco-credits.txt. No soundfont, online service or DAW required.
+"""
 
 from pathlib import Path
-import numpy as np, random, soundfile as sf
+import random
+import numpy as np
+import soundfile as sf
 from scipy.signal import butter, sosfilt, fftconvolve
-from scipy.ndimage import gaussian_filter1d
-from math import pi
 
 S = 24000
-TAU = 2 * pi
-dest = Path(__file__).resolve().parents[1] / "Ashbell" / "audio"
-rng = np.random.default_rng(74)
-random.seed(408)
-U = random.uniform
-C = random.choice
+TAU = 2.0 * np.pi
+HOME = Path(__file__).resolve().parent
+dest = HOME.parent / "Ashbell" / "audio"
+R = np.random.default_rng(73402)
+roll = random.Random(233)
+U = roll.uniform
+C = roll.choice
 
 
-def T(d):
-    return np.arange(int(d * S), dtype=np.float32) / S
+def clock(seconds):
+    return np.arange(round(S * seconds)) / S
 
 
-def note(i):
-    return 440 * 2 ** ((i - 69) / 12)
+def shape(t, attack=0.023, release=0.12):
+    u = np.clip(t / attack, 0.0, 1.0) * np.clip((t[-1] - t) / release, 0.0, 1.0)
+    return u * u * (3.0 - 2.0 * u)
 
 
-def env(t, a, r):
-    return np.minimum(1, t / a) * np.minimum(1, (t[-1] - t) / r)
+def wave(n):
+    return np.sin(n * TAU)
 
 
-def rand(t, lo, hi):
-    w = rng.normal(size=len(t))
-    k = butter(3, [lo * 2 / S, hi * 2 / S], btype="bandpass", output="sos")
-    x = sosfilt(k, w)
-    return (x / x.std()).astype("f")
+def band(x, lo, hi, order=3):
+    return sosfilt(butter(order, (lo, hi), btype="bandpass", fs=S, output="sos"), x)
 
 
-def wave(p):
-    return np.sin(TAU * p)
+def air(t, lo, hi):
+    a = band(R.standard_normal(t.shape), lo, hi)
+    return a / np.std(a)
 
 
-def chord(n, d, flute=False):
-    t = T(d)
-    x = np.zeros_like(t)
-    f = note(n)
-    for k, amp in [(1, 0.51), (2, 0.31), (3, 0.15), (4, 0.067), (5, 0.043)]:
-        if flute and k > 1:
-            amp *= 0.26
-        ph = U(0, 1)
-        w = U(0.21, 0.49)
-        b = U(4, 6)
-        for u in [-0.0021, 0.0003, 0.00245]:
-            y = f * (1 + u) * t + 0.134 * wave(t * w + ph) + 0.014 * wave(b * t)
-            x += amp * wave(k * y + U(0, 1)) * (0.86 + 0.14 * wave(t * 0.25 + U(0, 1)))
-    x += rand(t, 420, 1120) * 0.014
-    return x * env(t, min(d * 0.23, 1.46), min(1.82, d * 0.49))
+def rms(x):
+    return np.sqrt(np.mean(np.square(x)))
 
 
-def harp(n, d=3.8):
-    t = T(d)
-    f = note(n)
-    x = np.zeros_like(t)
-    for i in range(1, 8):
-        x += wave(t * f * i * (1 + i * 0.00044) + U(0, 0.2)) * np.exp(-t * (0.98 + 0.65 * (i - 1))) * 0.5 / i
-    return (x + rand(t, 920, 3900) * np.exp(-t * 55) * 0.044) * env(t, 0.003, 0.5)
+def echo(x, sec=1.34, wet=0.55, circle=False):
+    # Dark, decorrelated early reflections. Wrap reverberation at the bar line on stems.
+    t = clock(sec)
+    kernel = air(t, 130, 2510) * np.exp(-5.87 * t / sec) * shape(t, 0.075, 0.36)
+    for at, level in [(0.036, 0.20), (0.074, -0.11), (0.113, 0.051)]:
+        kernel[round(at * S)] += level * np.sqrt(np.sum(kernel * kernel))
+    kernel /= np.sqrt(np.sum(kernel * kernel))
+    y = fftconvolve(x, kernel)
+    if circle:
+        y[: len(kernel) - 1] += y[len(x) :]
+    r = y[: len(x)]
+    return x + r * (rms(x) / max(rms(r), 1e-6)) * wet
 
 
-def bell(n, d=3.9):
-    t = T(d)
-    f = note(n)
-    x = np.zeros_like(t)
-    for k, w, r in [
-        (0.5, 0.39, 0.91),
-        (0.998, 0.57, 0.61),
-        (1.002, 0.44, 0.79),
-        (1.193, 0.22, 0.72),
-        (1.502, 0.32, 1.32),
-        (2.58, 0.24, 1.02),
-        (3.09, 0.13, 2.76),
-        (4.78, 0.08, 3.48),
-        (6.96, 0.046, 5.71),
+def print_take(name, x, db=-16, peak=0.52, cut=3540, loop=False):
+    # One-shot levels are set by the loudest short block, not by a single peak.
+    # This keeps a sustained bell from drowning out a footstep with the same peak.
+    a = np.atleast_2d(np.array(x))
+    if loop:
+        p = int(0.4 * S)
+        a = band(np.concatenate((a[:, -p:], a), axis=-1), 44, cut, 4)[:, p:]
+        # The codec does not preserve periodic padding. Feather just a few samples.
+        a *= shape(clock(a.shape[-1] / S), 0.0016, 0.0016)
+        level = rms(a)
+    else:
+        a = band(a, 55, cut, 4) * shape(
+            clock(a.shape[-1] / S), 0.009, min(0.21, 0.24 * a.shape[-1] / S)
+        )
+        h = round(0.06 * S)
+        blocks = a[:, : a.shape[-1] // h * h].reshape(-1, h)
+        level = np.sqrt(np.max(np.mean(blocks**2, axis=1)))
+    a *= min(peak / np.max(abs(a)), 10.0 ** (db / 20.0) / level)
+    sf.write(
+        dest / (name + ".ogg"),
+        a.T,
+        S,
+        subtype="VORBIS",
+        compression_level=0.73 if loop else 0.58,
+    )
+
+
+BASE = {
+    "hLow": 37.94,
+    "hMid": 48.0,
+    "hTop": 54.96,
+    "hHigh": 61.9,
+    "cBass": 40.0,
+    "cMid": 50.0,
+    "cHigh": 57.0,
+    "clar": 62.04,
+    "viola": 62.0,
+    "flute": 64.0,
+    "bass": 47.0,
+    "timp": 46.9,
+}
+SAMPLES = {}
+for key in BASE:
+    take, rate = sf.read(HOME / "ensemble" / (key + ".ogg"))
+    assert rate == S
+    SAMPLES[key] = take
+
+
+def voice(part, n, dur):
+    if part == "harp":
+        part = min(("hLow", "hMid", "hTop", "hHigh"), key=lambda k: abs(n - BASE[k]))
+    if part == "cello":
+        part = min(("cBass", "cMid", "cHigh"), key=lambda k: abs(n - BASE[k]))
+    take = SAMPLES[part]
+    t = clock(dur)
+    skip = {"viola": 0.862, "cBass": 0.174, "cMid": 0.371, "cHigh": 0.216}.get(
+        part, 0.0
+    )
+    if skip:
+        skip += U(0, 0.19)
+    pos = (skip + t * 2 ** ((n - BASE[part] + U(-0.033, 0.033)) / 12)) * S
+    u = np.minimum(pos.astype(int), len(take) - 2)
+    x = take[u] + (take[u + 1] - take[u]) * np.minimum(1.0, pos - u)
+    x[pos >= len(take) - 2] = 0.0
+    if part.startswith("h") or part in ("bass", "timp"):
+        x *= shape(t, 0.013 if part.startswith("h") else 0.006, min(0.55, dur * 0.49))
+        # Deliberately retain the natural decay and most of the dynamic range.
+        return x / max(0.024, rms(x[: int(0.215 * S)]))
+    wind = part in ("flute", "clar")
+    swell = 0.81 + 0.19 * wave(0.63 * t / dur + U(-0.18, 0.03))
+    x *= (
+        shape(
+            t,
+            min(dur * 0.33, 0.22 if wind else 0.78),
+            min(0.56 * dur, 0.64 if wind else 1.53),
+        )
+        * swell
+    )
+    return x / max(0.019, rms(x))
+
+
+def bronze(midi, dur=4.82):
+    # Felt striker, slightly drifting octave, and a lower lip tone.
+    t = clock(dur)
+    f = 440.0 * 2 ** ((midi - 69.0) / 12.0)
+    body = np.zeros_like(t)
+    for k, a, decay in [
+        (0.5, 0.23, 1.71),
+        (0.998, 0.41, 1.61),
+        (1.003, 0.3, 1.02),
+        (1.499, 0.17, 0.84),
+        (2.015, 0.11, 0.73),
+        (2.39, 0.041, 0.59),
+        (3.02, 0.03, 0.29),
+        (4.1, 0.013, 0.19),
     ]:
-        x += wave(t * f * k) * np.exp(-t * r) * w
-    return x * env(t, 0.008, d * 0.25)
+        body += a * wave(f * k * t + U(0.0, 1.0)) * np.exp(-t / decay)
+    body += 0.12 * air(t, 130, 913) * np.exp(-13.0 * t)
+    return body * shape(t, 0.038, 0.76)
 
 
-def reverb(x, seconds=1.3, gain=0.29):
-    t = T(seconds)
-    ir = (rand(t, 120, 4680) * np.exp(-4 * t / seconds) * env(t, 0.035, 0.19)).astype("f")
-    ir /= np.sqrt(np.sum(ir**2))
-    k = fftconvolve(x, ir)
-    return x + gain * k[: len(x)]
+# D minor • the wandering melody stays independent of the puzzle's three chimes.
+HARMONY = [
+    (38, 45, 53, 62),
+    (34, 41, 50, 57),
+    (41, 48, 52, 57),
+    (36, 43, 52, 60),
+    (38, 45, 53, 62),
+    (31, 43, 50, 58),
+    (34, 41, 50, 57),
+    (33, 45, 49, 57),
+    (38, 45, 53, 57),
+    (41, 48, 53, 60),
+    (36, 43, 52, 55),
+    (33, 40, 52, 60),
+    (34, 41, 50, 57),
+    (31, 38, 50, 58),
+    (33, 40, 50, 57),
+    (33, 40, 49, 57),
+]
+# The phrasing straddles each strong beat; leave air between answers.
+SONG = [
+    (2, 57, 1.6),
+    (3.5, 60, 0.75),
+    (4.1, 62, 2.86),
+    (7.0, 65, 1.49),
+    (8.3, 64, 2.76),
+    (11.12, 60, 1.31),
+    (12.33, 55, 2.87),
+    (16.58, 57, 1.74),
+    (18.28, 62, 1.8),
+    (20, 65, 1.37),
+    (21.17, 67, 2.5),
+    (23.58, 65, 1.41),
+    (24.79, 62, 2.67),
+    (27.48, 61, 3.66),
+    (33.15, 65, 1.36),
+    (34.21, 69, 2.21),
+    (36.26, 67, 1.43),
+    (37.41, 65, 3.05),
+    (40.26, 64, 2.6),
+    (42.7, 60, 1.56),
+    (44.01, 57, 2.86),
+    (48.0, 53, 1.81),
+    (49.52, 57, 1.63),
+    (50.91, 60, 1.55),
+    (52.18, 62, 3.16),
+    (56.14, 57, 1.4),
+    (57.49, 62, 2.58),
+    (59.94, 61, 3.26),
+]
+BEAT = 1.12
 
 
-def save(key, x, peak=0.7):
-    x = np.array(x)
-    x = x / max(0.0001, np.max(np.abs(x))) * peak
-    sf.write(dest / (key + ".ogg"), x.T, S, format="OGG", subtype="VORBIS")
+def partiture(label, count):
+    track = np.zeros((2, round(count * 4 * BEAT * S)))
 
+    def insert(buf, at, vol, pan=0.0):
+        left = round((at + U(-0.023, 0.023)) * BEAT * S) % track.shape[1]
+        note = buf[None, :] * vol * np.sqrt([[1.0 - pan], [1.0 + pan]])
+        span = min(buf.size, track.shape[1] - left)
+        track[:, left : left + span] += note[:, :span]
+        if span < len(buf):
+            track[:, : buf.size - span] += note[:, span:]
 
-def score(name, bars, phrase, speed=1.04, haunted=False):
-    dur = speed * 4 * len(bars)
-    a = np.zeros((2, int(S * dur)), dtype="f")
-
-    def put(buf, start, gain, l=0.0):
-        j0 = int(start * speed * S) % a.shape[1]
-        end = j0 + len(buf)
-        buf = buf * gain
-        L = buf * (1 - l)
-        R = buf * (1 + l)
-        b = np.stack((L, R))
-        if end > a.shape[1]:
-            a[:, j0:] += b[:, : a.shape[1] - j0]
-            a[:, : end - a.shape[1]] += b[:, a.shape[1] - j0 :]
-        else:
-            a[:, j0:end] += b
-
-    for i, b in enumerate(bars):
-        t = i * 4
-        for j, n in enumerate(b):
-            put(chord(n, 6.51 * speed), t - 0.76 + 0.15 * j, [0.153, 0.1, 0.084, 0.076][j], U(-0.43, 0.43))
-        if haunted:
-            if i % 4 == 0:
-                put(bell(b[0] + 12, 6), t + 0.33, 0.21, U(-0.61, 0.61))
-            if i % 3 == 0:
-                put(harp(b[2] + 12, 4), t + 3.21, 0.27, U(-0.6, 0.6))
-        else:
-            for j, v in enumerate([0, 1, 2, 1, 3, 1, 2, 3]):
-                if j in [2, 5, 7] and i % 2 or random.random() < 0.155:
+    for i, (r, f, m, h) in enumerate(HARMONY[:count]):
+        bar = 4 * i
+        if label == "valley":
+            insert(voice("cello", r, 5.94), bar - 0.78, 0.155, 0.16)
+            if i % 8 not in (0, 7):
+                insert(voice("cello", m, 5.36), bar - 0.65, 0.109, -0.17)
+            if i in (2, 3, 5, 6, 9, 10, 11, 12, 14, 15):
+                insert(voice("viola", h, 5.48), bar - 0.41, 0.077, 0.4)
+            arp = [r + 12, f + 12, m + 12, h + 12, m + 12, f + 12]
+            for j, when in enumerate([0.02, 0.57, 1.12, 2.02, 2.57, 3.53]):
+                if j in (3, 5) and (i % 3 == 1 or i in [7, 11, 15]):
                     continue
-                key = b[v] + 12 * (1 if j < 5 else 2)
-                put(harp(key, 3.7), t + j * 0.5 + U(-0.021, 0.021), U(0.12, 0.29), U(-0.52, 0.52))
-            if i % 4 == 0:
-                put(bell(b[2] + 12, 5), t + 0.5, 0.071, U(-0.37, 0.37))
-    for off, key, duration in phrase:
-        put(chord(key, duration * speed, True), off, 0.11, -0.19)
-        put(harp(key, 3.6), off + 0.033, 0.27, 0.35)
-    for chan in range(2):
-        t = T(dur)
-        x = a[chan]
-        w = rand(t, 88, 310)
-        x += w * 0.012 * (0.66 + 0.33 * wave(0.23 * t))
-        a[chan] = reverb(np.tile(x, 2), 2.6, 0.6)[-len(x) :]
-    save(name, a, 0.58)
+                if i % 4 == 2 and j in (1, 4):
+                    continue
+                pitch = arp[j]
+                if j == 3 and i % 4 == 3:
+                    pitch = h
+                insert(
+                    voice("harp", pitch, 2.59),
+                    bar + when,
+                    U(0.19, 0.296) * (0.68 if j == 3 else 1.0),
+                    -0.31 + 0.08 * j,
+                )
+            if i in [0, 8]:
+                insert(bronze(50, 5.48), bar + 0.041, 0.248, 0.3)
+        elif label == "vault":
+            insert(voice("cello", r, 6.03), bar - 0.66, 0.20, -0.22)
+            insert(voice("cello", f, 5.72), bar - 0.52, 0.13, 0.25)
+            if i % 4 != 1:
+                insert(voice("viola", m, 6.0), bar - 0.87, 0.114, 0.37)
+            if i % 4 in (0, 2, 3):
+                insert(voice("clar", h - 12, 4.16), bar + 0.7, 0.043, -0.35)
+            if i in (0, 5, 8, 12):
+                insert(bronze(r + 12, 5.53), bar + 0.42, 0.413, 0.26)
+            if i % 3 != 1:
+                insert(voice("harp", m + 12, 3.21), bar + 1.621, 0.155, -0.26)
+                insert(voice("harp", f + 12, 2.9), bar + 2.88, 0.16, -0.13)
+        else:
+            for j, pitch in enumerate(
+                [r + 12, f + 12, r + 12, m, f + 12, m + 12, f + 12, r + 12]
+            ):
+                if j == 1 and i % 2 == 0:
+                    continue
+                insert(
+                    voice("bass", pitch, 1.27),
+                    bar + j * 0.5,
+                    [0.51, 0.22, 0.33, 0.43, 0.48, 0.31, 0.31, 0.24][j],
+                    -0.12,
+                )
+            for j in [0.0, 1.52, 2.02, 3.50]:
+                if i % 2 == 0 and j == 3.50:
+                    continue
+                insert(
+                    voice("timp", r + 12, 1.92),
+                    bar + j,
+                    0.52 if j == 0.0 else 0.22,
+                    0.16,
+                )
+            insert(voice("viola", h, 5.71), bar - 0.75, 0.10, 0.32)
+            insert(voice("cello", m, 5.02), bar - 0.5, 0.19, -0.31)
+    if label == "valley":
+        for off, tone, length in SONG:
+            clar = off < 16.0 or off >= 48.0
+            insert(
+                voice("clar" if clar else "flute", tone, length * BEAT),
+                off,
+                0.107 if clar else 0.096,
+                -0.12,
+            )
+    for i in range(2):
+        track[i] = echo(
+            track[i],
+            3.14 if label == "vault" else 2.33,
+            0.566 if label != "pulse" else 0.325,
+            True,
+        )
+    # Narrow the image just a little; the whole melody must survive mono phone speakers.
+    track = track * 0.81 + 0.19 * track.mean(axis=0)
+    print_take(label, track, -18.8 if label != "pulse" else -19.8, 0.645, 3120, True)
 
 
-def music():
-    b = [
-        (38, 45, 53, 64),
-        (34, 41, 50, 57),
-        (36, 43, 52, 60),
-        (33, 40, 50, 57),
-        (38, 45, 53, 62),
-        (41, 48, 57, 64),
-        (36, 43, 52, 60),
-        (33, 40, 49, 57),
-        (34, 41, 50, 57),
-        (36, 43, 52, 55),
-        (38, 45, 53, 64),
-        (38, 45, 55, 62),
-        (34, 41, 53, 62),
-        (31, 38, 53, 58),
-        (33, 40, 49, 57),
-        (33, 40, 52, 57),
-    ]
-    phrase = [
-        (4, 69, 2),
-        (6, 67, 1.7),
-        (8, 64, 3.5),
-        (11.5, 60, 1.37),
-        (13, 62, 2.89),
-        (16, 65, 2.3),
-        (18, 69, 1.67),
-        (20, 72, 3.37),
-        (23.5, 74, 1.57),
-        (25, 72, 1.73),
-        (27, 67, 2.23),
-        (29, 64, 3.37),
-        (35.5, 65, 1.3),
-        (37, 67, 1.6),
-        (39, 64, 1.41),
-        (41, 62, 3.3),
-        (48, 62, 1.87),
-        (50, 65, 1.63),
-        (52, 69, 2.37),
-        (54.5, 67, 1.52),
-        (56, 64, 2.74),
-        (59, 61, 2.1),
-        (61.5, 57, 1.73),
-    ]
-    score("valley", b, phrase, 1.087)
-    b = [
-        (31, 38, 46, 57),
-        (31, 38, 45, 58),
-        (27, 34, 43, 50),
-        (26, 33, 43, 51),
-        (24, 31, 39, 50),
-        (27, 34, 43, 51),
-        (26, 33, 45, 50),
-        (26, 33, 42, 48),
-    ]
-    score(
-        "vault",
-        b,
-        [(2, 62, 4), (8, 63, 2), (10, 62, 4.8), (18, 55, 3.8), (24, 57, 3.3), (27.6, 54, 4.9)],
-        1.33,
-        True,
+def field():
+    t = clock(24.0)
+    x = (
+        0.31 * air(t, 127, 338) + 0.13 * air(t, 370, 734) + 0.047 * air(t, 1270, 2530)
+    ) * (
+        0.74 + 0.145 * wave(t * 0.125) + 0.123 * wave(t * 0.5) + 0.084 * wave(t * 0.25)
     )
-    # Slow heartbeat and orchestral ostinato, crossfaded only when something has noticed the player.
-    t = T(25.6)
-    x = np.zeros_like(t)
-    for i in range(64):
-        buf = harp(C([38, 45, 50, 53, 54]) if i % 4 else 38, 1.12) * 0.42
-        r = int(i * 0.4 * S)
-        x[r : r + len(buf)] += buf[: len(x) - r]
-        if i % 4 in [0, 3]:
-            t0 = T(0.73)
-            q = wave(46 * t0 + 1.57 * (1 - np.exp(-26 * t0))) + rand(t0, 91, 227) * 0.37
-            v = q * env(t0, 0.002, 0.07) * np.exp(-t0 * (5 if i % 4 == 0 else 9)) * 0.61
-            x[r : r + len(v)] += v[: len(x) - r]
-    for j in range(8):
-        n = [38, 38, 34, 36, 38, 39, 41, 33][j]
-        r = int(j * 3.2 * S)
-        for k in [0, 7, 12]:
-            v = chord(n + k, 4.26) * 0.21
-            x[r : r + len(v)] += v[: len(x) - r]
-    x = reverb(x, 2, 0.52)
-    save("pulse", x, 0.67)
-
-
-def ambience():
-    t = T(22)
-    x = rand(t, 101, 350) * 0.36 + rand(t, 417, 804) * 0.132 + rand(t, 1650, 4200) * 0.034
-    x *= 0.74 + 0.27 * wave(t * 0.24) + 0.13 * wave(t * 0.37 + 0.26) + 0.08 * wave(t * 0.67 + 0.44)
-    for j in range(10):
-        s = U(0, 19)
-        f0 = U(1520, 2600)
-        for k in range(C([2, 2, 3])):
-            u = T(U(0.155, 0.32))
-            a = f0 * U(0.94, 1.06)
-            f = np.cumsum(a + 232 * wave(u * 5) + 86 * wave(u * 14)) / S
-            v = (wave(f) + 0.18 * wave(f * 2)) * env(u, 0.034, 0.118) * 0.221
-            r = int(S * (s + k * 0.359))
-            x[r : r + len(u)] += v
-    save("meadow", x * env(t, 0.27, 0.47), 0.39)
-    t = T(8)
-    x = rand(t, 69, 284) * 0.24 + rand(t, 341, 867) * 0.19 + rand(t, 1431, 2846) * 0.09
-    save("water", x * env(t, 0.22, 0.31), 0.38)
-    x = rand(t, 76, 462) * 0.15 + rand(t, 1300, 3510) * 0.057
-    for j in range(320):
-        u = T(U(0.038, 0.09))
-        a = rand(u, 481, 5128) * U(0.04, 1) * np.exp(-u * U(79, 316))
-        r = int(S * U(0, 7.73))
-        x[r : r + len(u)] += a
-    save("embers", x * env(t, 0.17, 0.21), 0.55)
-
-
-def fx():
-    t = T(0.56)
-    save(
-        "cast",
-        reverb(
-            (wave(726 * t - 634 * t * t) * 0.32 + wave(1421 * t - 771 * t * t) * 0.12 + rand(t, 340, 2468) * 0.39)
-            * np.exp(-t * 7.87)
-            * env(t, 0.029, 0.19),
-            0.42,
-            0.43,
-        ),
-    )
-    save(
-        "fury",
-        (rand(t, 110, 830) * 0.38 + wave(171 * t - 120 * t * t) * 0.27) * np.exp(-t * 5.63) * env(t, 0.072, 0.11),
-    )
-    save("dash", rand(t, 110, 940) * np.exp(-(((t - 0.137) * 13) ** 2)))
-    save("step", (rand(t, 67, 185) + rand(t, 693, 4500) * 0.21) * np.exp(-t * 24) * env(t, 0.008, 0.12))
-    save(
-        "hurt",
-        (rand(t, 89, 343) * 0.39 + wave(137 * t - 311 * t * t) * 0.48 + rand(t, 1200, 3800) * 0.055)
-        * np.exp(-t * 11.7)
-        * env(t, 0.01, 0.21),
-    )
-    save(
-        "hit",
-        reverb((rand(t, 250, 1611) * 0.61 + wave(391 * t - 167 * t * t) * 0.47) * np.exp(-t * 28), 0.55, 0.69),
-    )
-    save("leaf", rand(t, 831, 4261) * env(t, 0.04, 0.27) * np.exp(-t * 7))
-    t = T(1.23)
-    save(
-        "break",
-        reverb(
-            (rand(t, 140, 651) + rand(t, 2740, 5964) * 0.21) * env(t, 0.006, 0.31) * np.exp(-t * 5.61), 1.42, 0.63
-        ),
-    )
-    save(
-        "charge",
-        reverb(
-            (wave(t * 151 + 52 * t * t) + 0.8 * wave(t * 304 + 105 * t * t) + rand(t, 721, 1424) * 0.32)
-            * env(t, 0.78, 0.48),
-            1,
-            0.218,
-        ),
-    )
-    save("ward", reverb(bell(81, 1.2), 1.12, 0.83))
-    save("hint", harp(76, 0.72))
-    save("found", bell(86, 1.45))
-    for i, n in enumerate([69, 62, 55]):
-        save("bell" + str(i + 1), reverb(bell(n, 4.3), 2, 0.59))
-    for k, notes in [
-        ("awakening", [62, 69, 74, 76, 81]),
-        ("heal", [67, 71, 79]),
-        ("touch", [53, 62]),
-        ("travel", [52, 57, 62, 72]),
-        ("loss", [50, 49, 45, 38]),
-        ("wave", [38, 45, 62]),
+    for start, hz in [
+        (2.21, 1374),
+        (10.4, 1208),
+        (12.26, 1218),
+        (17.30, 1472),
+        (22.37, 1112),
     ]:
-        t = T(3.56)
+        for j in range(C([2, 3])):
+            u = clock(U(0.174, 0.35))
+            whistle = hz + U(-60, 70) + 119 * wave(u * 3.54) + 79 * wave(u * 8.3)
+            v = wave(np.cumsum(whistle) / S) * shape(u, 0.065, 0.142) * U(0.066, 0.18)
+            i = round(S * (start + j * 0.386))
+            x[i : i + len(u)] += v
+    print_take("meadow", x, -24.0, 0.31, 2800, True)
+    t = clock(11)
+    x = air(t, 90, 316) * 0.279 + air(t, 351, 831) * 0.247 + air(t, 1283, 2321) * 0.119
+    x *= 0.79 + 0.082 * wave(4.0 * t / 11.0) + 0.091 * wave(t / 11.0)
+    for i in range(54):
+        u = clock(U(0.103, 0.311))
+        at = int(S * U(0.1, 10.67))
+        x[at : at + len(u)] += (
+            0.31 * wave(U(320, 610) * u + U(320, 940) * u * u) * shape(u, 0.034, 0.14)
+        )
+    print_take("water", x, -22.8, 0.36, 3350, True)
+    x = air(t, 78, 220) * 0.226 + air(t, 390, 571) * 0.083 + air(t, 1363, 2560) * 0.038
+    for i in range(117):
+        u = clock(U(0.07, 0.174))
+        at = int(S * U(0.03, 10.8))
+        x[at : at + len(u)] += (
+            air(u, 395, 2605)
+            * shape(u, 0.006, 0.043)
+            * U(0.07, 0.45)
+            * np.exp(-u * 31.0)
+        )
+    print_take("embers", x, -23.9, 0.317, 2870, True)
+
+
+def effects():
+    # Gentle transients: wooden grains, cloth, stone, dust. No instantaneous hard attacks.
+    def impact(t, at, damp, lo, hi, attack=0.012):
+        v = np.maximum(0.0, t - at)
+        return air(t, lo, hi) * np.exp(-damp * v) * np.minimum(1.0, v / attack) ** 2
+
+    t = clock(0.58)
+    for name, l, h, sand in [
+        ("step", 83, 197, 0.132),
+        ("earth", 68, 143, 0.277),
+        ("floor", 119, 307, 0.109),
+    ]:
+        x = impact(t, 0.01, 19, l, h) + 0.58 * impact(t, 0.087, 26, l * 1.45, h * 1.53)
+        x += sand * impact(t, 0.027, 14, 442, 2152, 0.037) + 0.079 * impact(
+            t, 0.121, 21, 756, 1970, 0.023
+        )
+        if name == "floor":
+            x += 0.23 * wave(t * 165.0) * shape(t, 0.029, 0.12) * np.exp(-t * 9.0)
+        print_take(name, x, -17.4, 0.459, 2837)
+    x = (
+        impact(t, 0.027, 23, 273, 632)
+        + impact(t, 0.081, 26, 419, 1304) * 0.7
+        + impact(t, 0.194, 15, 98, 332) * 1.38
+    )
+    x += 0.21 * impact(t, 0.15, 10, 420, 1120, 0.074) + 0.18 * voice("bass", 48, 0.58)
+    print_take("latch", echo(x, 0.58, 0.31), -15.9, 0.481)
+    x = air(t, 381, 1850) * shape(t, 0.076, 0.27) * np.exp(-t * 5.7) + 0.42 * impact(
+        t, 0.211, 11, 618, 2016, 0.071
+    )
+    print_take("leaf", x, -19.1, 0.39)
+    print_take(
+        "dash",
+        air(t, 100, 636) * np.exp(-(((t - 0.194) / 0.089) ** 2)),
+        -16.1,
+        0.48,
+        1970,
+    )
+    x = (
+        impact(t, 0.011, 10, 71, 211)
+        + 0.38 * impact(t, 0.018, 16, 321, 655)
+        + 0.43 * voice("timp", 46, 0.58)
+    )
+    print_take("hurt", x, -14.8, 0.49, 1680)
+    x = (
+        impact(t, 0.008, 26, 140, 404)
+        + 0.49 * impact(t, 0.016, 34, 533, 1316)
+        + 0.25 * voice("bass", 55, 0.58)
+    )
+    print_take("hit", echo(x, 0.57, 0.29), -16.3, 0.47, 2280)
+    t = clock(1.29)
+    crack = (
+        impact(t, 0.009, 24, 91, 307)
+        + 0.44 * impact(t, 0.041, 29, 181, 1347)
+        + 0.5 * impact(t, 0.108, 19, 198, 601)
+    )
+    for j in range(12):
+        crack += U(0.08, 0.29) * impact(
+            t, U(0.105, 0.592), U(18.0, 39.0), U(160.0, 596.0), U(713.0, 1798.0), 0.0055
+        )
+    print_take("wood", echo(crack, 0.9, 0.21), -15.7, 0.49, 2881)
+    # Magic is built from reversed notes, cloth and bow rather than sharp pitch sweeps.
+    x = air(t, 173, 785) * np.exp(-(((t - 0.131) / 0.074) ** 2)) + 0.31 * impact(
+        t, 0.034, 14, 465, 1590, 0.051
+    )
+    x += 0.64 * voice("harp", 57, 1.29) + 0.153 * voice("harp", 69, 1.29)
+    print_take("cast", echo(x, 1.13, 0.53), -16.71, 0.41, 2473)
+    x = (
+        air(t, 79, 361) * np.exp(-(((t - 0.19) / 0.11) ** 2))
+        + 0.75 * voice("timp", 47, 1.29)
+        + 0.11 * voice("cello", 43, 1.29)
+    )
+    print_take("fury", echo(x, 1.24, 0.4), -14.9, 0.5, 1960)
+    x = (
+        voice("viola", 57, 1.29) * 0.74
+        + voice("harp", 50, 1.29)[::-1] * 0.79
+        + air(t, 135, 456) * 0.54
+    )
+    x *= shape(t, 0.77, 0.44)
+    print_take("charge", echo(x, 0.94, 0.37), -17.3, 0.442, 1764)
+    x = (
+        voice("harp", 53, 1.29)[::-1] * 0.47
+        + 0.29 * air(t, 130, 619) * shape(t, 0.07, 0.412) * np.exp(-t * 2.77)
+        + 0.16 * voice("bass", 49, 1.29)
+    )
+    print_take("break", echo(x, 1.42, 0.42), -17.24, 0.47, 2092)
+    x = bronze(57, 1.29) + 0.49 * voice("harp", 62, 1.29)
+    print_take("ward", echo(x, 1.39, 0.59), -17.5, 0.414, 2510)
+    print_take("hint", voice("harp", 62, 0.42), -16.1, 0.44, 2120)
+    for i, tone in enumerate([65, 57, 50]):
+        x = bronze(tone, 5.48)
+        print_take("bell" + str(i + 1), echo(x, 2.83, 0.63), -17.9, 0.469, 3020)
+    for k, notes, spacing in [
+        ("awakening", [50, 57, 62, 65, 69], 0.191),
+        ("touch", [50, 57], 0.113),
+        ("found", [57, 65], 0.151),
+        ("travel", [50, 45, 57, 62], 0.229),
+        ("heal", [53, 57, 65], 0.191),
+        ("wave", [38, 50, 57], 0.081),
+        ("loss", [50, 45, 41, 38], 0.327),
+    ]:
+        t = clock(
+            4.54
+            if k in ("awakening", "loss", "travel")
+            else (1.87 if k == "found" or k == "touch" else 3.14)
+        )
         x = np.zeros_like(t)
         for j, n in enumerate(notes):
-            r = int(0.157 * S * j)
-            v = bell(n, 2.57) * (0.93 - j * 0.076) if k != "touch" else harp(n, 2.16)
-            x[r : r + len(v)] += v
-        save(k, reverb(x, 1.6, 0.47))
+            i = round(S * spacing * j)
+            d = (len(x) - i) / S
+            part = (
+                "cello"
+                if k == "loss"
+                else ("timp" if j == 0 and k == "wave" else "harp")
+            )
+            v = voice(part, n, d)
+            if k in ("wave", "travel", "awakening"):
+                v += bronze(n, d) * 0.872
+            x[i:] += v * (0.96 - j * 0.104)
+        print_take(
+            k, echo(x, 2.21, 0.56), -15.5 if k == "wave" else -17.28, 0.477, 3050
+        )
 
 
 if __name__ == "__main__":
-    music()
-    ambience()
-    fx()
-    print(sum(p.stat().st_size for p in dest.glob("*.ogg")), "bytes ogg")
+    for name, count in [("valley", 16), ("vault", 16), ("pulse", 16)]:
+        partiture(name, count)
+    field()
+    effects()
+    print("Vorbis takes:", sum(p.stat().st_size for p in dest.glob("*.ogg")), "bytes")

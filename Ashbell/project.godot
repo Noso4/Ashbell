@@ -2,6 +2,8 @@
 config_version=5
 
 [application]
+config/quit_on_go_back=false
+config/version="2.0"
 config/name="Пепельный звон"
 config/description="Долина между тремя колоколами"
 run/main_scene="res://valley.tscn"
@@ -16,6 +18,10 @@ window/size/viewport_height=648
 window/stretch/mode="viewport"
 window/stretch/aspect="keep"
 window/handheld/orientation=0
+
+[input_devices]
+pointing/emulate_mouse_from_touch=false
+pointing/emulate_touch_from_mouse=false
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

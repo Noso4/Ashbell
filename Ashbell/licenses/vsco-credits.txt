@@ -1,0 +1,25 @@
+Ashbell • orchestral samples in the score and sound design
+
+VSCO 2: Community Edition — Versilian Studios (CC0 1.0 Universal).
+Recorded by Sam Gossner (Versilian Studios) & Simon Dalzell (Ivy Audio).
+Sample cutting by Elan Hickler / Soundemote.
+http://vis.versilstudios.net/vsco-community.html
+https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e
+License: vsco-cc0.txt
+
+The twelve sources below are trimmed, mixed to mono, band-limited and resampled to 24 kHz
+in Forge/ensemble. Original Ashbell arrangement, notes, percussion, soundscape and mix:
+Forge/song.py. The game contains rendered tracks; no download or sample player is needed.
+
+cBass.ogg ← Strings/Cello Section/susvib/susvib_E1_v1_1.wav
+cMid.ogg ← Strings/Cello Section/susvib/susvib_D2_v1_1.wav
+cHigh.ogg ← Strings/Cello Section/susvib/susvib_A2_v1_1.wav
+viola.ogg ← Strings/Viola Section/susvib/ViolaEns_susvib_D3_v1_1.wav
+hLow.ogg ← Strings/Harp/KSHarp_D2_mf.wav
+hMid.ogg ← Strings/Harp/KSHarp_C3_mf.wav
+hTop.ogg ← Strings/Harp/KSHarp_G3_mf.wav
+hHigh.ogg ← Strings/Harp/KSHarp_D4_mf.wav
+flute.ogg ← Woodwinds/Flute/susvib/LDFlute_susvib_E3_v1_1.wav
+clar.ogg ← Woodwinds/Clarinet/susLong/DCClar_susLong_D3_v1_rr1_sum.wav
+bass.ogg ← Strings/Cello Section/pizzT/pizzT_B1_v1_RR2.wav
+timp.ogg ← Percussion/Timpani/Timpani2_Hit_v1_rr1_Sum.wav

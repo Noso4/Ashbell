@@ -1,12 +1,22 @@
 """Scattered hamlets, crossings, wild land and its inhabitants."""
 
 from stone import *
+import rooms
 
 
 def tree(name, x, z, h, big=True):
     a = name not in ("ash", "thorn")
     t = "oak" if name == "oak" else name
-    sprite(t, x, y(x, z) - 0.12, z, h, reach=183 if h > 6 else 108, flip=R(0, 1) == 0, kind=6)
+    sprite(
+        t,
+        x,
+        y(x, z) - 0.12,
+        z,
+        h,
+        reach=183 if h > 6 else 108,
+        flip=R(0, 1) == 0,
+        kind=6,
+    )
     if big:
         cyl(x, z, max(0.2, h * (0.025 if name in ["fir", "spruce"] else 0.042)))
     top(x, z, h * 0.13, h * 0.09, 98)
@@ -23,7 +33,7 @@ def tree(name, x, z, h, big=True):
             top(a, c, v, v * 0.8, R(102, 181))
 
 
-def home(x, z, w, d, l=1, k=7, flip=1, turn=False, basement=False):
+def home(index, x, z, w, d, l=1, k=7, flip=1, turn=False, basement=False):
     h = y(x, z) - 0.15
     H = 3.42 if l == 1 else 6.13
     roofH = w * (0.56 if not turn else 0.47)
@@ -62,20 +72,29 @@ def home(x, z, w, d, l=1, k=7, flip=1, turn=False, basement=False):
                     isdoor = i == n // 2 and side == flip and axis == (0 if turn else 1)
                     m = u + inc * 0.5
                     if isdoor:
-                        a, b, c = local(m, 0.01)
-                        panel(a, b, c, 1.66, 2.76, 22, axis, 0.84)
-                        a, b, c = local(m, 0, 0.36)
-                        face(a, b - 0.48, c, 0.76 if axis else 1.94, 1.94 if axis else 0.76, 0.64, 13, 1.2, 1, 73)
-                        a, b, c = local(u + 0.21, 2.47, 0.26)
-                        lamp(a, b, c, sz=0.63)
+                        a, b, c = local(m, 0.01, 0.275)
+                        rooms.entry(
+                            index, a, c, side if axis else 0, side if not axis else 0
+                        )
                     elif (i + step) % 3 != 0 or n <= 2:
                         a, b, c = local(m, 1.13)
                         panel(a, b, c, 1.33, 1.41, 17, axis, 0.89, 90)
                         a, b, c = local(m, 1.1, 0.12)
-                        face(a, b, c, 0.4 if axis else 1.52, 1.52 if axis else 0.4, 0.17, 26, 1, 0.75, 76)
+                        face(
+                            a,
+                            b,
+                            c,
+                            0.4 if axis else 1.52,
+                            1.52 if axis else 0.4,
+                            0.17,
+                            26,
+                            1,
+                            0.75,
+                            76,
+                        )
                         if R(0, 2) == 0:
                             a, b, c = local(m, 1.35, 0.22)
-                            panel(a, b, c, 1.1, 0.77, 37, axis, reach=64)
+                            panel(a, b, c, 1.41, 1.02, 45, axis, reach=64)
                     if l > 1:
                         if not i % 2:
                             a, b, c = local(m, 3.68)
@@ -92,10 +111,24 @@ def home(x, z, w, d, l=1, k=7, flip=1, turn=False, basement=False):
                                 )
                     if U(0, 1) > 0.55:
                         a, b, c = local(m, H - 0.86, 0.09)
-                        panel(a, b, c, inc * 0.92, 0.91, 37, axis, reach=57)
+                        panel(
+                            a,
+                            b,
+                            c,
+                            inc * 0.97,
+                            1.19,
+                            45 if (index + i) % 3 == 0 else 37,
+                            axis,
+                            reach=73,
+                        )
             for i in [-1, 1]:
                 beam(
-                    local(i * (W * 0.5 - 0.16), H - 1, 0.12), local(i * (W * 0.5 - 0.97), H, 0.1), 0.21, 26, 0.8, 72
+                    local(i * (W * 0.5 - 0.16), H - 1, 0.12),
+                    local(i * (W * 0.5 - 0.97), H, 0.1),
+                    0.21,
+                    26,
+                    0.8,
+                    72,
                 )
         # ridge along Z (turned) or X
         W = w if turn else d
@@ -107,7 +140,12 @@ def home(x, z, w, d, l=1, k=7, flip=1, turn=False, basement=False):
             return (x + a, h + H + l, z + b) if turn else (x + b, h + H + l, z + a)
 
         q(
-            [p(0, -R2, roofH), p(0, R2, roofH), p(side * R1, R2, -0.25), p(side * R1, -R2, -0.25)],
+            [
+                p(0, -R2, roofH),
+                p(0, R2, roofH),
+                p(side * R1, R2, -0.25),
+                p(side * R1, -R2, -0.25),
+            ],
             k,
             (D / 2.53, math.hypot(R1, roofH) / 2.2),
             0.9 if side > 0 else 1.19,
@@ -119,15 +157,32 @@ def home(x, z, w, d, l=1, k=7, flip=1, turn=False, basement=False):
         q(
             [p(0, f, roofH), p(0, f, roofH), p(W / 2, f, 0.12), p(-W / 2, f, 0.12)],
             4,
-            [(1, 0), (1, 0), (1 + W * 0.17, roofH * 0.31), (1 - W * 0.17, roofH * 0.31)],
+            [
+                (1, 0),
+                (1, 0),
+                (1 + W * 0.17, roofH * 0.31),
+                (1 - W * 0.17, roofH * 0.31),
+            ],
             0.82 if side > 0 else 0.97,
         )
         for r in [0.17, 0.58]:
-            beam(p((1 - r) * W * 0.51, f, r * roofH), p(-(1 - r) * W * 0.51, f, r * roofH), 0.2, 26, 0.7, 110)
+            beam(
+                p((1 - r) * W * 0.51, f, r * roofH),
+                p(-(1 - r) * W * 0.51, f, r * roofH),
+                0.2,
+                26,
+                0.7,
+                110,
+            )
         for a in [-1, -0.47, 0, 0.47, 1]:
             v = a * W * 0.265
             beam(
-                p(v, f + side * 0.01, 0.21), p(v, f + side * 0.01, roofH * (1 - 0.53 * abs(a))), 0.15, 26, 0.77, 97
+                p(v, f + side * 0.01, 0.21),
+                p(v, f + side * 0.01, roofH * (1 - 0.53 * abs(a))),
+                0.15,
+                26,
+                0.77,
+                97,
             )
         for e in [-1, 1]:
             beam(p(0, f, roofH * 0.57), p(W * e * 0.46, f, 0.32), 0.18, 5, 0.7)
@@ -153,7 +208,11 @@ def mill(x, z):
         t = a * pi * 0.5 + 0.55
 
         def p(u, v, dh=0):
-            return (x + u * cos(t) - v * sin(t), h + 10 + u * sin(t) + v * cos(t), z + 4.12 + dh)
+            return (
+                x + u * cos(t) - v * sin(t),
+                h + 10 + u * sin(t) + v * cos(t),
+                z + 4.12 + dh,
+            )
 
         beam(p(-0.5, 0), p(8.74, 0), 0.21, 6, 1, 151)
         q([p(2, 0.1), p(8.52, 0.1), p(8.52, -1.54), p(2, -1.54)], 4, (3, 1), 1.19)
@@ -162,7 +221,7 @@ def mill(x, z):
         beam(p(2, -1.51), p(8.57, -1.51), 0.14, 26, 1, 127)
     rotator()
     face(x, h + 9.53, z + 3.63, 0.94, 1.84, 0.94, 6)
-    panel(x, h, z + 3.78, 1.73, 3.43, 22)
+    rooms.entry(13, x, z + 4.32, 0, 1, 1.91, 3.14, h)
     lamp(x + 1.63, h + 2.3, z + 3.57)
     panel(x, h + 4.31, z + 3.5, 1.26, 2.53, 16)
 
@@ -185,7 +244,16 @@ def fence(*pts, stone=False, solid=True):
             if last:
                 A, B, C = last
                 if stone:
-                    q([(A, B + 0.96, C), (u, h + 0.96, v), (u, h - 0.4, v), (A, B - 0.4, C)], 2, (1, 0.61))
+                    q(
+                        [
+                            (A, B + 0.96, C),
+                            (u, h + 0.96, v),
+                            (u, h - 0.4, v),
+                            (A, B - 0.4, C),
+                        ],
+                        2,
+                        (1, 0.61),
+                    )
                     beam((A, B + 0.98, C), (u, h + 0.98, v), 0.41, 14, 1, 82)
                 else:
                     for dh in [0.48, 0.97]:
@@ -220,7 +288,18 @@ def crossing(x, wood=False):
                 face(x + s * r, -1, z + 3 * j, 0.32, 0.32, 5.33, 26)
             face(x + s * r, 4, z, 0.2, 21, 0.26, 5)
         else:
-            arch(x + s * (r - 0.36), -1.4, z, 5.55, 3.86, 1.25, 2, 1, roof=4.08, bind=False)
+            arch(
+                x + s * (r - 0.36),
+                -1.4,
+                z,
+                5.55,
+                3.86,
+                1.25,
+                2,
+                1,
+                roof=4.08,
+                bind=False,
+            )
             face(x + s * r, 3, z, 0.41, 21, 0.84, 2, 2.35)
             face(x + s * r, 3.82, z, 0.54, 21, 0.18, 14, 2.42)
         block(x + s * r, z, 0.39, 21)
@@ -268,20 +347,6 @@ def altar(id, x, z, name):
     clear(x, z, 2.55, 2.53)
 
 
-def crate(x, z, h=-4, w=1):
-    if h == -4:
-        h = floor(x, z)
-    face(x, h - 0.08, z, w, w, w, 24, 1.28, 0.76, 70)
-    top(x, z, 0.94, 0.83)
-    for dx in [-1, 1]:
-        for t in [-1, 1]:
-            a = x + dx * w * 0.48
-            b = z + t * w * 0.48
-            face(a, h, z + t * w * 0.48, 0.106, 0.11, w, 26, 1, 0.96, 67)
-            beam((a, h + 0.05, b), (a - dx * w * 0.96, h + w - 0.12, b), 0.086, 26, 0.94, 60)
-    block(x, z, w, w)
-
-
 def barrel(x, z):
     h = y(x, z)
     prism(x, h - 0.1, z, 0.46, 0.59, 0.74, 24, 9, 1.51, cap=False)
@@ -294,22 +359,24 @@ def barrel(x, z):
 
 def village():
     # The opening set: open, irregular verge and long view up the winding road.
-    for vals in [
-        (-8.05, 92.1, 7.36, 8.2, 2, 7, 1, False),
-        (10.25, 96.1, 8.9, 8.1, 2, 7, -1, False, True),
-        (-13.35, 76.83, 8.5, 8.43, 1, 7, 1, False),
-        (8.78, 73.66, 7.77, 8.7, 2, 7, -1, False),
-        (-9.86, 59.87, 8.9, 7.7, 2, 7, 1, True),
-        (14.39, 57.21, 8.3, 9.2, 1, 8, -1, False, True),
-        (-26.66, 62, 9, 8.72, 1, 8, 1, True),
-        (1.8, 119.61, 8.32, 7.96, 1, 7, -1, False),
-        (-23.1, 91.8, 9.37, 8.32, 1, 7, 1, False, True),
-        (51, 97, 8.1, 7.4, 2, 8, -1, False),
-        (-52.6, 89.5, 7.9, 7.2, 1, 7, -1, True),
-        (-104, -57.12, 7.8, 7.22, 1, 8, 1, False, True),
-        (-116, 45, 8, 8, 1, 8, -1, True),
-    ]:
-        home(*vals)
+    for index, vals in enumerate(
+        [
+            (-8.05, 92.1, 7.36, 8.2, 2, 7, 1, False),
+            (10.25, 96.1, 8.9, 8.1, 2, 7, -1, False, True),
+            (-13.35, 76.83, 8.5, 8.43, 1, 7, 1, False),
+            (8.78, 73.66, 7.77, 8.7, 2, 7, -1, False),
+            (-9.86, 59.87, 8.9, 7.7, 2, 7, 1, True),
+            (14.39, 57.21, 8.3, 9.2, 1, 8, -1, False, True),
+            (-26.66, 62, 9, 8.72, 1, 8, 1, True),
+            (1.8, 119.61, 8.32, 7.96, 1, 7, -1, False),
+            (-23.1, 91.8, 9.37, 8.32, 1, 7, 1, False, True),
+            (51, 97, 8.1, 7.4, 2, 8, -1, False),
+            (-52.6, 89.5, 7.9, 7.2, 1, 7, -1, True),
+            (-104, -57.12, 7.8, 7.22, 1, 8, 1, False, True),
+            (-116, 45, 8, 8, 1, 8, -1, True),
+        ]
+    ):
+        home(index, *vals)
     tower(-18.6, y(-18.6, 48.4), 48.4, 3.08, 12.34, 2, 1.1)
     mill(-66, 85)
     well(-6.95, 68.02)
@@ -348,9 +415,9 @@ def village():
     fence((-32.5, 84.2), (-35.5, 88.32), (-31, 97.12))
     fence((-103, 51), (-86, 45.5), stone=True)
     for a, b in [
-        (-4.03, 89.42),
-        (-3.88, 93.1),
-        (5.3, 95.28),
+        (-3.68, 89.42),
+        (-3.49, 93.98),
+        (5.19, 94.16),
         (-5, 63.77),
         (-18.09, 67.66),
         (-18.62, 66.5),
@@ -358,18 +425,20 @@ def village():
         (-59.31, 86.8),
     ]:
         barrel(a, b)
-    for a, b in [
-        (5.12, 96.84),
-        (5.3, 98.07),
-        (4.2, 75.4),
-        (4.14, 74.33),
-        (-5.24, 58.2),
-        (-6.69, 64.06),
-        (-3.74, 91.04),
-        (-69, 88.21),
-        (-69.81, 89.3),
-    ]:
-        crate(a, b, w=U(0.89, 1.2))
+    for i, (a, b) in enumerate(
+        [
+            (4.87, 97.86),
+            (5.13, 99.17),
+            (4.2, 75.49),
+            (4.14, 76.7),
+            (-5.24, 58.2),
+            (-6.69, 64.06),
+            (-3.74, 90.54),
+            (-69, 88.21),
+            (-69.81, 89.3),
+        ]
+    ):
+        rooms.box("parcel" + str(i), a, b, U(0.89, 1.2))
     for x, z in [
         (-4.46, 86.93),
         (-6, 88.9),
@@ -384,7 +453,15 @@ def village():
         (-9.62, 63.46),
         (6.41, 55.1),
     ]:
-        sprite(pick(["briar", "rose", "rose"]), x, y(x, z) - 0.12, z, U(1.09, 1.73), reach=76, kind=6)
+        sprite(
+            pick(["briar", "rose", "rose"]),
+            x,
+            y(x, z) - 0.12,
+            z,
+            U(1.09, 1.73),
+            reach=76,
+            kind=6,
+        )
     for t, a, c, h in [
         ("oak", 7.18, 83.18, 10.05),
         ("oak", -14.9, 84.42, 8.92),
@@ -437,15 +514,31 @@ def crag(x, z, r, h, k=11, cl=True, ofs=0):
         for j in range(n):
             a = j * TAU / n + twist + u
             w = r * s * U(0.83, 1.17)
-            rr.append((x + w * sin(a) + vx * t, baseH + h * (t + U(-0.16, 0.16)), z + w * cos(a) + vz * t))
+            rr.append(
+                (
+                    x + w * sin(a) + vx * t,
+                    baseH + h * (t + U(-0.16, 0.16)),
+                    z + w * cos(a) + vz * t,
+                )
+            )
         if ring:
             for j in range(n):
                 a = j * TAU / n + twist
                 d = j - 1
-                q([rr[d], rr[j], ring[j], ring[d]], k, (r * 0.51, h * 0.21), 0.75 - sin(a) * 0.27)
+                q(
+                    [rr[d], rr[j], ring[j], ring[d]],
+                    k,
+                    (r * 0.51, h * 0.21),
+                    0.75 - sin(a) * 0.27,
+                )
         ring = rr
     for j in range(n):
-        q([(x + vx, baseH + h, z + vz)] * 2 + [ring[j], ring[j - 1]], k, (r * 0.32, r * 0.32), 1.39)
+        q(
+            [(x + vx, baseH + h, z + vz)] * 2 + [ring[j], ring[j - 1]],
+            k,
+            (r * 0.32, r * 0.32),
+            1.39,
+        )
     if cl:
         cyl(x, z, r * 0.91)
     top(x, z, r * 1.41, r * 1.15, 123)
@@ -475,7 +568,7 @@ def wild_land():
     panel(-68, 15.62, -49.06, 5, 6.88, 23)
     light(-68, 18, -50.32, -8)
     glow(-68, 18.33, -50, 3.6, True)
-    obj("portal", "grotto", -68, -51, "Лазурный провал", to=4)
+    obj("portal", "grotto", -68, -51, "Лазурный провал", to=4, front=[0, -1])
     clear(-68, -51, 5, 5)
     block(-68, -48.75, 5, 1)
     # the nameless beacon among wind-burnt rocks
@@ -516,7 +609,13 @@ def wild_land():
         h = y(a, b)
         if j < 3:
             for s in [-1, 1]:
-                sprite("grave" + str(R(0, 2)), a - 0.71 * s, h - 0.09, b + 1.21 * s, U(0.98, 1.94))
+                sprite(
+                    "grave" + str(R(0, 2)),
+                    a - 0.71 * s,
+                    h - 0.09,
+                    b + 1.21 * s,
+                    U(0.98, 1.94),
+                )
     arch(47, y(47, 94), 94, 4.31, 6, 1.4, 2, broken=3)
 
 
@@ -681,7 +780,13 @@ def wilderness():
         a.rectangle([ip(x - w, z - d), ip(x + w, z + d)], 255)
     for x, z, w, d, u in ZONES[0]["obs"]:
         if w > 0.65:
-            a.rectangle([ip(x - w - 0.4, z - (d or w) - 0.4), ip(x + w + 0.4, z + (d or w) + 0.4)], 255)
+            a.rectangle(
+                [
+                    ip(x - w - 0.4, z - (d or w) - 0.4),
+                    ip(x + w + 0.4, z + (d or w) + 0.4),
+                ],
+                255,
+            )
 
     def forbid(x, z):
         return area.getpixel(ip(x, z)) != 0
@@ -698,7 +803,12 @@ def wilderness():
         if h < 0.57 or radius(x, z) < 1.67 or forbid(x, z):
             continue
         b = biome(x, z)
-        rng0 = sin(x * 0.139) + sin(0.19 * z) + cos(x * 0.08 - z * 0.12) + 0.77 * sin(z * 0.3 + x * 0.41)
+        rng0 = (
+            sin(x * 0.139)
+            + sin(0.19 * z)
+            + cos(x * 0.08 - z * 0.12)
+            + 0.77 * sin(z * 0.3 + x * 0.41)
+        )
         if rng0 < -0.56 or (z > 42 and -62 < x < 61 and U(0, 1) > 0.43):
             continue
         if abs(x) < 24 and z < 57 and z > -52 and random.random() < 0.71:
@@ -721,7 +831,10 @@ def wilderness():
         else:
             t = pick(["oak", "teal", "spruce", "oak", "fir", "fir", "fir"])
         H = U(4.29, 11.5) * (U(1.06, 1.56) if t in ["fir", "spruce"] else 1)
-        if any((x - a) ** 2 + (z - b) ** 2 < max(0.13 * (H + r), 2.2) ** 2 for a, b, r in trees):
+        if any(
+            (x - a) ** 2 + (z - b) ** 2 < max(0.13 * (H + r), 2.2) ** 2
+            for a, b, r in trees
+        ):
             continue
         tree(t, x, z, H)
         trees.append([x, z, H])
@@ -729,7 +842,12 @@ def wilderness():
     for i in range(430):
         x = U(-128, 128)
         z = U(-128, 128)
-        if radius(x, z) > 4.4 and not forbid(x, z) and y(x, z) > -0.4 and not (-46 < x < 52 and 36 < z < 120):
+        if (
+            radius(x, z) > 4.4
+            and not forbid(x, z)
+            and y(x, z) > -0.4
+            and not (-46 < x < 52 and 36 < z < 120)
+        ):
             r = U(0.54, 2.4)
             crag(x, z, r, U(0.68, 1.64) * r, cl=r > 0.64)
     # Tall grass, berry bushes, rocks, wildflowers. Extra mix along paths.
@@ -756,7 +874,11 @@ def wilderness():
         size = U(0.28, 0.78)
         r = 41
         if c < 0.136 and not bg and d > 1.42:
-            t = pick(["briar", "rose", "bracken"]) if b < 0.29 else pick(["briar", "cinder", "cinder"])
+            t = (
+                pick(["briar", "rose", "bracken"])
+                if b < 0.29
+                else pick(["briar", "cinder", "cinder"])
+            )
             size = U(0.69, 1.77)
             r = 63
             top(x, z, size * 0.77, size * 0.55, 153)
@@ -788,4 +910,5 @@ def build():
     necropolis()
     wild_land()
     furnish()
+    rooms.towers()
     wilderness()

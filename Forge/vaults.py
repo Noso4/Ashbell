@@ -1,4 +1,4 @@
-"""Four connected instances. All return to an exact world-space entrance."""
+"""The four sanctums of the main quest and the occupied houses of Veyra."""
 
 from valley import *
 
@@ -26,20 +26,39 @@ def bays(rooms, wall_k, floor_k, height=12):
             for t in (-1, 1):
                 if not inside(x + w * 0.5 * t + t * 0.12, z):
                     u = x + w * 0.5 * t
-                    wall(u, c, u, d, -0.06, height + 0.12, wall_k, 2.85, 1.07 if t < 0 else 0.97)
+                    wall(
+                        u,
+                        c,
+                        u,
+                        d,
+                        -0.06,
+                        height + 0.12,
+                        wall_k,
+                        2.85,
+                        1.07 if t < 0 else 0.97,
+                    )
                     for h in [0, 4.72, height - 0.74]:
                         face(u, h, z, 0.31, l, 0.27, wall_k, 2, 1.23)
                 if not inside(x, z + l * 0.5 * t + t * 0.1):
                     v = z + l * 0.5 * t
-                    wall(a, v, b, v, -0.06, height + 0.1, wall_k, 2.85, 0.87 if t > 0 else 1.13)
+                    wall(
+                        a,
+                        v,
+                        b,
+                        v,
+                        -0.06,
+                        height + 0.1,
+                        wall_k,
+                        2.85,
+                        0.87 if t > 0 else 1.13,
+                    )
                     for h in [0, 4.72, height - 0.74]:
                         face(x, h, v, w, 0.31, 0.27, wall_k, 2, 1.23)
 
 
 def return_door(z):
     arch(0, 0, z - 0.33, 3.6, 5.43, 0.94, 2, roof=6.1)
-    panel(0, 0, z - 0.14, 4.2, 5.73, 22)
-    obj("return", "leave", 0, z - 1, "В долину")
+    threshold("leave", "В долину", 0, 0, z - 0.32, 4.2, 5.73, 0, -1, -1)
     for s in [-1, 1]:
         lamp(2.25 * s, 2.32, z - 1.1, 5.7)
 
@@ -75,7 +94,12 @@ def slab(x, z):
 
 def crypt():
     setzone(1)
-    bays([(-5.5, -23, 5.5, 24), (-23, -12, 23, 1), (-14, -43, 14, -22)], 30, 30, 12.6)
+    plan = [(-5.5, -23, 5.5, 24), (-23, -12, 23, 1), (-14, -43, 14, -22)]
+    for z in [18, 12, 6, -17.6, -22.15]:
+        mid = z + 2.62
+        for a, b in [(4.34, 9.95), (-9.95, -4.34)]:
+            plan.append((a, mid - 1.71, b, mid + 1.71))
+    bays(plan, 30, 30, 12.6)
     return_door(24)
     for i, z in enumerate([18, 12, 6, 0, -6, -12, -17.6, -22.15]):
         arch(0, -0.09, z, 6.22, 8.6, 1.26, 30, roof=11.2, s=0.94)
@@ -86,16 +110,45 @@ def crypt():
             if i not in [3, 4, 5]:
                 panel(x, 3, z + 0.77, 1.45, 4.01, 37)
                 a = 5.28 * s
-                panel(a, 0.31, z + 2.62, 3.25, 4.15, 36, 1, 0.6)
-                panel(5.46 * s, 0.29, z + 2.62, 3.43, 4.21, 23, 1)
-                if i % 3 == 0:
-                    glow(a - 0.2 * s, 1.65, z + 2.62, 1.61, True)
-                    sprite("crystal", a - 0.11 * s, 1.19, z + 2.65, 0.76)
-                    light(a - 0.42 * s, 1.51, z + 2.64, -4.3)
+                # The former decorative grilles now lift into lintels; walk behind them.
+                mid = z + 2.62
+                uid = str(i) + ("e" if s > 0 else "w")
+                obj("grille", "cell_" + uid, a, mid, "Поднять решётку", width=3.48)
+                face(a, 4.52, mid, 0.42, 3.47, 8.13, 30, 2.76)
+                face(a, 4.42, mid, 0.79, 3.67, 0.246, 14, 2.41)
+                x = 9.06 * s
+                face(x, 0.0, mid, 1.04, 2.4, 0.83, 29)
+                block(x, mid, 1.01, 2.37)
+                face(x, 0.82, mid, 1.23, 2.52, 0.21, 14)
+                if (i, s) in [(0, -1), (2, 1), (6, -1)]:
+                    obj(
+                        "chest",
+                        "tomb_" + uid,
+                        7.17 * s,
+                        mid,
+                        "Печать погребения",
+                        reward="home",
+                        dy=0.036,
+                    )
+                if i % 2 == 0:
+                    glow(x - 0.27 * s, 1.59, mid, 2.71, True)
+                    sprite("crystal", x, 1.01, mid, 1.12)
+                    light(x - 0.48 * s, 1.84, mid, -6.79)
+                else:
+                    sprite("votive", x, 1.04, mid, 0.63)
+                    light(x - 0.66 * s, 1.82, mid, 5.32)
+                    glow(x, 1.38, mid, 2.45)
+                panel(s * 9.82, 1.22, mid, 2.15, 4.75, 19, 1)
             if i % 3 == 1:
                 sprite("chain", 1.96 * s, 3.91, z - 0.82, 8.9)
             for j in range(3):
-                sprite(pick(["rubble", "stones"]), s * U(2.28, 5.15), -0.06, z + U(0.1, 3.5), U(0.21, 0.61))
+                sprite(
+                    pick(["rubble", "stones"]),
+                    s * U(2.28, 5.15),
+                    -0.06,
+                    z + U(0.1, 3.5),
+                    U(0.21, 0.61),
+                )
     for s in [-1, 1]:
         for xx in [6.65, 12.72, 18.67]:
             a = xx * s
@@ -159,7 +212,9 @@ def library(x, z, side):
         for j in range(19):
             a = z + j * 0.3 - 2.8
             k = pick([29, 20, 21, 23, 26, 28, 27, 25])
-            panel(x - side * 0.43, h + 0.11, a, 0.286, U(0.41, 0.68), k, 1, U(0.51, 0.83))
+            panel(
+                x - side * 0.43, h + 0.11, a, 0.286, U(0.41, 0.68), k, 1, U(0.51, 0.83)
+            )
     for a in [z - 3, z, z + 3]:
         face(x - 0.16 * side, 0, a, 0.72, 0.18, 5.13, 26, 1)
 
@@ -168,7 +223,16 @@ def manor_rooms():
     setzone(2)
     bays([(-11, -19, 11, 16), (-18, -13, 18, 3)], 29, 25, 14.3)
     return_door(16)
-    q([(-2.01, 0.026, -16), (2.01, 0.026, -16), (2.01, 0.026, 16), (-2.01, 0.026, 16)], 39, (1, 8))
+    q(
+        [
+            (-2.01, 0.026, -16),
+            (2.01, 0.026, -16),
+            (2.01, 0.026, 16),
+            (-2.01, 0.026, 16),
+        ],
+        39,
+        (1, 8),
+    )
     for s in [-1, 1]:
         for i in range(4):
             b = 11.6 - i * 7.67
@@ -250,7 +314,12 @@ def throne():
     for i in range(8):
         face(0, i * 0.2, -29.5 - i * 0.59, 19.71, 0.595, 0.21, 3, 2.7)
     face(0, 0, -38.43, 19.68, 9.13, 1.6, 3, 2.5)
-    q([(-2, 0.04, -29.2), (2, 0.04, -29.2), (2, 0.04, 25.7), (-2, 0.04, 25.7)], 39, (1, 11), 1.34)
+    q(
+        [(-2, 0.04, -29.2), (2, 0.04, -29.2), (2, 0.04, 25.7), (-2, 0.04, 25.7)],
+        39,
+        (1, 11),
+        1.34,
+    )
     altar_table(0, -36, 3, 1.6)
     rose(0, 11.53, -42.69, 7.2)
     arch(0, 1.6, -39.68, 6.6, 10.02, 1.6, 3)
@@ -279,7 +348,13 @@ def cavern():
         for j in range(21):
             x = s * U(2, 10.64)
             z = U(-27, -7)
-            sprite(pick(["rubble", "stones", "bloom4", "bracken"]), x, -0.12, z, U(0.52, 1.82))
+            sprite(
+                pick(["rubble", "stones", "bloom4", "bracken"]),
+                x,
+                -0.12,
+                z,
+                U(0.52, 1.82),
+            )
         arch(s * 3.61, 0, -18, 4.23, 6.51, 1.21, 30, broken=3)
         a = s * 4.55
         sprite("angel", a, 0.2, -25.2, 5.4)
@@ -307,4 +382,5 @@ if __name__ == "__main__":
     manor_rooms()
     throne()
     cavern()
+    rooms.build_interiors()
     write()

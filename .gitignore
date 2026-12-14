@@ -1,0 +1,28 @@
+# Import cache and personal editor settings
+.godot/
+.import/
+export_credentials.cfg
+*.translation
+*.tmp
+
+# Local build and export output
+/.cache/
+/Builds/
+/Ashbell-Source.zip
+/Ashbell-Web.html
+/Ashbell*.mp4
+*.partial
+*.apk
+*.aab
+*.keystore
+*.p12
+*.jks
+*.key
+
+# Python tools and OS files
+.venv/
+__pycache__/
+.ruff_cache/
+*.py[cod]
+.DS_Store
+Thumbs.db
