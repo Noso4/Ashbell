@@ -1,14 +1,16 @@
-"""Create four independent ZIP builds and include them in Ashbell-Source.zip.
+"""Stage the standalone game files and their SHA-256 manifest for Releases.
 
-Run from an exported project: python Forge/package.py
-Or repack just one build: python Forge/package.py Linux
-Source by itself needs all four ZIPs ready in Builds/. No editor cache, temporary
-export, keystore or credentials should be included in the source archive.
+    python Forge/package.py Release
+
+Legacy ZIP output for offline distribution is optional. Pass a platform name for
+one archive, or "Windows Linux Android Web Source" to bundle all four.
+No editor cache, temporary export, keystore or credentials are included.
 """
 
 import argparse
 import hashlib
 from pathlib import Path
+from shutil import copyfile
 from zipfile import ZIP_DEFLATED, ZIP_LZMA, ZIP_STORED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,10 +18,10 @@ GAME = ROOT / "Ashbell"
 WORK = ROOT / ".cache"
 BUILDS = ROOT / "Builds"
 PLATFORMS = {
-    "Windows": ["windows/Ashbell.exe", "windows/Ashbell.pck"],
-    "Linux": ["linux/Ashbell.x86_64"],
-    "Android": ["android/Ashbell.apk"],
-    "Web": ["Ashbell-Web.html"],
+    "Windows": "windows/Ashbell.exe",
+    "Linux": "linux/Ashbell.x86_64",
+    "Android": "android/Ashbell.apk",
+    "Web": "Ashbell-Web.html",
 }
 
 
@@ -64,32 +66,63 @@ def hash_file(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def standalone(system):
+    game = WORK / PLATFORMS[system]
+    if not game.is_file() or not game.stat().st_size:
+        raise SystemExit(f"Missing {game}. See the export steps in README.md.")
+    if system in {"Windows", "Linux"}:
+        # Do not distribute an old split export without its companion PCK.
+        with game.open("rb") as stream:
+            stream.seek(-4, 2)
+            if stream.read(4) != b"GDPC":
+                raise SystemExit(f"Re-export {system} with Embed PCK enabled.")
+    return game
+
+
+def make_release():
+    assets = [standalone(name) for name in PLATFORMS]
+    out = BUILDS / "Release"
+    out.mkdir(exist_ok=True)
+    manifest = out / "SHA256SUMS.txt"
+    manifest.unlink(missing_ok=True)
+    lines = []
+    for src in assets:
+        dest = out / src.name
+        tmp = dest.with_suffix(dest.suffix + ".partial")
+        copyfile(src, tmp)
+        checksum = hash_file(tmp)
+        if checksum != hash_file(src):
+            raise OSError(f"Copy failed for {src.name}")
+        if src.suffix == ".x86_64":
+            tmp.chmod(0o755)
+        tmp.replace(dest)
+        lines.append(f"{checksum}  {dest.name}\n")
+        print(f"{dest.name}: {dest.stat().st_size:,} bytes", flush=True)
+    manifest.write_text("".join(lines), encoding="ascii", newline="\n")
+    return manifest
+
+
 def as_build(system):
     return BUILDS / f"Ashbell-{system}.zip"
 
 
 def make_build(system, compact_linux=False):
-    files = [WORK / name for name in PLATFORMS[system]]
-    for file in files:
-        if not file.is_file():
-            raise SystemExit(f"No {file}. See the export steps in README.md.")
+    game = standalone(system)
     out = as_build(system)
     tmp = out.with_suffix(".partial")
     with ZipFile(tmp, "w", ZIP_DEFLATED, compresslevel=9) as archive:
-        for file in files:
-            entry = "Ashbell/" + file.name
-            if system == "Linux":
-                info = ZipInfo.from_file(file, entry)
-                info.create_system = 3
-                info.external_attr = 0o100755 << 16
-                # Optional only. The regular release remains compatible with
-                # Info-ZIP. A compact Linux build needs Python 3 or 7-Zip.
-                method = ZIP_LZMA if compact_linux else ZIP_DEFLATED
-                archive.writestr(
-                    info, file.read_bytes(), compress_type=method, compresslevel=9
-                )
-            else:
-                archive.write(file, entry)
+        entry = "Ashbell/" + game.name
+        if system == "Linux":
+            info = ZipInfo.from_file(game, entry)
+            info.create_system = 3
+            info.external_attr = 0o100755 << 16
+            # A compact Linux archive needs Python 3 or 7-Zip.
+            method = ZIP_LZMA if compact_linux else ZIP_DEFLATED
+            archive.writestr(
+                info, game.read_bytes(), compress_type=method, compresslevel=9
+            )
+        else:
+            archive.write(game, entry)
         archive.write(GAME / "Путеводитель.txt", "Ashbell/Путеводитель.txt")
         for directory in ("licenses", "fonts"):
             for file in sorted((GAME / directory).glob("*.txt")):
@@ -129,22 +162,26 @@ def main():
         action="store_true",
         help="Use ZIP-LZMA for Ashbell.x86_64 only (extract using Python 3 or 7-Zip).",
     )
-    choices = [*PLATFORMS, "Source"]
+    choices = [*PLATFORMS, "Source", "Release"]
     parser.add_argument("targets", nargs="*", metavar="TARGET", help=", ".join(choices))
     args = parser.parse_args()
-    targets = args.targets or choices
+    targets = args.targets or (
+        [*PLATFORMS, "Source"] if args.compact_linux else ["Release"]
+    )
     unknown = set(targets).difference(choices)
     if unknown:
         parser.error("Unknown targets: " + ", ".join(sorted(unknown)))
     BUILDS.mkdir(exist_ok=True)
     for target in choices:
-        if target in targets:
-            path = (
-                make_source()
-                if target == "Source"
-                else make_build(target, args.compact_linux)
-            )
-            print(f"{path.name}: {path.stat().st_size:,} bytes", flush=True)
+        if target not in targets:
+            continue
+        if target == "Release":
+            path = make_release()
+        elif target == "Source":
+            path = make_source()
+        else:
+            path = make_build(target, args.compact_linux)
+        print(f"{path.name}: {path.stat().st_size:,} bytes", flush=True)
 
 
 if __name__ == "__main__":

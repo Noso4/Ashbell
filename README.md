@@ -6,24 +6,18 @@
 
 ## Играть без редактора
 
-В репозитории лежат **исходники**. В отдельном релизном архиве `Ashbell-Source.zip` к ним добавлена папка `Builds/` с четырьмя независимыми ZIP и контрольными суммами `SHA256SUMS.txt`. Распакуйте нужный ZIP **целиком**. Игра, [путеводитель](Ashbell/Путеводитель.txt) и лицензии лежат в папке `Ashbell/`. Для игры не нужны редактор и подключение к сети.
+Откройте [релиз v3.0](https://github.com/Noso4/Ashbell/releases/tag/v3.0) и скачайте **один файл** для своей платформы. Устанавливать Godot или распаковывать архив не нужно. Встроенные ресурсы позволяют играть без интернета. В разделе *Source code* находятся исходники, а не сборки игры.
 
-| Версия | Запуск |
-| --- | --- |
-| `Ashbell-Windows.zip` | Windows x64: запустите `Ashbell.exe`. Оставьте `Ashbell.pck` рядом с ним. |
-| `Ashbell-Linux.zip` | Linux x86-64: в компактном релизе ZIP-LZMA, распакуйте 7-Zip или Python 3, затем `./Ashbell.x86_64`. Команды ниже. |
-| `Ashbell-Android.zip` | Android ARM64 с OpenGL ES 3.0: установите `Ashbell.apk`. Альбомная ориентация, сенсорное управление. Тестовая подпись, не версия из магазина. |
-| `Ashbell-Web.zip` | Откройте `Ashbell-Web.html` в отдельной вкладке современного браузера с WebGL 2 и аппаратным ускорением. Движок и все данные встроены в HTML. Звук запускается после первого действия. |
+| Платформа | Файл | Запуск |
+| --- | --- | --- |
+| Windows x64 | [Ashbell.exe](https://github.com/Noso4/Ashbell/releases/download/v3.0/Ashbell.exe) | Запустите EXE. Пакет данных встроен, отдельный `.pck` не нужен. |
+| Linux x86-64 | [Ashbell.x86_64](https://github.com/Noso4/Ashbell/releases/download/v3.0/Ashbell.x86_64) | В каталоге загрузки: `chmod +x Ashbell.x86_64 && ./Ashbell.x86_64`. |
+| Android ARM64 | [Ashbell.apk](https://github.com/Noso4/Ashbell/releases/download/v3.0/Ashbell.apk) | Установите APK. Нужен OpenGL ES 3.0. Альбомная ориентация, сенсорное управление. Тестовая подпись, не версия из магазина. |
+| Браузер | [Ashbell-Web.html](https://github.com/Noso4/Ashbell/releases/download/v3.0/Ashbell-Web.html) | Сохраните HTML на компьютер и откройте его в отдельной вкладке с WebGL 2 и аппаратным ускорением. Звук запускается после первого действия. |
 
-Пример для Linux из каталога `Builds/`. Старый Info-ZIP `unzip` не поддерживает метод 14 у компактной Linux-сборки. Внешний ZIP и остальные платформы используют обычные методы Store/Deflate.
+[Путеводитель и управление](Ashbell/Путеводитель.txt) · [Контрольные суммы SHA-256](https://github.com/Noso4/Ashbell/releases/download/v3.0/SHA256SUMS.txt)
 
-```sh
-sha256sum -c SHA256SUMS.txt                 # если рядом все четыре ZIP
-python3 -m zipfile -e Ashbell-Linux.zip ./linux
-cd linux/Ashbell
-chmod +x Ashbell.x86_64
-./Ashbell.x86_64
-```
+При несовпадении подписи Android не установит новую сборку поверх предыдущей. Удаление приложения стирает его данные. Сначала сохраните копию прогресса, если это возможно.
 
 **Прогресс.** Один локальный слот `user://ashbell_1.save`, настройки `user://preferences.cfg`. Сделайте резервную копию перед переносом прогресса из 1.x/2.x: старые сюжетные флаги и идентификаторы духов сохранены, новые системы получают начальные значения. Обратная совместимость нового сохранения со старой игрой не предполагается. В приватном окне или встроенном просмотре запись может быть временной. При потере WebGL-контекста закройте лишние вкладки, нажмите «Перезапустить игру» и выберите «Продолжить». Несохранённые действия при перезапуске теряются.
 
@@ -119,12 +113,13 @@ godot --headless --path Ashbell --export-release Web
 python3 Forge/web.py
 godot --headless --path Ashbell --export-release Android
 python3 Forge/sign_apk.py
-python3 Forge/package.py --compact-linux
+python3 Forge/package.py Release
 ```
 
 - `Forge/web.py` встраивает однопоточный WebAssembly, PCK и аудиомодули в `.cache/Ashbell-Web.html`. Для HTTP запустите `python3 Forge/serve.py` и откройте `http://localhost:8080`. По умолчанию сервер слушает все сетевые интерфейсы, отдаёт только игру и значок. Можно явно указать файл: `python3 Forge/serve.py Builds/Ashbell-Web.zip`.
 - Шаблон без Gradle создаёт неподписанный `.cache/android/Ashbell-unsigned.apk` (`org.veyra.ashbell`, 3.0, код 3, `arm64-v8a`). `Forge/sign_apk.py` ищет `keytool` в `PATH`, а `zipalign` и `apksigner` — в Android Build Tools 35.0.0 (можно задать `ANDROID_BUILD_TOOLS`). Скрипт создаёт **одноразовый тестовый ключ** и удаляет его. Для публикации и обновлений используйте свой постоянный ключ вместо скрипта и поместите результат в `.cache/android/Ashbell.apk`. Не добавляйте ключи и пароли в Git. При несовпадении подписей Android не обновит приложение поверх предыдущего, а удаление сотрёт локальные данные.
-- `Forge/package.py` проверяет четыре ZIP, создаёт `Builds/SHA256SUMS.txt` и вкладывает сборки в `Ashbell-Source.zip`. Без `--compact-linux` для Linux применяется обычный Deflate. Можно упаковать одну систему (`python3 Forge/package.py Windows`) или пересобрать внешний архив из готовых сборок (`python3 Forge/package.py Source`). Сначала экспортируйте изменённую игру заново. Сборки, импортированные данные и файлы ключей не должны попадать в Git.
+- `python3 Forge/package.py Release` (или просто `python3 Forge/package.py`) копирует четыре автономные сборки и проверяет их SHA-256. Для публикации приложите к релизу `Ashbell.exe`, `Ashbell.x86_64`, `Ashbell.apk`, `Ashbell-Web.html` и `SHA256SUMS.txt` из `Builds/Release/`. Ни эти файлы, ни ключи, ни кеш редактора не нужно добавлять в Git.
+- Только если нужны архивы для локальной раздачи: `python3 Forge/package.py Windows Linux Android Web Source`. Для компактного Linux ZIP можно добавить `--compact-linux` (распаковка через 7-Zip или Python 3).
 
 ## Пересоздать ресурсы
 
