@@ -2,7 +2,8 @@ extends Control
 ## All UI and the first-person hands are drawn separately from the world at 2x its resolution.
 const FACE=preload("res://fonts/pixel.ttf")
 const BOOK=preload("res://fonts/book.ttf")
-const STAFF=preload("res://art/sleeve.png")
+const CARRY=preload("res://art/carried.png")
+const STAFF=preload("res://art/dusk_staff.png")
 const HAND=preload("res://art/grasp.png")
 const DRAUGHT=preload("res://art/draught.png")
 const LAMP=preload("res://art/handlamp.png")
@@ -34,6 +35,7 @@ var hits:=[]
 var selected:=0
 var cursor:=Vector2(-99,-99)
 var map_pins:=[]
+var tricks:=false
 var hovering:=false
 var menu_time:=0.
 var t:=0.
@@ -73,8 +75,8 @@ func click(pt:Vector2):
         select(i)
         return
     if g.mode=="map" and MAP.has_point(pt):
-        var p0:Vector2=(pt-MAP.position)/MAP.size*288.-Vector2.ONE*144.
-        g.waypoint=p0.clamp(Vector2.ONE*-128.,Vector2.ONE*128.)
+        var p0:Vector2=(pt-MAP.position)/MAP.size*(2.*g.land.HALF)-Vector2.ONE*g.land.HALF
+        g.waypoint=p0.clamp(Vector2.ONE*-g.land.LIMIT,Vector2.ONE*g.land.LIMIT)
         g.has_mark=true
         g.tracking="custom"
         g.menu("play")
@@ -274,25 +276,33 @@ func _hands():
     var pulse:float=sin(b.roll*PI/.285)
     var sx:=roundf((872.+k-(84. if g.pad.enabled else 0.)-106.*cast-98.*ward+36.*pulse+23.*reach)*.5)*2.
     var sy:=roundf((298.+h+12.*cast-39.*ward+117.*pulse+52.*reach+16.*g.pace)*.5)*2.
-    var mid:=Vector2(sx+73,sy+74)
+    sx=snappedf(sx+15.*g.crouch,3.)
+    sy=snappedf(sy+22.+132.*g.crouch,3.)
+    var mid:=Vector2(sx+75,sy+75)
     _glow(mid.x,mid.y,221.,Color(.1,.91,1.,.19+.029*sin(cycle*4.)))
     var angle:float=-.237*cast-.38*ward+.015*sin(ft+.6)*sway
     if absf(angle)>.01:draw_set_transform(mid,angle,Vector2.ONE)
     var p:=Vector2(sx,sy) if absf(angle)<=.01 else Vector2(-73,-74)
-    draw_texture_rect(STAFF,Rect2(p-Vector2(70,0),Vector2(472,644)),false,tint)
+    draw_texture_rect(STAFF,Rect2(p-Vector2(69,0),Vector2(471,645)),false,tint)
     if absf(angle)>.01:draw_set_transform(Vector2.ZERO)
     _glow(mid.x+5,mid.y-5,123.,Color(.16,.971,1.,.183+ward*.26+cast*.39))
     for i in range(8):
         var phase:=fposmod(cycle*(.39+.036*i)+i*1.284,1.)
         var dx:=sin(phase*4.5+i*1.73)*58.
         _rect(mid.x+dx,mid.y+34-131.*phase,2.+2.*(i%2),3,CYAN*Color(1.,1.,1.,sin(phase*PI)*.87))
-    if warm>.002:
+    if g.life.hand:
+        var item:int=["water","oil","cedar"].find(g.life.hand.k)
+        var x:=snappedf((55. if not g.pad.enabled else 153.)+k*.64,3.)
+        var y:=snappedf((366. if item==2 else 398.)-h*.86+216.*reach+12.*pulse,3.)
+        if g.lamp:_glow(x+142.,y+138.,393.,Color(1.,.54,.19,.38))
+        draw_texture_rect_region(CARRY,Rect2(x,y,360,498),Rect2(item*120,0,120,166),tint)
+    elif warm>.002:
         var x:=roundf((60.+.53*k+cos(cycle*2.)*6.)*.5)*2.
         var y:=roundf((368.-h+(1.-warm)*369.+pulse*52.+389.*smoothstep(0.,.61,reach))*.5)*2.
         _glow(x+118,y+83,346.,Color(1.,.61,.22,.32))
         draw_texture_rect(LAMP,Rect2(x,y,168,324),false)
         _glow(x+118,y+83,227.,Color(1.,.65,.32,.27+.05*sin(cycle*10.91)))
-    if reach>.01:
+    if reach>.01 and (not g.life.hand or drinking):
         var hand_x:=snappedf(227.+reach*(229. if drinking else 245.),2.)
         var hand_y:=snappedf(789.-reach*(358. if drinking else 345.),2.)
         var tilt:=snappedf((.353 if drinking else -.173)*reach,.048)
@@ -371,6 +381,7 @@ func _game():
     _gauges()
     if g.mode!="play":return
     _compass()
+    _instinct()
     if g.place_time>.04 and not g.combat.boss:
         var k:=minf(1.,minf(g.place_time*1.58,(4.22-g.place_time)*2.2))
         var y:=77.-9.*(1.-k)
@@ -388,12 +399,82 @@ func _game():
         if g.pad.enabled:g.pad.emblem(self,"act",Vector2(576.-w*.5+40,488),HONEY,.63)
         else:_text("E",576.-w*.5+40,488,22,HONEY,true,FACE,2)
         _text(label,576.-w*.5+73,488,22,PAPER,false,FACE,2,w-80)
-    if g.tip_timer>.05:
+    if g.tip_timer>.05 and not g.life.hand:
         var tip:String=g.TIPS[clampi(int((16.7-g.tip_timer)/5.56),0,2)]
         if g.pointer_free and g.tip_timer>11.1:tip="WASD   идти      ·      Стрелки или зажатое колесо мыши   обзор"
         if g.pad.enabled:tip=g.pad.HINTS[clampi(int((16.7-g.tip_timer)/5.56),0,2)]
         _ribbon(576,600,_width(tip,18)+152.,50,.79)
         _text(tip,576,599,18,PAPER,true,FACE,4,497 if g.pad.enabled else 731)
+
+func _instinct():
+    var alert:float=g.watch.glimpse
+    var seek:bool=g.watch.wary
+    for enemy in g.combat.units:
+        if enemy.alive and enemy.area==g.land.zone and enemy.p.distance_to(g.pos)<17.9:
+            if not enemy.angry:alert=maxf(alert,enemy.notice)
+            if enemy.seek>0.:seek=true
+    if alert>.04 or seek or g.watch.hunting:
+        var hot:bool=g.watch.hunting or alert>.87
+        var c:=BLOOD if hot else GOLD
+        var y:=166. if g.place_time>.01 or g.combat.boss else (116. if g.has_mark else 69.)
+        _ribbon(576,y,318.,59.,.76)
+        var title:="П О Г О Н Я" if g.watch.hunting else ("ВАС ЗАМЕТИЛИ" if alert>.27 else "ПРИСЛУШИВАЮТСЯ")
+        _text(title,576,y-4,16,c,true,FACE,3)
+        _bar(488.,y+10,176,5,maxf(.03,alert),TAUPE,c)
+    if g.low or g.watch.heat>0 or g.life.hand or g.life.wet_time>0. or g.life.oil_time>0. or alert>.02:
+        var x:=157. if g.pad.enabled else 54.
+        var y:=111. if g.pad.enabled else 129.
+        _ribbon(x+67,y,237.,54.,.73)
+        var light:float=g.life.exposure
+        var c:=HONEY if light>.61 else (CYAN if light<.32 else PAPER)
+        var k:=1.+floorf(light*8.)
+        for side in [-1,1]:
+            _line(x-17,y,x-6,y+k*side,c,2.)
+            _line(x-6,y+k*side,x+6,y+k*side,c,2.)
+            _line(x+6,y+k*side,x+17,y,c,2.)
+        _diamond(x,y,k*.68,c)
+        for j in range(7):
+            var size:=4.+minf(j,6-j)*4.
+            _rect(x+28+j*5.,y-size*.5,3,size,GOLD if g.life.noise>.105+j*.13 else TAUPE)
+        var state:="КРАДУСЬ" if g.low else ("СВЕТ" if g.lamp else "ШАГ")
+        if g.life.wet_time>.0:state="ВОДА"
+        if g.life.oil_time>.0:state="МАСЛО";c=BLOOD
+        if g.watch.heat>0:state="РОЗЫСК";c=BLOOD
+        _text(state,x+76,y,15,c,false,FACE,3)
+    if g.life.hand:
+        var cargo:String={"water":"Вода","oil":"Масло","cedar":"Ящик"}[g.life.hand.k]
+        if g.lamp:cargo+="  +  огонь"
+        var x:=576. if g.pad.enabled else 220.
+        var y:=601. if g.pad.enabled else 592.
+        _ribbon(x,y,360.,47.,.86)
+        if not g.pad.enabled:cargo+="   ·   G  положить    T  бросить"
+        _text(cargo,x,y,16,HONEY,true,FACE,3,350)
+    if g.low and g.life.hand.is_empty() and not g.pad.enabled and not g.tip_timer>0.:
+        _ribbon(576,602,375.,44.,.73)
+        _text("T  бросить камешек    ·    B  встать",576,602,17,PAPER,true,FACE,2)
+
+func _ways():
+    _big("Уловки Вейры",576,96,47)
+    _rule(365,136,422)
+    var rows:=[
+        ["low","Ctrl  /  B","Красться","В темноте закройте фонарь. Глаз показывает освещённость, штрихи рядом — шум."],
+        ["throw","T","Отвлечь","Пустая рука бросает камешек. Звук заставит стража отвернуться. Со спины можно снять ключ."],
+        ["carry","G","Переносить","Смотрите на предмет. Возьмите или поставьте его. Ящик удержит чашу весов."],
+        ["jump","V","Запрыгнуть","Встаньте перед ящиком. Прыгать можно только в полный рост. Высота помогает скрыться."],
+        ["act","E","Действовать","Посмотрите на пламя, чтобы погасить его. Вновь зажечь сухой фитиль поможет фонарь."],
+        ["throw","T","Разбить кувшин","Масло горит от искры. Вода гасит огонь и поднимает пар. В пару вас не видят."]]
+    for i in range(rows.size()):
+        var row:Array=rows[i]
+        var x:=110.+470.*(i%2)
+        var y:=174.+107.*(i/2)
+        if g.pad.enabled:g.pad.emblem(self,row[0],Vector2(x+46,y+3),GOLD,.72)
+        else:_text(row[1],x+46,y,19,GOLD,true,FACE,0,97.)
+        _text(row[2],x+111,y,21,CYAN)
+        _prose(row[3],x+14,y+33,425.,17,PAPER,false,1.17)
+    _rule(156,490,840,TAUPE)
+    _text("Дневник  ·  Поручения     —     путь в архив и разговор с королём без боя",576,516,17,MUTED,true)
+    _button("how","Управление",365,562,242,42,2,20)
+    _button("back","Назад",781,562,242,42,2,20)
 
 func _pause():
     draw_rect(ALL,Color("0405108e"))
@@ -402,7 +483,8 @@ func _pause():
     _big("Привал",576,181,53)
     _rule(402,216,348)
     _button("resume","Вернуться в путь",576,257,315,47,0,24)
-    _button("save" if g.combat.danger<=0. else "","Сохранить" if g.combat.danger<=0. else "Сохранение после боя",576,304,315,46)
+    var safe:bool=g.combat.danger<=0. and not g.watch.hunting and g.landed and not g.life.thrown
+    _button("save" if safe else "","Сохранить" if safe else "Сохранение недоступно",576,304,315,46)
     _button("map","Карта",576,350,315,46)
     _button("journal","Дневник",576,396,315,46)
     _button("help","Управление",576,442,315,46)
@@ -441,13 +523,16 @@ func _settings():
         _button("set:"+row[0]+":1","+",865,y,57,43,2,24)
     _rule(285,433,582)
     _button("storymode","Урон: мягкий" if g.gentle else "Урон: обычный",417,476,270,44,2,19)
-    _button("pixels","Пиксель: крупный" if g.coarse else "Пиксель: обычный",735,476,285,44,2,19)
+    _button("pixels","Режим: быстрый" if g.swift else ("Пиксель: крупный" if g.coarse else "Пиксель: мелкий"),735,476,285,44,2,19)
     if not g.pointer_free:_button("full","Полный экран   ·   F11",417,555,270,46,2,19)
     _button("back","Готово",576 if g.pointer_free else 744,555,239,46,0,22)
 
 func _help():
     draw_rect(ALL,Color("03031299"))
     _frame(Rect2(73,41,1006,566))
+    if tricks:
+        _ways()
+        return
     _big("Управление",576,98,51)
     _rule(361,137,430)
     var controls:=[[["WASD","Идти"],["Мышь","Осмотреться"],["Shift","Бежать"],["E","Действие и разговор"],["F","Поднять фонарь"],["M   /   J","Карта и дневник"],["H","Скрыть руки и интерфейс"],["Esc   /   P","Привал, назад"]],[["ЛКМ  /  Z","Выпустить свет посоха"],["ПКМ  /  X","Держать оберег"],["Пробел","Рывок в сторону движения"],["R","Звон: оглушить врагов"],["Q","Выпить настой"],["C","Убрать метку / найти путь"],["F5","Быстрое сохранение"],["Стрелки","Обзор без мыши"]]]
@@ -466,43 +551,54 @@ func _help():
     _line(167,475,985,475,TAUPE)
     _text("Поднимите оберег в миг удара, чтобы вернуть заклятие врагу.",576,503,19,CYAN,true)
     _text("Вне боя у ангелов можно пополнить флягу, усилить посох и открыть переходы.",576,530,18,MUTED,true)
-    _button("back","Назад",576,568,231,42,0,21)
+    _button("tricks","Уловки Вейры",364,565,237,43,2,20)
+    _button("back","Назад",782,565,237,43,2,20)
 
-func _pin_position(v:Vector2) -> Vector2:return MAP.position+MAP.size*(v/288.+Vector2.ONE*.5)
+func _pin_position(v:Vector2) -> Vector2:return MAP.position+MAP.size*(v/(2.*g.land.HALF)+Vector2.ONE*.5)
 func _map():
     draw_rect(ALL,Color("05041399"))
     _frame(Rect2(31,27,1090,594))
     draw_texture_rect(CHART,MAP,false)
     draw_rect(MAP.grow(2),BRASS,false,1.6)
-    var map_labels={"dawn":["Златолесье",-19.,-27.],"mill":["Мельница",0.,20.],"lake":["Синяя чаша",-12.,-32.],"ruin":["Обитель",0.,-30.],"crypt":["Склеп",16.,-31.],"home":["Поместье",0.,-27.],"king":["Иглы Затмения",0.,-34.],"spire":["Маяк",6.,-29.],"road":["Мост ангелов",2.,21.],"grove":["Судный сад",6.,23.],"blue":["Провал",-52.,8.]}
+    var map_labels={"dawn":["Златолесье",-9.,-18.],"mill":["Мельница",-9.,19.],"lake":["Синяя чаша",-4.,-21.],"ruin":["Обитель",3.,-22.],"crypt":["Склеп",9.,-23.],"home":["Поместье",-5.,-12.],"king":["Иглы Затмения",4.,-23.],"spire":["Маяк",10.,-22.],"road":["Мост ангелов",5.,19.],"grove":["Судный сад",6.,23.],"blue":["Провал",-23.,8.],
+        "harbor":["Порт Соли",-2.,-17.],"ruins":["Тихий хор",-17.,-17.],"stars":["Палата звёзд",0.,-21.],
+        "scarlet":["Роща обетов",0.,-16.],"kilns":["Литейная",9.,-22.],"steam":["Ключи",0.,16.],
+        "fair":["Торг",-2.,16.],"glass":["Сады",1.,14.]}
     var here:Vector2=g.pos if g.land.zone==0 else g.entity_by_id[g.ENTRIES[g.land.zone]].xy
     var u:=859.
     _big("Земли Вейры",u,85,50)
     _text("МЕСТНОЕ ВРЕМЯ     %02d:%02d"%[int(g.land.time_of_day),int(g.land.time_of_day*60.)%60],u,128,17,BRASS,true)
     _rule(668,156,383)
     _text("Текущая цель",u,186,20,GOLD,true)
-    _prose(g.story.objective(),u,219,415.,21,PALE,true)
+    _prose(g.story.objective(),u,212,422.,20,PALE,true,1.15)
     if g.has_mark:
         _button("remove","Снять метку",u,273,286,40,2,17)
     else:_text("Нажмите на карту, чтобы отметить путь",u,273,18,MUTED,true,FACE,0,450.)
     _rule(668,307,383)
-    _text("Святилища",u,337,24,CYAN,true)
+    _text("Святилища",u,328,22,CYAN,true)
     var resting:=0
-    for j in range(6):
-        var k:String=["start","east","west","ring","thorns","keep"][j]
+    for j in range(8):
+        var k:String=["start","east","west","ring","thorns","keep","saltfire","firelight"][j]
         var e:Dictionary=g.entity_by_id[k]
         var open:bool=g.flags.has("rest_"+k)
-        var avail:bool=open and g.land.zone==0 and g.combat.danger<=.0
+        var avail:bool=open and g.land.zone==0 and g.combat.danger<=.0 and not g.watch.hunting
         if open:
             resting+=1
             var q:=_pin_position(e.xy)
             _diamond(q.x,q.y,7,COAL)
             _star(q.x,q.y,5.3,CYAN)
-        _button("fast:"+k if avail else "",e.name if open else "Не зажжено",u-114+228*(j%2),378+(j/2)*48,215,40,2,17)
-    if g.land.zone>0 or g.combat.danger>0.:_text("Переход возможен в долине вне боя",u,516,17,MUTED,true)
-    else:_text("Выберите зажжённое святилище для перехода",u,516,17,MUTED,true,FACE,0,445)
+        _button("fast:"+k if avail else "",e.name if open else "Не зажжено",u-114+228*(j%2),360+(j/2)*42,215,37,2,17)
+    if g.land.zone>0 or g.combat.danger>0. or g.watch.hunting:_text("Переход возможен в долине вне боя",u,523,17,MUTED,true)
+    else:_text("Выберите зажжённое святилище для перехода",u,523,17,MUTED,true,FACE,0,445)
     _button("journal","Дневник  ·  J",u-115,566,189,44,0,19)
     _button("resume","Закрыть  ·  M",u+112,566,189,44,0,19)
+    if g.flags.has("chain"):
+        for wick in g.land.signals:
+            var pos:=_pin_position(wick.xy)
+            var seen:=_hot(Rect2(pos-Vector2(8,8),Vector2(16,16)),"track:"+wick.id)
+            _diamond(pos.x,pos.y,6.,COAL)
+            _diamond(pos.x,pos.y,4.8,HONEY if wick.lit else PAPER,wick.lit)
+            if seen:_diamond(pos.x,pos.y,9.,HONEY,false)
     for mark in g.land.data.pins:
         if mark.id=="blue" and not (g.flags.has("seen_blue") or g.flags.has("met_savva") or g.flags.has("ship")):continue
         var found:bool=g.flags.has("seen_"+mark.id)
@@ -537,11 +633,13 @@ func _journal():
     _big("Дневник",193,96,48)
     _text("Искры   %d     ·     Посох   %d / 4     ·     Голоса   %d / 3"%[g.ash,g.power,g.story.voices()],765,94,21,GOLD,true,FACE,0,560.)
     _rule(105,135,942)
-    _button("journal_notes" if g.journal_tab==0 else "journal_pages","Записи" if g.journal_tab==0 else "Задачи",195,564,210,46,0,22)
-    _button("map","Карта  ·  M",576,564,260,46,0,22)
-    _button("resume","Закрыть  ·  J",951,564,211,46,0,22)
-    if g.journal_tab==0:
-        var tasks:Array=g.story.tasks()
+    _button("journal_pages","Задачи",168,566,156,41,2 if g.journal_tab==0 else 0,20)
+    _button("v:contracts","Поручения",364,566,192,41,2 if g.journal_tab==2 else 0,20)
+    _button("journal_notes","Записи",568,566,159,41,2 if g.journal_tab==1 else 0,20)
+    _button("map","Карта  ·  M",762,566,168,41,0,19)
+    _button("resume","Закрыть  ·  J",961,566,191,41,0,19)
+    if g.journal_tab!=1:
+        var tasks:Array=g.story.tasks() if g.journal_tab==0 else g.pact.contracts()
         var idx:=0
         for a in tasks:
             var x:float=95+(idx%2)*493
@@ -562,7 +660,7 @@ func _journal():
                 if k.k=="chest" and g.flags.has(k.id):chests+=1
             for a in g.combat.units:
                 if g.flags.has(a.id):fallen+=1
-            for entry in [["cache",241,"Ларцы",str(chests)+" / "+str(g.houses.chests.size())],["voice",550,"Побеждено",str(fallen)],["vial",859,"Здоровье",str(ceili(g.hp))+" / "+str(int(g.max_hp()))]]:
+            for entry in [["cache",241,"Ларцы",str(chests)+" / "+str(g.houses.chests.size())],["voice",550,"Упокоено",str(fallen)],["vial",859,"Здоровье",str(ceili(g.hp))+" / "+str(int(g.max_hp()))]]:
                 _stamp(entry[0],entry[1]-64,497,38)
                 _text(entry[2],entry[1]-17,463,18,MUTED)
                 _text(entry[3],entry[1]-17,488,21,PAPER)
@@ -591,7 +689,19 @@ func _dialogue():
     var story=g.story
     var portrait:String=story.portrait
     draw_rect(ALL,Color("08071166"))
-    if portrait in ["roadkeeper","miller","widow"]:
+    if portrait=="citizen" and g.pact.speaker:
+        var a:Dictionary=g.pact.speaker
+        _frame(Rect2(65,187,1022,427))
+        _glow(211,423,367,Color(.92,.63,.26,.107))
+        draw_texture_rect_region(g.land.portrait(a),Rect2(68,208,288,416),Rect2((floori(t*3.)%4)*72,0,72,104))
+        _line(335,225,335,584,TAUPE)
+        _big(story.heading,374,239,43,HONEY,false,650.)
+        _prose(story.body,375,291,661.,20,PAPER,false,1.23)
+        var n:int=story.actions.size()
+        for i in range(n):
+            var row:Array=story.actions[i]
+            _button(row[0],row[1],697,573-(n-1-i)*45,556,42,0,20)
+    elif portrait in ["roadkeeper","miller","widow"]:
         _frame(Rect2(65,225,1022,384))
         _glow(211,418,388,Color(.92,.63,.26,.08))
         var f:Array=g.land.cel(portrait+"/speak",floori(t*9.))
@@ -641,7 +751,10 @@ func _ending():
     _rule(281,323,590)
     var prose:="Звон катится по воде, как круги от брошенного камня. На мосту остаётся только Рада. Ветер уносит с подоконника Мирены тонкую веточку ивы. Впервые за много лет завтра будет другим."
     if not dawn:prose="Колокол умолкает. В окна снова заглядывают те, кого здесь когда-то любили. Плата за эту встречу — ещё одна ночь. И ещё одна. К утру серебряная корона уже не кажется тяжёлой."
-    _prose(prose,576,379,788.,23,PAPER,true,1.37)
+    if g.flags.has("accord"):prose+=" Король больше не зовёт на бой. Он поёт вместе с вами."
+    if g.flags.has("testified"):prose+=" С западных причалов отвечают те, чьи имена прочла Энна."
+    elif g.flags.has("sold"):prose+=" Только в порту по-прежнему молчат о пропавших."
+    _prose(prose,576,360,808.,21,PAPER,true,1.29)
     _button("after","Остаться в долине",576,537,405,54,1,27)
     _button("title","Главное меню",576,594,349,44,0,19)
 

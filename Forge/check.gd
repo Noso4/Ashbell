@@ -83,7 +83,7 @@ func neighborhood():
         doorway(g.entity_by_id[name]);key(KEY_E)
         expect(g.mode=='talk' and w.zone==0 and not g.story.body.is_empty(),'key hint '+name)
         g.command('resume')
-    for zone in [5,6,7,8,9,10,11,12,13,14,15,16,18,17,19,20,21,22,23,24,25,1,2,3,4]:
+    for zone in [5,6,7,8,9,10,11,12,13,14,15,16,18,17,19,20,21,22,23,24,25,26,27,28,29,30,31,32,1,2,3,4]:
         var entry:String=g.ENTRIES[zone]
         var e:Dictionary=g.entity_by_id[entry]
         doorway(e)
@@ -161,7 +161,7 @@ func neighborhood():
         stroll(from+delta,'leave cell '+cell.id)
     fixture(0,g.START)
     expect(g.flags.has('time_key') and g.flags.has('water_key'),'both keys')
-    print('  Threshold passes: 25 paired entries, 10 landings and 10 iron grilles')
+    print('  Threshold passes: 32 main entrances and returns, lofts and iron grilles')
 
 func contact(i:int,p:Vector2,down:bool):
     var e:=InputEventScreenTouch.new()
@@ -224,6 +224,19 @@ func touch_controls():
     g.command('read:story_mill_room');expect(g.mode=='talk' and g.story.heading=='Мучной след','reread a memory')
     g.back();expect(g.mode=='journal' and g.note_page==1,'back to the open page')
     g.command('prev_page');g.command('resume')
+    fixture(0,Vector2(-.72,97.53))
+    g.yaw=PI*.5;g.pitch=-.44;g._snap_view();g._detect()
+    tap_button('low');step(.38);expect(g.low and g.crouch>.95,'screen crouch')
+    tap_button('low');step(.38);expect(not g.low and g.crouch<.01,'screen stand')
+    tap_button('carry');expect(g.life.hand.get('id','')=='first_jar','pick up with hand button')
+    tap_button('carry');expect(g.life.hand.is_empty(),'set down with hand button')
+    g.pitch=-.72;g._camera(.03);g._detect();tap_button('carry');tap_button('throw')
+    expect(g.life.hand.is_empty() and g.life.thrown.size()==1,'screen throw');step(.96)
+    expect(g.life.thrown.is_empty() and g.flags.has('gone/first_jar'),'jar shatters')
+    tap_button('jump');expect(not g.landed,'screen jump');step(.94)
+    expect(g.landed and g.pad.fingers.is_empty(),'land after jump, button released')
+    tap_button('book');g.command('v:contracts');expect(g.mode=='journal' and g.journal_tab==2 and g.pact.contracts().size()==6,'contracts behind touch tab')
+    g.command('track:fires');expect(g.has_mark and g.mode=='play','contract tracking from journal')
     g.pad.enabled=false
     print('  Touch: move + look + hold, release, buttons, map, journal and paired doors')
 
@@ -249,6 +262,39 @@ func projection():
     g.combat.roll=0.
     g._snap_view()
 
+func detail_levels():
+    fixture(0,g.START)
+    var edges:PackedInt32Array=w._border_indices(36)
+    var area:=0
+    var complete:=true
+    for i in range(0,edges.size(),3):
+        var a:=Vector2i(edges[i]%37,edges[i]/37)
+        var b:=Vector2i(edges[i+1]%37,edges[i+1]/37)-a
+        var c:=Vector2i(edges[i+2]%37,edges[i+2]/37)-a
+        var cross:=b.x*c.y-b.y*c.x
+        if cross<=0:complete=false
+        area+=cross
+    for i in range(37):
+        for j in [i,i+36*37,i*37,i*37+36]:
+            if edges.find(j)<0:complete=false
+    expect(complete and area==2*36*36 and edges.size()<36*36*2,'coarse tile area and fully stitched border')
+    expect(w.tiles.size()==64 and w.thickets.oak0.pos[0]!=Vector3.ZERO,'real instance coordinates on headless driver')
+    var normal:=Vector2i(384,216)
+    var fine:=Vector2i(576,324)
+    g._bearing(0.,.057,58.)
+    for view in [[true,normal,normal],[false,fine,2*fine],[false,normal,2*normal]]:
+        g.command('pixels')
+        w.atmosphere_update(0.)
+        expect(g.swift==view[0] and w.swift==view[0] and g.plate.size==view[1] and g.screen.size==view[2],'paired buffers '+str(view[2]))
+        var ray:=Vector3(1.37,.66,-1.)*tan(deg_to_rad(29.))
+        ray.z=-1.
+        var expected:=Vector2(576.+1.37*324.,324.-.66*324.)
+        expect(g.ink_position(w.camera.to_global(ray)).distance_to(expected)<.01,'fixed projection at '+str(view[2]))
+        expect(w.tiles.any(func(m):return m.obj.mesh==m.horizon) and w.tiles.any(func(m):return m.obj.mesh==m.nearby),'mixed terrain detail')
+        var chips:Dictionary=w.thickets.rock0
+        expect(chips.lod[0].visible_instance_count>0 and chips.lod[1].visible_instance_count>0,'near and mid stones')
+    g._snap_view()
+
 func run():
     seed(194)
     g=load('res://valley.tscn').instantiate()
@@ -257,8 +303,8 @@ func run():
     g.set_process(false)
     w=g.land;b=g.combat
     expect(g.initialized and g.mode=='title','game boot')
-    expect(w.levels.size()==26 and w.heightmap.size()==193*193,'geometry')
-    expect(g.entities.size()==192 and b.units.size()==30,'entities and enemies')
+    expect(w.levels.size()==33 and w.heightmap.size()==289*289,'geometry')
+    expect(g.entities.size()==249 and b.units.size()==48,'entities and enemies')
     g.command('new')
     expect(g.mode=='play' and w.valid(g.pos),'start')
     step(1.)
@@ -307,20 +353,21 @@ func run():
     var frozen_time:float=w.time_of_day
     key(KEY_P);step(5.);expect(w.time_of_day==frozen_time and g.mode=='pause','pause freezes world');g.command('resume')
     g.pos=Vector2(0.,11.3);g._snap_view();b.reset()
-    step(.32);expect(b.danger>0.,'aggro')
+    g.lamp=true;g.life.sound_at(g.pos,16.);step(.84);expect(b.danger>0.,'guard notices a loud, lit approach')
+    g.lamp=false
     var initial:float=g.hp
     g.yaw=0.;b.start_ward();var reflected:bool=b.hurt(20.,w.camera.position-Vector3(0,0,4));expect(reflected and g.hp==initial,'perfect timing')
     b.guarding=false;step(.37);b.hurt(17.,w.camera.position-Vector3(0,0,3));b.drink();expect(g.hp==g.max_hp() and g.vials==5,'drink')
-    cast_until(b.units[21],4.)
+    cast_until(b.enemy("foe21"),4.)
     expect(not w.valid(Vector2(0,-17.6)),'gate blocks movement')
     step(3.)
-    g.pos=Vector2(-7.4,-5.55);g._snap_view();cast_until(b.units[22],5.);step(3.)
+    g.pos=Vector2(-7.4,-5.55);g._snap_view();cast_until(b.enemy("foe22"),5.);step(3.)
     take('winch');expect(g.flags.has('winch') and w.valid(Vector2(0,-17.6)),'winch unlocks gate')
-    g.pos=Vector2(0,-21.41);g._snap_view();cast_until(b.units[24],6.);step(2.8)
+    g.pos=Vector2(0,-21.41);g._snap_view();cast_until(b.enemy("foe24"),6.);step(2.8)
     take('stone');expect(g.story.voices()==3 and g.has_mark,'third voice')
     fixture(0,Vector2(22,-88));take('crown');expect(w.zone==3,'endgame gate')
     g.pos=Vector2(0,-9.42);g._snap_view();b.reset();step(.25);expect(not b.boss.is_empty(),'final encounter')
-    cast_until(b.units[27],19.)
+    cast_until(b.enemy("lord"),19.)
     step(3.)
     expect(g.flags.has('lord') and g.entity_by_id.eclipse.active,'final bell can be rung')
     take('eclipse');expect(g.mode=='talk','final choice')
@@ -346,6 +393,7 @@ func run():
         fixture(1,g.INDOOR_SPAWN[1]);expect(w.valid(g.entity_by_id.cell_0w.xy),'saved gate')
     touch_controls()
     projection()
+    detail_levels()
     print('PASS COUNT: ',checks-errors,' / ',checks,'  errors: ',errors)
     root.remove_child(g);g.free()
     quit(1 if errors else 0)

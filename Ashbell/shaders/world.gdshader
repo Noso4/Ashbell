@@ -8,6 +8,10 @@ uniform sampler2D tiles : source_color, filter_nearest_mipmap, repeat_disable;
 uniform sampler2D field : filter_nearest, repeat_disable;
 uniform sampler2D figures : source_color, filter_nearest_mipmap, repeat_disable;
 uniform int mode=0;
+uniform bool dyed=false;
+uniform float tier_scale=1.;
+varying float dye;
+uniform float span;
 uniform vec4 cycle;
 uniform vec4 shine; // lantern, ward, cast, sundown
 uniform vec4 lights[8]; // xyz position, signed radius (gold or cyan)
@@ -37,12 +41,13 @@ void vertex(){
     spread=0.;
     if(mode==5||mode==6) spread=seed(floor(p.xz*1.7));
     center=0.;
+    dye=0.;
     meta=UV2;
     normal_plane=vec2(0.);
     stipple=1.;
     if(mode==16){
         if(cycle.w<.5){
-            float dist=distance(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
+            float dist=tier_scale*distance(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
             float tier=INSTANCE_CUSTOM.b*4.;
             bool bush=INSTANCE_CUSTOM.a<.8;
             float mid=bush?smoothstep(11.52,14.48,dist):smoothstep(22.52,29.48,dist);
@@ -63,8 +68,12 @@ void vertex(){
     }
     if(mode==2||mode==5||mode==6||(mode>=8&&mode<=13)){
         vec2 off=UV2;
+        if(dyed){
+            dye=floor(.5*off.y+.25);
+            off.y-=dye*2.;
+        }
         center=off.y;
-        if(mode>=8){off*=vec2(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz));}
+        if(mode>=8||mode==5){off*=vec2(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz));}
         if(mode==5){
             float f=floor(mod(cycle.x*8.+14.*spread,4.));
             UV.x+=f*.125;
@@ -100,7 +109,7 @@ void fragment(){
     vec4 base=vec4(1.);
     float speckle=seed(floor(world.xz*7.));
     if(mode==0){
-        vec3 data=texture(field,clamp(world.xz/288.+.5,vec2(0.),vec2(1.))).rgb;
+        vec3 data=texture(field,clamp(world.xz/span+.5,vec2(0.),vec2(1.))).rgb;
         float dry=data.b+speckle*.045;
         float id=0.;
         if(dry>.38){id=9.;}
@@ -109,6 +118,8 @@ void fragment(){
         if(world.y<.54||meta.y>speckle*.66+.1){id=11.;}
         bool path=data.r>.16+.56*speckle;
         if(path){id=dry<.46?1.:13.;}
+        bool harbor=world.x< -132. && world.z>51. && world.z<112.;
+        if(harbor){id=path?63.:13.;}
         base=tile(id,UV*vec2(1.,1.08)+vec2(floor(UV.y*1.08)*.183,0.));
         vec3 patchwork=texture(brush,world.xz*.202).rgb;
         if(path){
@@ -118,7 +129,7 @@ void fragment(){
             dirt=mix(dirt,vec3(.64,.514,.32),.48);
             base.rgb=mix(base.rgb,dirt,erosion*.71);
             base.rgb*=.88+.248*patchwork.r;
-            if(data.r<.68 && patchwork.g>.46){base.rgb=mix(base.rgb,tile(0.,UV).rgb,.66);}
+            if(!harbor && data.r<.68 && patchwork.g>.46){base.rgb=mix(base.rgb,tile(0.,UV).rgb,.66);}
         }else if(id==0.||id==12.){
             base.rgb=mix(base.rgb,vec3(.49,.613,.197),smoothstep(.33,.79,patchwork.r)*.443);
         }
@@ -222,7 +233,12 @@ void fragment(){
         }
         lightness=1.07;
     }else{
-        base=texture(figures,UV);
+        if(dyed){
+            // These alpha bytes are dye indices; never interpolate two codes.
+            base=textureLod(figures,UV,0.);
+            int code=int(floor(base.a*255.+.5))-208;
+            if(code>=0 && code<21)base=texelFetch(figures,ivec2(code,1872+int(dye+.5)),0);
+        }else base=texture(figures,UV);
         if(mode==6){
             lightness=mix(.88,1.08,spread)*(.77+.28*smoothstep(.0,.33,center));
         }

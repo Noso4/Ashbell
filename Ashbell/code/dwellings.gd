@@ -79,6 +79,7 @@ func place(e:Dictionary):
             keys.append(e)
 
 func prompt_text(e:Dictionary) -> String:
+    if e.has("live"):return g.life.describe(e)
     if e.k=="portal":
         if e.has("required") and not g.flags.has(e.required):return "Заперто · "+e.name
         if e.has("jammed") and not g.flags.has("pried_"+e.id):return "Выломать · "+e.name
@@ -91,7 +92,7 @@ func can_offer(e:Dictionary) -> bool:
     if e.has("out"):
         if Vector2(g.pos-e.xy).dot(e.out)<-.14:return false
         if e.has("blocked") and not g.flags.has(e.blocked):return false
-    if e.zone>4:
+    if e.zone>4 or e.has("balcony"):
         if absf(world.ground(g.pos)-e.spot.y)>1.71:return false
     return true
 
@@ -161,8 +162,8 @@ func tick(dt:float):
         if progress>=1.:
             var e:Dictionary=moving
             moving={}
-            if e.k=="return":g.leave_room()
-            else:g.enter_room(int(e.to))
+            if e.k=="return":g.leave_room(e.has("balcony"))
+            else:g.enter_room(int(e.to),e.has("balcony"))
 
 func cross(e:Dictionary):
     if not e.has("door"):
@@ -173,6 +174,7 @@ func cross(e:Dictionary):
         g.story.say(e.name,e.hint,[["resume","Вернуться за ключом"]],"note")
         return
     if e.has("jammed") and not g.flags.has("pried_"+e.id):
+        g.life.sound_at(e.xy,12.2)
         g.flags["pried_"+e.id]=true
         _shards(e.spot+Vector3.UP*1.19,11)
         g.sound.play("wood",.74,.732)
@@ -202,6 +204,7 @@ func _shards(p:Vector3,n:int):
 
 func smash(e:Dictionary):
     if not e.active:return
+    g.life.sound_at(e.xy,9.2)
     _shards(e.spot+Vector3.UP*e.size*.54,13 if e.stack else 8)
     g.flags[e.id]=true
     g.sound.play("wood",.67,randf_range(.88,1.02))

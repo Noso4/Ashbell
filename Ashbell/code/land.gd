@@ -7,7 +7,9 @@ var players_tex:ImageTexture
 const CUTOUTS = preload("res://art/things.png")
 const TILES = preload("res://art/tiles.png")
 const FIELD = preload("res://art/field.png")
-const GRID := 193
+const GRID := 289
+const HALF := 216.0
+const LIMIT := 202.0
 var camera := Camera3D.new()
 var data: Dictionary
 var frames: Dictionary
@@ -22,6 +24,18 @@ var _buckets := []
 var _emitters := []
 var is_locked := true
 var movable:=[]
+# Surveyed stairs and permanent balconies; cargo and shutters are simulated
+# separately. Only metre-space positions reach the collision and hearing code.
+var decks:=[]
+var cargo:=[]
+var shutters:=[]
+var citizens:ImageTexture
+var field_sample:Image
+var wick_index:Dictionary={}
+var signals:Array=[]
+var lamps:Array=[]
+var active_lamps:Array=[]
+var transient_lights:=PackedVector4Array()
 var time_of_day := 10.0
 var sun := 0.0
 var night := 0.0
@@ -33,19 +47,42 @@ var _last_camera := Vector3(999,999,999)
 var _closest := []
 var tint := Vector4.ZERO
 
-func create_world() -> void:
-    data=JSON.parse_string(FileAccess.get_file_as_string("res://world/map.json"))
-    frames=JSON.parse_string(FileAccess.get_file_as_string("res://art/things.json"))
-    clips=JSON.parse_string(FileAccess.get_file_as_string("res://art/players.json"))
-    # Retain the palette PNG in exports instead of encoding every mip of the cels.
+# A portrait is four idle cels. Translate alpha indices into the same cloth,
+# hair and skin ramps used by world.gdshader. Do this once per conversation partner.
+var portraits:Dictionary={}
+var fabric:Image
+var livery:Dictionary
+func portrait(a:Dictionary) -> ImageTexture:
+    if portraits.has(a.id):return portraits[a.id]
+    var image:=fabric.get_region(Rect2i(8*72,a.style*312,4*72,104))
+    for y in range(104):
+        for x in range(288):
+            var key:=image.get_pixel(x,y).a8-208
+            if key>=0 and key<21:image.set_pixel(x,y,fabric.get_pixel(key,1872+a.dye))
+    portraits[a.id]=ImageTexture.create_from_image(image)
+    return portraits[a.id]
+
+func _atlas(filename:String) -> ImageTexture:
     var sheet:=Image.new()
-    var err:=sheet.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/players.png"))
-    if err!=OK:
-        push_error("Missing animation atlas")
-        return
+    if sheet.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/"+filename))!=OK:
+        push_error("Missing animation atlas: "+filename)
+        return null
+    if filename=="citizens.png":
+        fabric=sheet
+        livery=JSON.parse_string(FileAccess.get_file_as_string("res://art/livery.json"))
+        return ImageTexture.create_from_image(sheet)
     sheet.fix_alpha_edges()
     sheet.generate_mipmaps()
-    players_tex=ImageTexture.create_from_image(sheet)
+    return ImageTexture.create_from_image(sheet)
+
+func create_world() -> void:
+    data=JSON.parse_string(FileAccess.get_file_as_string("res://world/map.json"))
+    assert(data.grid==GRID and data.radius==HALF and data.limit==LIMIT)
+    frames=JSON.parse_string(FileAccess.get_file_as_string("res://art/things.json"))
+    clips=JSON.parse_string(FileAccess.get_file_as_string("res://art/players.json"))
+    # Generate the mips once on the device instead of distributing each one.
+    players_tex=_atlas("players.png")
+    citizens=_atlas("citizens.png")
     for area in data.zones:
         var node:=Node3D.new()
         add_child(node)
@@ -65,6 +102,9 @@ func create_world() -> void:
         _emitters.append([])
     for a in data.lights:
         _emitters[int(a[0])].append(Vector4(a[1],a[2],a[3],a[4]))
+    field_sample=FIELD.get_image()
+    field_sample.resize(864,864,Image.INTERPOLATE_BILINEAR)
+    for i in range(levels.size()):lamps.append([])
     near_lights.resize(8)
     flare_sources.resize(3)
     add_child(camera)
@@ -96,6 +136,62 @@ func create_world() -> void:
     _unpack_world()
     _unpack_objects()
     _grow()
+    _hang_lights()
+    set_zone(0)
+
+func _hang_lights():
+    var i:=0
+    for l in data.lanterns:
+        var at:=Vector3(l[1],l[2],l[3])
+        var floor_id:=int(l[0])
+        var high:float=l[5]
+        var flame:bool=l[6]
+        var body:MeshInstance3D
+        var name_id:="wick_%d"%i
+        if flame:body=thing("fire0",at-Vector3.UP*.45*high,high,5,floor_id)
+        else:body=model("lantern",at-Vector3.UP*.5*high,high,floor_id)
+        var glow:=thing("halo",at,high*(3.37 if flame else 2.61),14 if l[4]>0 else 15,floor_id)
+        var item:={"id":name_id,"k":"wick","zone":floor_id,"spot":at,"xy":Vector2(at.x,at.z),"body":body,"ray":glow,"flame":flame,"lit":true,"source":Vector4(at.x,at.y,at.z,l[4]),"wet":.0}
+        item.signal=l.size()>7
+        if item.signal:
+            name_id=l[7]
+            item.id=name_id
+            item.crown=model("lantern_dark",at+Vector3(0.,3.09,-.32),.91,floor_id)
+            item.beacon=thing("halo",at+Vector3(0.,3.45,-.32),5.82,14,floor_id)
+            item.beacon.visibility_range_end=111.
+            item.crown.visibility_range_end=123.
+            signals.append(item)
+        lamps[floor_id].append(item)
+        wick_index[name_id]=item
+        i+=1
+
+func wick(e:Dictionary,on:bool):
+    if e.lit==on:return
+    e.lit=on
+    e.ray.visible=on
+    if e.signal:
+        var lamp:Dictionary=carvings["lantern" if on else "lantern_dark"]
+        e.crown.mesh=lamp.mesh
+        e.crown.material_override=lamp.material
+        e.beacon.visible=on
+    if e.flame:e.body.visible=on
+    else:
+        var shape_key:="lantern" if on else "lantern_dark"
+        e.body.mesh=carvings[shape_key].mesh
+        e.body.material_override=carvings[shape_key].material
+    _last_camera=Vector3(999,999,999)
+
+func tone_at(p:Vector2) -> Color:
+    if zone!=0:return Color(.52,.61,0.)
+    return field_sample.get_pixel(clampi(floori((p.x+HALF)*2.),0,863),clampi(floori((p.y+HALF)*2.),0,863))
+
+func surface_at(p:Vector2) -> String:
+    if zone==0:
+        if p.x< -174. or (absf(p.y-18.)<13. and (absf(p.x+34.)<2. or absf(p.x-166.)<2.)):return "floor"
+        if ground(p)<.39:return "water"
+        return "step" if tone_at(p).r>.43 else "earth"
+    if zone==2 or zone>=5 and zone not in [10,16,18,19,21,22,24,25,30,32] or ground(p)>.28:return "floor"
+    return "step"
 
 func material(kind:int) -> ShaderMaterial:
     if surface.has(kind): return surface[kind]
@@ -104,12 +200,15 @@ func material(kind:int) -> ShaderMaterial:
         mat.shader=HALO
     else:
         mat.shader=GROUND
+        mat.set_shader_parameter("dyed",kind==21)
+        if kind==16:mat.set_shader_parameter("tier_scale",1.68 if swift else 1.)
         mat.set_shader_parameter("tiles",TILES)
         mat.set_shader_parameter("brush",preload("res://art/marks.png"))
         mat.set_shader_parameter("leafinks",preload("res://art/leafinks.png"))
         mat.set_shader_parameter("field",FIELD)
-        mat.set_shader_parameter("figures",players_tex if kind in [18,19,20] else CUTOUTS)
-    mat.set_shader_parameter("mode",kind-10 if kind in [18,19,20] else kind)
+        mat.set_shader_parameter("span",2.*HALF)
+        mat.set_shader_parameter("figures",citizens if kind==21 else (players_tex if kind in [18,19,20] else CUTOUTS))
+    mat.set_shader_parameter("mode",8 if kind==21 else (kind-10 if kind in [18,19,20] else kind))
     surface[kind]=mat
     return mat
 
@@ -130,11 +229,96 @@ func _make_mesh(points:PackedVector3Array, uv:PackedVector2Array, meta:PackedVec
     mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
     return mesh
 
+# Far tiles use the same 37 × 37 vertices. Every outside point is retained
+# by a stitched border so neighbours of different detail cannot open seams.
+# Inner 3 × 3 patches need just two triangles instead of eighteen.
+func _border_indices(side:int) -> PackedInt32Array:
+    var indices_far:=PackedInt32Array()
+    var stride:=side+1
+    for z in range(0,side,3):
+        for x in range(0,side,3):
+            var nw:=z*stride+x
+            var ne:=nw+3
+            var sw:=nw+3*stride
+            var se:=sw+3
+            if x!=0 and z!=0 and x+3!=side and z+3!=side:
+                indices_far.append_array(PackedInt32Array([nw,ne,se,nw,se,sw]))
+                continue
+            var mid:=nw+1+stride
+            var origin:=[nw,ne,se,sw]
+            var advances:=[1,stride,-1,-stride]
+            var exterior:=[z==0,x+3==side,z+3==side,x==0]
+            for j in range(4):
+                var p:int=origin[j]
+                var delta:int=advances[j]*(1 if exterior[j] else 3)
+                for i in range(3 if exterior[j] else 1):
+                    indices_far.append_array(PackedInt32Array([mid,p,p+delta]))
+                    p+=delta
+    return indices_far
+
+var tiles:=[]
+var swift:=false
+func set_budget(reduced:bool):
+    swift=reduced
+    last_lens=-1.
+    if surface.has(16):surface[16].set_shader_parameter("tier_scale",1.68 if swift else 1.)
+
+# Terrain triangles use the same NW/SE split as _base_ground. Rebuild just
+# their shared indices and grid coordinates locally; no second copy of heights.
+func _meadows(shade:PackedByteArray,roughness:PackedByteArray):
+    const SIDE:=36
+    const STRIDE:=SIDE+1
+    var distant:=_border_indices(SIDE)
+    var elements:=PackedInt32Array()
+    for row in range(SIDE):
+        for col in range(SIDE):
+            var k:=row*STRIDE+col
+            elements.append_array(PackedInt32Array([k,k+1,k+STRIDE+1,k,k+STRIDE+1,k+STRIDE]))
+    var verts:=PackedVector3Array()
+    var uv:=PackedVector2Array()
+    var ramps:=PackedVector2Array()
+    verts.resize(STRIDE*STRIDE)
+    uv.resize(verts.size())
+    ramps.resize(verts.size())
+    for z in range(0,GRID-1,SIDE):
+        for x in range(0,GRID-1,SIDE):
+            var slot:=0
+            for v in range(z,z+STRIDE):
+                for u in range(x,x+STRIDE):
+                    var i:=v*GRID+u
+                    var p:=Vector2(1.5*u-HALF,1.5*v-HALF)
+                    verts[slot]=Vector3(p.x,heightmap[i],p.y)
+                    uv[slot]=p/2.8
+                    ramps[slot]=Vector2(shade[i]/128.,roughness[i]/64.)
+                    slot+=1
+            var arrays:=[]
+            arrays.resize(Mesh.ARRAY_MAX)
+            arrays[Mesh.ARRAY_VERTEX]=verts
+            arrays[Mesh.ARRAY_TEX_UV]=uv
+            arrays[Mesh.ARRAY_TEX_UV2]=ramps
+            arrays[Mesh.ARRAY_INDEX]=elements
+            var mesh:=ArrayMesh.new()
+            mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+            var obj:=MeshInstance3D.new()
+            obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            obj.mesh=mesh
+            obj.material_override=material(0)
+            levels[0].add_child(obj)
+            var horizon:=ArrayMesh.new()
+            arrays[Mesh.ARRAY_INDEX]=distant
+            horizon.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+            tiles.append({"obj":obj,"nearby":mesh,"horizon":horizon,"center":verts[verts.size()/2],"far":false})
+
 func _unpack_world() -> void:
     var archive:=FileAccess.get_file_as_bytes("res://world/valley.dat")
     var buf:=archive.slice(4).decompress(archive.decode_u32(0),FileAccess.COMPRESSION_ZSTD)
     var k:=GRID*GRID*4
     heightmap=buf.slice(0,k).to_float32_array()
+    assert(buf.slice(k,k+4).get_string_from_ascii()=="INK3")
+    k+=4
+    var side:=GRID*GRID
+    _meadows(buf.slice(k,k+side),buf.slice(k+side,k+2*side))
+    k+=2*side
     var count:=buf.decode_u32(k)
     k+=4
     for m in range(count):
@@ -185,23 +369,38 @@ func _unpack_objects():
         var form:Dictionary=carvings[label]
         var n:=buf.decode_u32(k+8)
         k+=12
-        var mult:=MultiMesh.new()
-        mult.transform_format=MultiMesh.TRANSFORM_3D
-        mult.use_custom_data=true
-        mult.mesh=form.mesh
-        mult.instance_count=n
+        # Keep the source transforms in CPU space. Reading them back from a
+        # temporary MultiMesh also returns identities on the headless backend.
+        var forest:bool=id==0 and carvings.has(label+"_mid")
+        var grove:Dictionary={}
+        var mult:MultiMesh
+        if forest:
+            if not thickets.has(label):thickets[label]={"pos":PackedVector3Array(),"bases":[],"data":PackedColorArray(),"radius":PackedFloat32Array(),"lod":[]}
+            grove=thickets[label]
+        else:
+            mult=MultiMesh.new()
+            mult.transform_format=MultiMesh.TRANSFORM_3D
+            mult.use_custom_data=true
+            mult.mesh=form.mesh
+            mult.instance_count=n
         instance_count+=n
         for j in range(n):
             var p:=Vector3(buf.decode_float(k),buf.decode_float(k+4),buf.decode_float(k+8))
             var size:=buf.decode_float(k+12)
             var angle:=buf.decode_float(k+16)
             var palette:=buf.decode_float(k+20)
-            mult.set_instance_transform(j,Transform3D(Basis(Vector3.UP,angle).scaled(Vector3.ONE*size),p))
-            mult.set_instance_custom_data(j,Color(palette/16.,fposmod(angle*.913,1.),0.,1.))
+            var transform3:=Transform3D(Basis(Vector3.UP,angle).scaled(Vector3.ONE*size),p)
+            var color:=Color(palette/16.,fposmod(angle*.913,1.),0.,1.)
+            if forest:
+                grove.pos.push_back(p)
+                grove.bases.append(transform3)
+                grove.data.push_back(color)
+                grove.radius.push_back(size)
+            else:
+                mult.set_instance_transform(j,transform3)
+                mult.set_instance_custom_data(j,color)
             k+=24
-        if id==0 and (carvings.has(label+"_far") or label.begins_with("rock")):
-            _register_tree_batch(label,mult)
-            continue
+        if forest:continue
         var obj:=MultiMeshInstance3D.new()
         obj.multimesh=mult
         obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -258,6 +457,32 @@ func performer(key:String,at:Vector3,height:float,area:int=-1) -> MeshInstance3D
     levels[area if area>=0 else zone].add_child(actor)
     return actor
 
+# Walk and idle strips have a constant foot anchor, including the rear view.
+func townsfolk(style:int,direction:int,cell:int,dye:int=0) -> ArrayMesh:
+    var tag:="cloth_%d"%(dye*10000+style*1000+direction*100+cell)
+    if geometry.has(tag):return geometry[tag]
+    var row:=3*style+(1 if direction==3 else direction)
+    var start:=(Vector2(72*cell,104*row)+Vector2.ONE*.5)/citizens.get_size()
+    var end:=(Vector2(72*cell+72,104*row+104)-Vector2.ONE*.5)/citizens.get_size()
+    var u:=PackedVector2Array([start,Vector2(end.x,start.y),end,Vector2(start.x,end.y)])
+    var half:float=-36./92. if direction==3 else 36./92.
+    var corners:=PackedVector2Array([Vector2(-half,1.066),Vector2(half,1.066),Vector2(half,-.065),Vector2(-half,-.065)])
+    for i in range(4):corners[i].y+=float(dye)*2.
+    geometry[tag]=_make_mesh(PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]),u,corners)
+    return geometry[tag]
+
+func villager(style:int,at:Vector3,high:float,id:int) -> MeshInstance3D:
+    var body:=MeshInstance3D.new()
+    body.mesh=townsfolk(style,0,8)
+    body.material_override=material(21)
+    body.scale=Vector3.ONE*high
+    body.position=at
+    body.extra_cull_margin=2.8
+    body.visibility_range_end=64.
+    body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    levels[id].add_child(body)
+    return body
+
 func shape(key:String) -> ArrayMesh:
     if geometry.has(key): return geometry[key]
     var a:=Vector2.ZERO
@@ -304,15 +529,7 @@ func thing(key:String,pt:Vector3,height:float=1.,kind:int=8,id:int=-1) -> MeshIn
 var thickets:Dictionary={}
 var last_eye:=Vector3(1e4,1e4,1e4)
 var last_gaze:=Vector3.ZERO
-func _register_tree_batch(key:String,batch:MultiMesh):
-    if not thickets.has(key):thickets[key]={"pos":PackedVector3Array(),"bases":[],"data":PackedColorArray(),"lod":[]}
-    var grove:Dictionary=thickets[key]
-    for j in range(batch.instance_count):
-        var tr:=batch.get_instance_transform(j)
-        grove.pos.push_back(tr.origin)
-        grove.bases.append(tr)
-        grove.data.push_back(batch.get_instance_custom_data(j))
-
+var last_lens:=-1.
 func _grow():
     for key in thickets:
         var grove:Dictionary=thickets[key]
@@ -329,28 +546,38 @@ func _grow():
             obj.multimesh=mult
             obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             obj.material_override=form.material
-            obj.custom_aabb=AABB(Vector3(-152,-10,-152),Vector3(304,122,304))
+            obj.custom_aabb=AABB(Vector3(-224,-12,-224),Vector3(448,130,448))
             levels[0].add_child(obj)
             grove.lod.append(mult)
 
 func _tree_cull():
     var eye:=camera.position
     var gaze:=-camera.global_transform.basis.z
-    if eye.distance_squared_to(last_eye)<2.1 and gaze.dot(last_gaze)>.994:return
+    if camera.fov==last_lens and eye.distance_squared_to(last_eye)<2.1 and gaze.dot(last_gaze)>.994:return
+    last_lens=camera.fov
     last_eye=eye
     last_gaze=gaze
     var fov:=cos(atan(tan(deg_to_rad(camera.fov*.5))*2.04)+.17)
+    # Hysteresis avoids swapping triangle sets when hovering on a boundary.
+    var budget:=123. if swift else 184.
+    for tile in tiles:
+        var threshold:=budget+(-5. if tile.far else 5.)
+        var far:=eye.distance_squared_to(tile.center)>threshold*threshold
+        if tile.far!=far:
+            tile.far=far
+            tile.obj.mesh=tile.horizon if far else tile.nearby
+    var scale_factor:=1.68 if swift else 1.
     for key in thickets:
         var grove:Dictionary=thickets[key]
         var pebble:bool=key.begins_with("rock")
         var shrubs:bool=key=="bramble"
-        var reach:float=pow(47. if pebble else (66. if shrubs else 222.),2.)
+        var reach:=pow((47. if pebble else (66. if shrubs else 195.))*(.66 if swift else 1.),2.)
         # A guard band around the two boundaries permits a continuous, complementary
         # ink-dissolve over several metres, even when coarse visibility is unchanged.
-        var first:float=13. if shrubs else 26.
-        var second:float=34. if shrubs else 66.
-        var pad1:float=3. if shrubs else 5.
-        var pad2:float=4. if shrubs else 8.
+        var first:float=(13. if shrubs else 26.)/scale_factor
+        var second:float=(34. if shrubs else 66.)/scale_factor
+        var pad1:float=1.51+(1.48 if shrubs else 3.48)/scale_factor
+        var pad2:float=1.51+(2.45 if shrubs else 6.45)/scale_factor
         var counts:=[0,0,0]
         var pts:PackedVector3Array=grove.pos
         for j in range(pts.size()):
@@ -359,8 +586,11 @@ func _tree_cull():
             if dd>reach:continue
             var distance:=sqrt(dd)
             if delta.dot(gaze)<distance*fov-(3.5 if shrubs or pebble else 16.5):continue
-            var start:=0 if pebble or distance<first+pad1 else (1 if distance<second+pad2 else 2)
-            var end:=0 if pebble or distance<first-pad1 else (1 if distance<second-pad2 else 2)
+            var start:=0 if distance<first+pad1 else (1 if distance<second+pad2 else 2)
+            var end:=0 if distance<first-pad1 else (1 if distance<second-pad2 else 2)
+            if pebble:
+                start=0 if distance*scale_factor<grove.radius[j]*40. else 1
+                end=start
             for level in range(start,end+1):
                 var mult:MultiMesh=grove.lod[level]
                 var next:int=counts[level]
@@ -374,11 +604,23 @@ func _tree_cull():
 
 func set_zone(id:int):
     zone=id
+    decks=data.zones[id].get("decks",[])
+    active_lamps=lamps[id]
+    cargo.clear()
+    shutters.clear()
+    transient_lights.clear()
     for i in range(levels.size()): levels[i].visible=i==id
     _last_camera=Vector3(999,999,999)
     last_eye=_last_camera
 
 func ground(p:Vector2) -> float:
+    var m:=_base_ground(p)
+    for deck in decks:
+        if absf(p.x-deck[0])<=deck[2] and absf(p.y-deck[1])<=deck[3]+.01:
+            m=maxf(m,deck[4]-deck[5]*clampf(.5+(p.y-deck[1])/(2.*deck[3]),0.,1.))
+    return m
+
+func _base_ground(p:Vector2) -> float:
     if zone!=0:
         if zone>=5 and data.zones[zone].has("loft"):
             var ramp:Array=data.zones[zone].loft
@@ -387,22 +629,28 @@ func ground(p:Vector2) -> float:
         if zone==3 and p.y< -29.2 and absf(p.x)<9.84:
             return clampf((-p.y-29.2)*.34+.09,0.,1.6)
         return 0.0
-    var gx:=clampf((p.x+144.)/1.5,0.,191.9999)
-    var gz:=clampf((p.y+144.)/1.5,0.,191.9999)
+    var gx:=clampf((p.x+HALF)/1.5,0.,GRID-1.0001)
+    var gz:=clampf((p.y+HALF)/1.5,0.,GRID-1.0001)
     var idx:=int(gz)*GRID+int(gx)
     var u:=gx-int(gx)
     var v:=gz-int(gz)
     var h:=heightmap[idx]
     if u<v: h+=(heightmap[idx+GRID]-h)*v+(heightmap[idx+GRID+1]-heightmap[idx+GRID])*u
     else: h+=(heightmap[idx+1]-h)*u+(heightmap[idx+GRID+1]-heightmap[idx+1])*v
-    if absf(p.y-22.0)<27.:
+    if absf(p.y-22.0)<27. or p.x< -165.:
         for bridge in data.bridges:
             if absf(p.x-bridge[0])<bridge[2] and absf(p.y-bridge[1])<bridge[3]: return maxf(h,bridge[4])
     return h
 
-func valid(p:Vector2,r:float=.31,projectile:bool=false) -> bool:
+func support(p:Vector2,r:=.29) -> float:
+    var h:=ground(p)
+    for box:Vector3 in cargo:
+        if absf(box.x-p.x)<r+.47 and absf(box.z-p.y)<r+.47:h=maxf(h,box.y+.96)
+    return h
+
+func valid(p:Vector2,r:float=.31,projectile:bool=false,feet:float=-999.) -> bool:
     if zone==0:
-        if absf(p.x)>129.2 or absf(p.y)>129.2: return false
+        if absf(p.x)>LIMIT or absf(p.y)>LIMIT: return false
         if not projectile and ground(p)<0.04: return false
     else:
         var within:=false
@@ -414,6 +662,10 @@ func valid(p:Vector2,r:float=.31,projectile:bool=false) -> bool:
         if zone==1 and is_locked and absf(p.y+17.58)<.19+r: return false
     for shape:Vector4 in movable:
         if absf(p.x-shape.x)<shape.z+r and absf(p.y-shape.y)<shape.w+r:return false
+    for fence:Vector4 in shutters:
+        if absf(p.x-fence.x)<fence.z+r and absf(p.y-fence.y)<fence.w+r:return false
+    for box:Vector3 in cargo:
+        if feet<box.y+.91 and absf(box.x-p.x)<r+.47 and absf(box.z-p.y)<r+.47:return false
     var key:=Vector2i(floori(p.x*.25),floori(p.y*.25))
     var colliders:Dictionary=_buckets[zone]
     if colliders.has(key):
@@ -432,24 +684,39 @@ func can_see(p:Vector2,to:Vector2) -> bool:
         if not valid(p.lerp(to,float(j)/count),.01,true): return false
     return true
 
-func move(p:Vector2,velocity:Vector2,r:float=.31) -> Vector2:
+func trace(p:Vector3,q:Vector3,trim:=.18) -> bool:
+    var dist:=p.distance_to(q)
+    var n:=ceili(dist*3.67)
+    for i in range(1,n):
+        if dist*(1.-float(i)/n)<trim:break
+        var point:=p.lerp(q,float(i)/n)
+        var at:=Vector2(point.x,point.z)
+        if not valid(at,.018,true,point.y) or ground(at)>point.y+.04:return false
+    return true
+
+func move(p:Vector2,velocity:Vector2,r:float=.31,feet:float=-999.) -> Vector2:
     var steps:=maxi(1,ceili(velocity.length()/.136))
     var dv:=velocity/steps
     for j in range(steps):
         var test:=p+dv
-        if valid(test,r) and ground(test)-ground(p)<.32:
+        var step:=maxf(feet,ground(p))+.32
+        if valid(test,r,false,feet) and ground(test)<step:
             p=test
         else:
             var tx:=p+Vector2(dv.x,0.)
-            if valid(tx,r) and ground(tx)-ground(p)<.32: p=tx
+            if valid(tx,r,false,feet) and ground(tx)<step: p=tx
             var tz:=p+Vector2(0.,dv.y)
-            if valid(tz,r) and ground(tz)-ground(p)<.32: p=tz
+            if valid(tz,r,false,feet) and ground(tz)<step: p=tz
     return p
 
 func _nearby(location:Vector3):
     _closest.clear()
     var priority:=[]
-    for source:Vector4 in _emitters[zone]:
+    var candidates:Array=_emitters[zone].duplicate()
+    for lamp in active_lamps:
+        if lamp.lit:candidates.append(lamp.source)
+    for flame in transient_lights:candidates.append(flame)
+    for source:Vector4 in candidates:
         var d:=location.distance_to(Vector3(source.x,source.y,source.z))-.51*absf(source.w)
         if d>34.: continue
         var j:=priority.bsearch(d)
@@ -472,7 +739,7 @@ func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.)
     curse=0. if victory else maxf(1.-smoothstep(27.,117.,citadel),1.-smoothstep(17.,69.,beacon))
     var light_cycle:=Vector4(clock,night,curse,zone)
     tint=Vector4(lantern,ward,cast,sun)
-    if _last_camera.distance_squared_to(pos)>.91: _nearby(pos)
+    if _last_camera.distance_squared_to(pos)>.91 or not transient_lights.is_empty(): _nearby(pos)
     for j in range(8):
         if j<_closest.size():
             var m:Vector4=_closest[j]
@@ -520,7 +787,7 @@ func add_details():
         var haze:=MeshInstance3D.new()
         haze.mesh=_make_mesh(pts,uv,aux)
         haze.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        haze.extra_cull_margin=188.
+        haze.extra_cull_margin=293.
         haze.material_override=dust_mat
         levels[i].add_child(haze)
     for i in range(15):crows.append(thing("bird0",Vector3.ZERO,rng.randf_range(.39,.91),8,0))

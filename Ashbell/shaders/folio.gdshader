@@ -3,6 +3,7 @@ render_mode unshaded;
 
 // The centre of each output pixel falls exactly between four camera samples.
 // Average coverage, NOT fractional UV coordinates: no projection in this pass.
+uniform vec2 cell;
 uniform sampler2D palette : filter_nearest,repeat_disable;
 float luma(vec3 c){return dot(c,vec3(.265,.595,.14));}
 vec3 ink(vec3 c){
@@ -11,14 +12,15 @@ vec3 ink(vec3 c){
     return texture(palette,(ij+.5)/512.).rgb;
 }
 void fragment(){
-    vec2 d=TEXTURE_PIXEL_SIZE*.5;
+    // Single-sample mode still reads the immediately adjacent ink cells.
+    vec2 d=cell;
     vec3 c=texture(TEXTURE,UV).rgb;
     // Group close values into islands of colour. Ink the darker side of major
     // boundaries only. Minor strokes keep their original hue, even in a pan.
-    vec3 a=texture(TEXTURE,UV-vec2(d.x*4.,0.)).rgb;
-    vec3 b=texture(TEXTURE,UV+vec2(d.x*4.,0.)).rgb;
-    vec3 u=texture(TEXTURE,UV-vec2(0.,d.y*4.)).rgb;
-    vec3 v=texture(TEXTURE,UV+vec2(0.,d.y*4.)).rgb;
+    vec3 a=texture(TEXTURE,UV-vec2(d.x,0.)).rgb;
+    vec3 b=texture(TEXTURE,UV+vec2(d.x,0.)).rgb;
+    vec3 u=texture(TEXTURE,UV-vec2(0.,d.y)).rgb;
+    vec3 v=texture(TEXTURE,UV+vec2(0.,d.y)).rgb;
     float light=luma(c);
     vec4 edges=vec4(luma(a),luma(b),luma(u),luma(v))-light;
     vec4 w=1.-smoothstep(.018,.115,abs(edges));

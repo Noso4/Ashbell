@@ -12,12 +12,20 @@ var INDOOR_SPAWN=[Vector2.ZERO,Vector2(0.,21.21),Vector2(0.,12.9),Vector2(0.,22.
 var ENTRIES=["","crypt","manor","crown","grotto"]
 var ROOM_NAMES=["Вейра","Склеп девяти свечей","Поместье Мирены","Тронный собор","Лазурный провал"]
 var DESCRIPTORS=["ДОЛИНА","ЗАЛ КАМЕННОГО ЯЗЫКА","СЕВЕРНАЯ ГАЛЕРЕЯ","ИГЛЫ ЗАТМЕНИЯ","ЗА СИНЕЙ ЧАШЕЙ"]
-const TIPS=["W A S D   идти      ·      Мышь   осмотреться      ·      Shift   бежать", "E   взаимодействовать      ·      M   карта      ·      J   дневник", "ЛКМ   посох      ·      ПКМ   оберег      ·      F   фонарь      ·      Esc / P   меню"]
+const TIPS=["W A S D   идти      ·      Мышь   осмотреться      ·      Shift   бежать", "E   взаимодействовать      ·      M   карта      ·      J   дневник", "B   красться     ·     G   взять    ·    T   бросить    ·    V   прыжок    ·    F   свет"]
 var land:=LAND.new()
 var sound:=SOUND.new()
 var story:=TALES.new()
 var houses:=preload("res://code/dwellings.gd").new()
 var combat:=BATTLE.new()
+var life:=preload("res://code/life.gd").new()
+var watch:=preload("res://code/vigil.gd").new()
+var pact:=preload("res://code/pact.gd").new()
+var low:=false
+var crouch:=0.
+var feet:=0.
+var air_speed:=0.
+var landed:=true
 var ui:=INTERFACE.new()
 var pad:=preload("res://code/touch.gd").new()
 var screen:=SubViewport.new()
@@ -29,6 +37,7 @@ var started:=false
 var save_exists:=false
 var leaving:=false
 var coarse:=true
+var swift:=false
 var menu_history:="title"
 var mode:="title"
 var tip_timer:=0.
@@ -84,7 +93,6 @@ var note_page:=0
 var mouse_delta:=Vector2.ZERO
 var web_drag:=false
 var pointer_free:=false
-var jitter:=Vector3.ZERO
 
 func _ready():
     Engine.max_fps=90
@@ -98,6 +106,7 @@ func _ready():
     add_child(plate)
     screen.size=plate.size*2
     screen.own_world_3d=true
+    screen.audio_listener_enable_3d=true
     screen.gui_disable_input=true
     screen.render_target_update_mode=SubViewport.UPDATE_ALWAYS
     plate.add_child(screen)
@@ -123,10 +132,14 @@ func _ready():
     _render_size()
     land.create_world()
     land.add_details()
+    sound.listen(land)
     story.prepare(self)
     houses.prepare(self)
     _place_entities()
     combat.prepare(self)
+    pact.prepare(self)
+    watch.prepare(self)
+    life.prepare(self)
     add_child(ui)
     ui.prepare(self)
     save_exists=not testing and FileAccess.file_exists(SAVE)
@@ -170,7 +183,9 @@ func _close():
 
 func _render_size():
     plate.size=Vector2i(384,216) if coarse else Vector2i(576,324)
-    screen.size=plate.size*2
+    screen.size=plate.size if swift else plate.size*2
+    folio.set_shader_parameter("cell",Vector2.ONE/Vector2(plate.size))
+    land.set_budget(swift)
     if initialized and mode!="play" and started:
         screen.render_target_update_mode=SubViewport.UPDATE_ONCE
         plate.render_target_update_mode=SubViewport.UPDATE_ONCE
@@ -330,6 +345,7 @@ func _detect():
         if cost<best:
             best=cost
             prompt=e
+    prompt=life.offer(prompt)
     if land.zone==0:
         for pin in land.data.pins:
             var key:String="seen_"+str(pin.id)
@@ -340,7 +356,10 @@ func _detect():
                 dirty=true
                 sound.play("found",.44,.86)
                 landmark(pin.name,"ДОЛИНА ВЕЙРА")
-        if has_mark and pos.distance_to(waypoint)<4.2:
+        if has_mark and tracking.begins_with("person/"):
+            var who:String=tracking.get_slice("/",1)
+            if watch.people.has(who):waypoint=watch.people[who].p
+        if has_mark and pos.distance_to(waypoint)<(2.2 if tracking.begins_with("person/") else 4.2):
             tracking=""
             has_mark=false
             toast("Вы на месте",1.63)
@@ -349,7 +368,11 @@ func _detect():
         toast("Подойдите к колоколу между свечами",3.5)
 
 func _snap_view():
-    cam_floor=land.ground(pos)
+    feet=land.support(pos)
+    air_speed=0.
+    landed=true
+    crouch=1. if low else 0.
+    cam_floor=feet
     vel=Vector2.ZERO
     step_time=0.
     reach_time=0.
@@ -357,17 +380,24 @@ func _snap_view():
     stride=0.
     impulse=0.
     lamp_fade=1.0 if lamp else 0.
-    jitter=Vector3.ZERO
     _camera(0.)
     animate_entities()
 
-func _relocate(zone:int,spawn:Vector2,angle:float,look:=.057):
+func _relocate(zone:int,spawn:Vector2,angle:float,look:=.057,restore:=false):
     pad.reset()
+    sound.offstage()
     land.set_zone(zone)
     sync_entities()
     houses.reset()
     arrival_grace=.0
-    pos=land.free_spot(spawn)
+    pos=spawn
+    feet=land.ground(pos)
+    watch.arrive()
+    life.arrive()
+    # Restoring a position on a crate is different from arriving at a door
+    # which was blocked from outside. Preserve elevation only on resume.
+    if not (restore and land.valid(spawn,.31,false,land.support(spawn))):
+        pos=land.free_spot(spawn)
     yaw=angle
     pitch=look
     combat.reset()
@@ -380,18 +410,19 @@ func _relocate(zone:int,spawn:Vector2,angle:float,look:=.057):
     mouse_delta=Vector2.ZERO
     _detect()
 
-func enter_room(id:int):
-    _relocate(id,INDOOR_SPAWN[id],0.,.026 if id>=5 else (.108 if id!=4 else .045))
+func enter_room(id:int,balcony:=false):
+    if balcony:_relocate(id,Vector2(12.37,.78),PI*.5,-.19)
+    else:_relocate(id,INDOOR_SPAWN[id],0.,.026 if id>=5 else (.108 if id!=4 else .045))
     flags["entered_"+str(id)]=true
     if id<=4:sound.play("travel",.52,.76)
     landmark(ROOM_NAMES[id],DESCRIPTORS[id])
     save_game()
     if id==1 and not flags.has("winch"):toast("Коснитесь фонаря вверху справа" if pad.enabled else "F   поднять фонарь",3.)
 
-func leave_room():
+func leave_room(balcony:=false):
     var id:=land.zone
     if id<=0:return
-    var portal:Dictionary=entity_by_id[ENTRIES[id]]
+    var portal:Dictionary=entity_by_id["gallery" if balcony else ENTRIES[id]]
     var out:Vector2=portal.out
     _relocate(0,portal.xy+out*1.73,atan2(-out.x,-out.y),.021)
     arrival_grace=2.46
@@ -400,7 +431,7 @@ func leave_room():
 
 func transport(id:String,from_death:=false):
     if not from_death:
-        if combat.danger>.01 or land.zone!=0:
+        if combat.danger>.01 or watch.hunting or land.zone!=0:
             toast(" Переход доступен в долине вне боя ",2.1)
             return
         if not flags.has("rest_"+id):return
@@ -421,6 +452,9 @@ func mark(id:String):
         tracking=""
         has_mark=false
     else:
+        if pact.marker(id):
+            menu("play")
+            return
         for pin in land.data.pins:
             if pin.id==id:
                 waypoint=Vector2(pin.x,pin.z)
@@ -444,7 +478,9 @@ func load_settings():
     sound.gain=clampf(config.get_value("mix","fx",sound.gain),0.,1.)
     sound.fx_level=clampf(config.get_value("mix","effects",sound.fx_level),0.,1.)
     sound.music_level=clampf(config.get_value("mix","music",sound.music_level),0.,1.)
-    if config.get_value("view","edition",1)>=3:coarse=config.get_value("view","coarse",coarse)
+    if config.get_value("view","edition",1)>=3:
+        coarse=config.get_value("view","coarse",coarse)
+        swift=coarse and config.get_value("view","swift",false)
     # Adopt the new defaults for unmodified v1 profiles, but keep deliberate choices.
     if not config.has_section_key("view","edition"):
         if is_equal_approx(field_of_view,63.):field_of_view=53.
@@ -456,6 +492,7 @@ func store_settings():
     var config:=ConfigFile.new()
     config.set_value("view","edition",3)
     config.set_value("view","coarse",coarse)
+    config.set_value("view","swift",swift)
     config.set_value("view","mouse",sensitivity)
     config.set_value("view","fov",field_of_view)
     config.set_value("view","step",head_motion)
@@ -466,10 +503,10 @@ func store_settings():
     config.save(SETTINGS)
 
 func save_game(announced:=false) -> bool:
-    if not initialized or not started or hp<=0. or combat.danger>0.:
-        if announced:toast("Нельзя сохранить во время боя")
+    if not initialized or not started or hp<=0. or combat.danger>0. or watch.hunting or life.thrown or not landed:
+        if announced:toast("Сохранение доступно на земле, вне боя и погони")
         return false
-    var record={"v":1,"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark}
+    var record={"v":1,"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark,"living":life.state(),"watch":watch.state(),"low":low}
     if not testing:
         var handle:=FileAccess.open(SAVE,FileAccess.WRITE)
         if not handle:
@@ -503,8 +540,12 @@ func _read_game() -> bool:
     tracking=info.get("tracking","")
     if info.has("custom"):waypoint=Vector2(info.custom[0],info.custom[1])
     has_mark=info.get("mark",false)
-    _relocate(info.zone,Vector2(info.pos[0],info.pos[1]),info.yaw,info.pitch)
-    if not land.valid(pos):transport(checkpoint,true)
+    low=info.get("low",false)
+    land.set_zone(int(info.zone))
+    watch.load_state(info.get("watch",{}))
+    life.load_state(info.get("living",{}))
+    _relocate(info.zone,Vector2(info.pos[0],info.pos[1]),info.yaw,info.pitch,true)
+    if not land.valid(pos,.31,false,feet):transport(checkpoint,true)
     return true
 
 func begin(load_saved:=false):
@@ -521,6 +562,7 @@ func begin(load_saved:=false):
     has_mark=false
     tracking=""
     photo=false
+    low=false
     melody=0
     journal_tab=0
     note_page=0
@@ -531,7 +573,10 @@ func begin(load_saved:=false):
             return
         landmark(ROOM_NAMES[land.zone],"ПРОДОЛЖЕНИЕ ПУТИ")
     else:
-        land.time_of_day=10.12
+        land.time_of_day=18.27
+        land.set_zone(0)
+        watch.load_state({})
+        life.load_state({})
         _relocate(0,START,-.019,.07)
         tip_timer=16.7
         landmark("Долина Вейра","ПЕПЕЛЬНЫЙ ЗВОН")
@@ -560,10 +605,15 @@ func menu(next:String):
     plate.render_target_update_mode=screen.render_target_update_mode
     ui.reset_focus()
     if mode=="title":
+        sound.offstage()
         started=false
         photo=false
         combat.cancel()
         flags={}
+        low=false
+        land.set_zone(0)
+        watch.load_state({})
+        life.load_state({})
         sync_entities()
         combat.reset()
         place_time=0.
@@ -590,6 +640,9 @@ func command(id:String):
     if id=="":return
     sound.start()
     if id!="quit":sound.play("hint",.16,1.1 if id!="resume" else .84)
+    if id.begins_with("v:"):
+        pact.action(id.trim_prefix("v:"))
+        return
     if id.begins_with("track:"):
         mark(id.get_slice(":",1))
         return
@@ -615,7 +668,13 @@ func command(id:String):
             else:begin(false)
         "reset":begin(false)
         "continue":begin(true)
-        "help","settings","map","journal","pause":menu(id)
+        "help":
+            ui.tricks=false
+            menu("help")
+        "tricks","how":
+            ui.tricks=id=="tricks"
+            ui.reset_focus()
+        "settings","map","journal","pause":menu(id)
         "resume":menu("play")
         "back":back()
         "journal_pages":
@@ -642,7 +701,12 @@ func command(id:String):
         "storymode":gentle=not gentle
         "full":_fullscreen()
         "pixels":
-            coarse=not coarse
+            # Crisp ink (default) → single sample → fine ink → crisp ink.
+            if swift:
+                swift=false
+                coarse=false
+            elif coarse:swift=true
+            else:coarse=true
             _render_size()
         "quit":_close()
         _:story.action(id)
@@ -729,8 +793,17 @@ func play_action(key:int):
                     interact_cool=.17
                     tip_timer=0.
                     var movable:bool=prompt.k in ["portal","return","key","lever","grille","chest","chime","crate","herb","seal"]
-                    story.interact(prompt)
+                    if prompt.has("live"):
+                        life.interact(prompt)
+                        movable=true
+                    else:story.interact(prompt)
                     if movable and mode=="play":reach_time=.47
+        KEY_CTRL,KEY_B:
+            low=not low
+            tip_timer=0.
+        KEY_G:life.carry()
+        KEY_T:life.throw_item()
+        KEY_V:jump()
         KEY_F:
             lamp=not lamp
             sound.play("touch",.35,.74 if lamp else .92)
@@ -745,13 +818,47 @@ func play_action(key:int):
             if tracking!="":mark("")
             else:mark("king" if story.voices()==3 else "dawn")
 
+func eye_height() -> float:return 1.64-.831*crouch
+
+func jump():
+    if not landed or combat.roll>.0 or low:return
+    air_speed=5.71 if life.hand.get("k","")!="cedar" else 4.12
+    landed=false
+    life.sound_at(pos,2.64)
+
+func walk(step:Vector2,dt:float):
+    # Crates become solid stepping stones when feet clear their top. Downward
+    # motion is ballistic even when walking off a landing rather than jumping.
+    var n:=maxi(1,ceili(dt*60.))
+    var dv:=step/n
+    for i in range(n):
+        var tick:=dt/n
+        var last:=feet
+        var previous:=pos
+        if not landed:
+            air_speed-=14.52*tick
+            feet+=air_speed*tick
+        pos=land.move(pos,dv,.31,maxf(feet,last))
+        var floor_y:=land.support(pos,.312)
+        if floor_y>feet+.32:
+            pos=previous
+            floor_y=land.support(pos,.312)
+        if feet<=floor_y or (landed and feet-floor_y<.17):
+            if not landed and air_speed< -3.9:
+                life.sound_at(pos,absf(air_speed)*1.75)
+                sound.footfall(land,pos,1.14)
+            feet=floor_y
+            landed=true
+            air_speed=0.
+        else:landed=false
+
 func _camera(dt:float):
-    var dh:=land.ground(pos)
-    cam_floor=lerpf(cam_floor,dh,1.-exp(-dt*9.6))
+    crouch=move_toward(crouch,1. if low else 0.,dt*4.7)
+    cam_floor=lerpf(cam_floor,feet,1.-exp(-dt*(11. if landed else 24.)))
     var bob:=.021*sin(stride)*pace*head_motion
     avatar_shift=lerpf(avatar_shift,clampf(-mouse_delta.x*.023,-1.,1.),minf(dt*5.,1.))
     var shake:=Vector2(sin(clock*137.),sin(clock*87.))*impulse*head_motion*.04
-    land.camera.position=Vector3(pos.x,cam_floor+1.64+bob,pos.y)
+    land.camera.position=Vector3(pos.x,cam_floor+eye_height()+bob,pos.y)
     _bearing(yaw+shake.y,pitch+shake.x,field_of_view)
     impulse=maxf(0.,impulse-dt*.76)
 
@@ -761,26 +868,32 @@ func adventure(dt:float):
     yaw=wrapf(yaw-diff.x*sensitivity+_axis(KEY_LEFT,KEY_RIGHT)*dt*1.94,-PI,PI)
     pitch=clampf(pitch-diff.y*sensitivity+_axis(KEY_UP,KEY_DOWN)*dt*1.36,-1.32,1.36)
     var max_speed:=5.85 if pad.run or Input.is_physical_key_pressed(KEY_SHIFT) else 3.26
+    if low:max_speed=1.61
+    if life.hand.get("k","")=="cedar":max_speed*=.76
     if combat.ward:max_speed*=.48
     vel=vel.lerp(_move_dir()*max_speed,1.-exp(-dt*14.))
     var step:=vel*dt
     if combat.roll>0.:step=combat.roll_vector*dt*11.27
     var old:=pos
-    pos=land.move(pos,step)
+    walk(step,dt)
     var covered:=pos.distance_to(old)
     var rate:=covered/maxf(.001,dt)
     pace=lerpf(pace,minf(1.,rate/3.6),minf(1.,dt*9.))
     stride+=covered*3.94
-    step_time+=covered
+    if landed:step_time+=covered
     if step_time>=1.51:
         step_time-=1.51
-        sound.footfall(land,pos)
+        life.footstep(rate)
     if not flags.has("oath"):land.time_of_day=fposmod(land.time_of_day+dt*.0133,24.)
     lamp_fade=move_toward(lamp_fade,1. if lamp else 0.,dt*4.14)
     _camera(dt)
     mouse_delta=Vector2.ZERO
     arrival_grace=maxf(0.,arrival_grace-dt)
+    life.update(dt)
+    if mode!="play":return
     combat.advance(dt)
+    if mode!="play":return
+    watch.update(dt)
     if mode!="play":return
     interact_cool-=dt
     tip_timer=maxf(0.,tip_timer-dt)
@@ -801,7 +914,7 @@ func _process(delta:float):
     land.world_beat(clock)
     var cool:=.83 if combat.ward else .0
     land.atmosphere_update(clock,lamp_fade*(.958+.043*sin(clock*12.16)),cool+combat.resonance,combat.cast*3.4)
-    sound.mix_scene(dt,land,mode=="play",combat.danger>0.)
+    sound.mix_scene(dt,land,mode=="play",combat.danger>0. or watch.hunting)
     save_flash=maxf(0.,save_flash-dt)
     fade=maxf(0.,fade-dt*1.34)
     if mode=="play":reach_time=maxf(.0,reach_time-dt)

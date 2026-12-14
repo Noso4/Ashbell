@@ -32,6 +32,10 @@ func voices() -> int:
     return n
 
 func objective() -> String:
+    if g.has_mark:
+        if g.tracking.begins_with("signal_"):return "Разожгите жаровню под медным ромбом"
+        if g.tracking.begins_with("person/"):return "Встреча: "+g.watch.people[g.tracking.get_slice("/",1)].name
+        if g.tracking=="harbor":return "Палата мер на севере портовой площади"
     if g.flags.has("freed"):return "Долина услышала рассвет"
     if g.flags.has("oath"):return "Вы храните вечную ночь"
     if g.flags.has("lord"):return "Решите судьбу долины у колокола"
@@ -46,7 +50,11 @@ func tasks() -> Array:
     elif not g.flags.has("met_rada"):
         log.append(["Смотрительница","На дороге в Златолесье стоит женщина в красном капюшоне. Она знает, зачем здесь нужен колокол.","dawn",false])
     if voices()==3:
-        log.append(["Пепельный звон", "Пройдите через северные врата, одолейте Оленьего короля и решите судьбу колокола на возвышении.","king",g.has_ending()])
+        var text:="Поднимитесь к Оленьему королю. Можно сразиться с ним или настроить три камертона в поручениях."
+        if g.flags.has("harmony"):text="Когда король обратится к вам, ответьте созвучием. Посох можно не поднимать."
+        if g.flags.has("lord"):text="Решите судьбу колокола на возвышении."
+        if g.has_ending():text="Вы оставили долине рассвет." if g.flags.has("freed") else "Вы дали клятву хранить ночь."
+        log.append(["Пепельный звон",text,"king",g.has_ending()])
     for key in ["wind","stone","memory"]:
         var hint:=""
         var place:=""
@@ -197,7 +205,7 @@ func choose_ending():
 
 func interact(a:Dictionary):
     if not a:return
-    if g.combat.danger>.02 and a.k in ["portal","return","npc","altar","ending"]:
+    if (g.combat.danger>.02 or g.watch.hunting and a.k=="altar") and a.k in ["portal","return","npc","altar","ending"]:
         g.toast("Сначала уйдите от погони",1.7)
         return
     var id:String=a.id
@@ -280,6 +288,7 @@ func action(id:String):
             else:body="Недостаточно искр. Они остаются после духов, в старых ларцах и у колоколов.\n\nУ вас: %d    ·    Нужно: %d"%[g.ash,g.upgrade_cost()]
         "morning","evening":
             g.land.time_of_day=8.4 if id=="morning" else 22.1
+            g.watch.schedule()
             g.landmark("Рассвет" if id=="morning" else "Сумерки",g.entity_by_id[last_altar].name.to_upper())
             g.menu("play")
             g.fade=.79

@@ -55,6 +55,11 @@ func prepare(game):
     world.set_zone(0)
     reset()
 
+func enemy(tag:String) -> Dictionary:
+    for a in units:
+        if a.id==tag:return a
+    return {}
+
 func reset():
     cancel()
     for a in units:
@@ -80,6 +85,10 @@ func reset():
         a.clear=false
         a.last=0.
         a.memory=a.home
+        a.face=Vector2.DOWN.rotated(.87*sin(a.home.x*1.13+a.home.y))
+        a.seek=.0
+        a.soaked=.0
+        a.notice=.0
         a.visible_now=false
         a.target_dir=Vector3.ZERO
         if a.area==world.zone:_stance(a)
@@ -183,6 +192,8 @@ func cast_spell():
         if held:lock=.17
         return
     held=true
+    g.life.sound_at(g.pos,14.2)
+    g.life.bright=1.
     cast=.31
     lock=.355
     hit_tick=.0
@@ -212,6 +223,7 @@ func sprint(d:Vector2):
     if roll_cd>.01 or not spend(16.):return
     if d.length()<.01:d=-g.forward()
     roll_vector=d.normalized()
+    g.life.sound_at(g.pos,13.11)
     roll=.285
     roll_cd=.92
     ward=false
@@ -235,6 +247,7 @@ func ring():
         g.toast("Для звона нужно 31 ед. света",1.8)
         return
     resonance=.76
+    g.life.bell()
     wave_cd=4.2
     stun=maxf(stun,.41)
     g.sound.play("wave",.87)
@@ -253,11 +266,11 @@ func ring():
         var dx:=Vector3(cos(TAU*i/26.),randf_range(-.09,.14),sin(TAU*i/26.))
         particle(here+dx*1.25,dx*7.,false,.76,.2)
 
-func _orb(at:Vector3,d:Vector3,speed:float,damage:float,ally:bool):
+func _orb(at:Vector3,d:Vector3,speed:float,damage:float,ally:bool,source:=""):
     var size:=.39 if ally else .57
     var bolt=world.thing("crystal" if ally else "fire2",at-Vector3.UP*size*.5,size,11 if ally else 12)
     var light=world.thing("halo",at,size*4.32,15 if ally else 14)
-    orbs.append({"at":at,"v":d*speed,"power":damage,"ally":ally,"expire":(1.16 if ally else 4.8),"node":bolt,"halo":light,"height":size,"tail":.0})
+    orbs.append({"source":source,"at":at,"v":d*speed,"power":damage,"ally":ally,"expire":(1.16 if ally else 4.8),"node":bolt,"halo":light,"height":size,"tail":.0})
 
 func particle(p:Vector3,v:Vector3,hot:bool,lifetime:float,size:float):
     if sparks.size()>100:return
@@ -269,8 +282,61 @@ func burst(p:Vector3,hot:bool,count:int):
         var d:=Vector3(randf_range(-1.7,1.7),randf_range(-.7,2.4),randf_range(-1.7,1.7))
         particle(p,d,hot,randf_range(.24,.85),randf_range(.05,.21))
 
+# The three resonances change how *any* restless spirit can be approached.
+# A quiet dismissal leaves health untouched and does not alert neighbours.
+func cadence(a:Dictionary) -> String:
+    if a.area!=world.zone or not a.alive or a.k=="lord" or a.p.distance_to(g.pos)>3.24:return ""
+    if a.soaked>0. and g.flags.has("tide"):return "tide"
+    if not a.angry and g.low and g.flags.has("sky") and a.face.dot(a.p.direction_to(g.pos))<-.32:return "sky"
+    if not g.flags.has("heat"):return ""
+    var foot:=Vector3(a.p.x,world.ground(a.p),a.p.y)
+    for light in world.active_lamps:
+        if light.flame and light.lit and foot.distance_to(light.spot)<3.23:return "heat"
+    for p in g.life.pools:
+        if p.zone==world.zone and p.k in g.life.BURNING and foot.distance_to(p.spot)<2.44:return "heat"
+    return ""
+
+func soothe(a:Dictionary):
+    var tone:=cadence(a)
+    if tone.is_empty():return
+    g.flags["spared/"+a.id]=true
+    g.sound.play("bell"+str(1+g.pact.TONES.find(tone)),.51,1.04)
+    _depart(a,focus_point(a),true)
+    g.toast("Дух отпущен   ·   Искры +2",2.3)
+
+func _depart(a:Dictionary,p:Vector3,gently:=false):
+    a.alive=false
+    a.angry=false
+    a.timer=.63
+    a.node.mesh=world.pose(a.k+"/fade",0)
+    a.node.material_override=world.material(19)
+    a.shadow.visible=false
+    a.halo.visible=false
+    if is_same(a,target):target={}
+    g.flags[a.id]=true
+    g.dirty=true
+    var drop:int=9 if a.k=="lord" else 2
+    g.ash+=drop
+    g.mana=minf(100.,g.mana+21.)
+    burst(p,false,16)
+    if gently:
+        for b in orbs:
+            if b.source==a.id and not b.ally:b.expire=0.
+        return
+    g.sound.play("break",.75,.81)
+    if a.k=="lord":
+        g.landmark("Корона пала","ПОДНИМИТЕСЬ К КОЛОКОЛУ")
+        g.sync_entities()
+        for item in circles:item.mesh.queue_free()
+        circles.clear()
+        boss={}
+        for b in orbs:
+            if not b.ally:b.expire=0.
+    else:g.toast("Искры   +"+str(drop),1.34)
+
 func strike(a:Dictionary,amount:float,stagger:float=.17):
     if not a.alive:return
+    if a.soaked>0. and a.k!="lord":amount*=1.46
     a.hp-=amount
     a.glint=.115
     a.flinch=stagger
@@ -282,29 +348,7 @@ func strike(a:Dictionary,amount:float,stagger:float=.17):
     g.sound.play("hit",.58,randf_range(.86,1.05))
     var p:Vector3=focus_point(a)
     burst(p,true,6)
-    if a.hp<=0.:
-        a.alive=false
-        a.timer=.63
-        a.node.mesh=world.pose(a.k+"/fade",0)
-        a.node.material_override=world.material(19)
-        a.shadow.visible=false
-        a.halo.visible=false
-        g.flags[a.id]=true
-        var drop:int=9 if a.k=="lord" else 2
-        g.ash+=drop
-        g.mana=minf(100.,g.mana+21.)
-        burst(p,false,16)
-        g.sound.play("break",.75,.81)
-        if a.k=="lord":
-            g.landmark("Корона пала","ПОДНИМИТЕСЬ К КОЛОКОЛУ")
-            g.sync_entities()
-            g.dirty=true
-            for item in circles:item.mesh.queue_free()
-            circles.clear()
-            boss={}
-            for b in orbs:
-                if not b.ally:b.expire=0.
-        else:g.toast("Искры   +"+str(drop),1.34)
+    if a.hp<=0.:_depart(a,p)
     elif a.hp<a.max*.57 and a.phase==0 and a.k=="lord":
         a.phase=1
         a.awaiting=.89
@@ -361,33 +405,53 @@ func _volley(a:Dictionary):
     for i in range(count):
         var e:float=i-(count-1)*.5
         var aim_dir:=d.rotated(Vector3.UP,.184*e)
-        _orb(at+aim_dir*.42,aim_dir,speed,power,false)
+        _orb(at+aim_dir*.42,aim_dir,speed,power,false,a.id)
     g.sound.play("fury",.69 if a.k=="lord" else .45,.82 if a.k=="lord" else 1.11)
 
 func _hostile(a:Dictionary,dt:float):
     var dist:float=a.p.distance_to(g.pos)
     var large:bool=a.k=="lord"
     var flying:bool=a.k=="moth"
-    if dist>36. and not a.angry:return
+    a.soaked=maxf(0.,a.soaked-dt)
+    if dist>36. and not a.angry and a.seek<=0.:return
     var awareness:=25.4 if large else (9.5 if flying else 10.46)
     a.vision-=dt
     if a.vision<=0.:
-        a.clear=dist<(30. if large else 18.) and world.can_see(a.p,g.pos)
-        a.vision=randf_range(.124,.29)
-    if a.clear and ((dist<awareness and g.arrival_grace<=0.) or a.angry):
-        a.angry=true
-        a.memory=g.pos
-        a.last=3.2
-    if not a.clear or dist>awareness+8:a.last-=dt
-    if a.last<=0.:
+        a.clear=dist<(30. if large else 18.) and g.life.visible(a.p,g.pos,1.48,g.feet+g.eye_height()-world.ground(g.pos))
+        a.vision=randf_range(.092,.166)
+    var cone:float=a.face.dot(a.p.direction_to(g.pos))
+    var range_scale:float=.26+1.16*g.life.exposure
+    var visible:bool=a.clear and (large or dist<1.13 or ((cone>(-.05 if flying else .23) or a.angry) and dist<awareness*range_scale))
+    if visible and g.arrival_grace<=0.:
+        a.notice=minf(1.,a.notice+dt*(.57+g.life.exposure*2.68))
+        if large or a.angry or a.notice>=1. or dist<1.14:
+            a.angry=true
+            a.face=a.p.direction_to(g.pos)
+            a.memory=g.pos
+            a.seek=.0
+            a.last=3.2
+    else:
+        a.notice=maxf(.0,a.notice-dt*.53)
+        a.last-=dt
+        a.clear=false
+    if a.last<=0. and a.angry:
         a.angry=false
         a.charge=.0
+        a.seek=3.16
     a.flinch=maxf(0.,a.flinch-dt)
     a.glint=maxf(0.,a.glint-dt)
     if a.swing>=0.:a.swing+=dt
     if not a.angry:
-        if a.p.distance_to(a.home)>.54:
-            a.p=world.move(a.p,a.p.direction_to(a.home)*1.3*dt,.3)
+        if a.seek>0.:
+            a.seek=maxf(.0,a.seek-dt)
+            if a.p.distance_to(a.memory)>.72:
+                a.face=a.p.direction_to(a.memory)
+                a.p=world.move(a.p,a.face*1.75*dt,.3)
+            else:a.face=a.face.rotated(dt*1.15)
+        elif a.p.distance_to(a.home)>.54:
+            a.face=a.p.direction_to(a.home)
+            a.p=world.move(a.p,a.face*1.3*dt,.3)
+        else:a.face=a.face.rotated(dt*.34)
         a.hp=minf(a.max,a.hp+2.7*dt)
         _stance(a)
         return
@@ -420,7 +484,7 @@ func _hostile(a:Dictionary,dt:float):
         a.charge=(.67 if a.phase else 1.06) if large else (.76 if a.sweep else .93)
         a.prep=a.charge
         a.target_dir=focus_point(a).direction_to(world.camera.position-Vector3.UP*.24)
-        g.sound.play("charge",.43 if large else .21,1.12 if a.charge<.9 else .91)
+        g.sound.at("charge",focus_point(a),.58 if large else .35,1.12 if a.charge<.9 else .91,33.)
         burst(focus_point(a),true,4)
     else:
         var speed:float=(2.4 if a.phase else 1.88) if large else (2.08 if flying else 1.72)
@@ -440,7 +504,7 @@ func _hostile(a:Dictionary,dt:float):
 func _hit_orb(b:Dictionary) -> bool:
     var p:Vector3=b.at
     if b.ally:
-        if g.houses.impact(p):return true
+        if g.houses.impact(p) or g.life.spell(p) or g.watch.intercept(p):return true
         for a in units:
             if a.area!=world.zone or not a.alive:continue
             var v:=p-focus_point(a)
@@ -461,7 +525,7 @@ func _hit_orb(b:Dictionary) -> bool:
                 return false
             return true
     var h:=Vector2(p.x,p.z)
-    return not world.valid(h,.042,true) or world.ground(h)>p.y-.03
+    return not world.valid(h,.042,true,p.y) or world.ground(h)>p.y-.03
 
 func _update_orbs(dt:float):
     var count:=0
