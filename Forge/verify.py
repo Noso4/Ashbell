@@ -65,6 +65,18 @@ def main():
         run("Wounds, absences and the three voices", lives, "635 / 635  errors: 0")
         run("Cold restart: last ending", lives + ["--", "reload"], "69 / 69  errors: 0")
         run(
+            "Seeded relief, seams and room graphs",
+            ["-s", "../Forge/spans.gd"],
+            "2571 / 2571  errors: 0",
+        )
+        walks = ["-s", "../Forge/expedition.gd"]
+        run("Sandbox: seven voices and two worlds", walks, "235 / 235  errors: 0")
+        run(
+            "Cold restart: fronts and torn save",
+            walks + ["--", "reload"],
+            "34 / 34  errors: 0",
+        )
+        run(
             "Stereo capture",
             ["--audio-driver", "Dummy", "-s", "../Forge/panning.gd"],
             "Panning checks 2/2",

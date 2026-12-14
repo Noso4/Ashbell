@@ -41,23 +41,33 @@ static func vector(a:Vector2i,b:Vector2i) -> Vector2:return Vector2(a-b)*SIZE
 # One of every story landscape in each complete 4 x 4 district. Shuffle
 # without replacement. No dependence on load order or global random state.
 func kind(c:Vector2i) -> int:
-    if c==Vector2i.ZERO:return 0
-    if c==Vector2i.UP:return 1
     var district:=Vector2i(c.x>>2,c.y>>2)
     var a:=roll(district,13)
     var b:=(c.x&3)+(c.y&3)*4
+    var placement:=_layout(a,b)
+    # Swap, don't overwrite. Even the two districts sharing the opening
+    # vista retain their seven distinct accounts for *every* possible seed.
+    if district==Vector2i.ZERO:
+        if b==0:return 0
+        if placement==0:return DISTRICT[_layout(a,0)]
+    elif district==Vector2i.UP:
+        if b==12:return 1
+        if placement==1:return DISTRICT[_layout(a,12)]
+    return DISTRICT[placement]
+
+func _layout(a:int,b:int) -> int:
     # A four-bit Feistel permutation, three differently keyed rounds.
     var lo:=b&3
     var hi:=b>>2
     for i in range(3):
         var x:=hi^((a>>(lo*2+8*i))&3)
         hi=lo;lo=x
-    return DISTRICT[hi*4+lo]
+    return hi*4+lo
 
 func biome(c:Vector2i) -> int:
     var sector:=Vector2i((c.x+int(key&1))>>1,(c.y+int((key>>1)&1))>>1)
     var k:=roll(sector,19)%6
-    if c==Vector2i.ZERO:return [0,1,2,3,4,5][key%6]
+    if c==Vector2i.ZERO:return key%6
     return k
 
 func site(c:Vector2i) -> Dictionary:
@@ -192,7 +202,8 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
             verts[n]=Vector3(x,height,z)
             # Openness, footpaths, cold and drought are independent properties.
             var road:=maxf(lane,(.37 if ruins else .71)*(1.-smoothstep(pad*.57,pad*.98,dist)))
-            var light:=.827+.12*r+clampf((lattice[k].x-lattice[k+1].x)*.025,-.28,.22)
+            var margin:=clampf((HALF-maxf(absf(x),absf(z)))/4.,.0,1.)
+            var light:=.827+.12*r+clampf((lattice[k].x-lattice[k+1].x)*.025,-.28,.22)*margin
             paint[n]=Vector2(road,light)
             colour[n]=Vector2(v.y,v.z)
     return {"v":verts,"ink":paint,"hue":colour,"side":side,"step":step}

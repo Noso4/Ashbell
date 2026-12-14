@@ -51,7 +51,7 @@ js = js.replace("</script", "<\\/script")
 html = (
     '''<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"><meta name="theme-color" content="#0c0a18">
-<title>Пепельный звон · 5.0</title><link rel="icon" href="'''
+<title>Пепельный звон · 6.0</title><link rel="icon" href="'''
     + inline("icon.png")
     + '''">
 <style>
@@ -79,7 +79,7 @@ canvasEl.addEventListener('webglcontextlost',event=>{
   if(!shell.isConnected)document.body.append(shell);
   shell.className='error lost';
   shell.setAttribute('role','alert');
-  notice.textContent='Браузер прервал отрисовку WebGL. Закройте лишние вкладки и запустите игру снова. Если есть сохранение, выберите «Продолжить». Несохранённый прогресс может быть потерян.';
+  notice.textContent='Браузер прервал отрисовку WebGL. Закройте лишние вкладки и запустите игру снова. Для кампании выберите «Продолжить», для своего мира — «Песочница». Несохранённый прогресс может быть потерян.';
   const again=shell.querySelector('#retry');
   again.onclick=()=>location.reload();
   again.focus();

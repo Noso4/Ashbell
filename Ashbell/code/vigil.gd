@@ -78,6 +78,7 @@ func start_route(a:Dictionary,v:Array=[]):
     a.way=1%a.path.size()
     a.p=a.path[0]
     a.face=a.p.direction_to(a.path[a.way])
+    if a.get("host",false):a.face=Vector2.DOWN
     a.stride=a.salt
     a.pause=fposmod(a.salt,.826)
     a.seek=.0
@@ -134,6 +135,7 @@ func _pose(a:Dictionary):
     if not show:return
     var frame:=floori(a.stride*5.) if a.moving else floori(g.clock+a.salt)
     if a.ache>0.:w.gesture(a.node,"hurt",int(a.ache<.1),19)
+    elif a.get("host",false) and a.distance<3.86 and a.seek<=.0:w.gesture(a.node,"speak",floori(g.clock*2.))
     else:w.gesture(a.node,"advance" if a.moving else "wait",frame)
     a.node.rotation.y=atan2(a.face.x,a.face.y)
     var base:Vector3=Vector3(a.p.x,w.ground(a.p),a.p.y)
@@ -406,6 +408,10 @@ func _move(a:Dictionary,dt:float):
     a.moving=false
     a.repath=maxf(0.,a.repath-dt)
     a.p=_space(a,a.p)
+    if a.get("host",false) and a.seek<=.0 and a.distance<6.31 and g.pos.y>a.p.y+.1:
+        a.pause=.0;a.speed=.0
+        _turn(a,g.pos-a.p,dt)
+        return
     if a.pause>0. and a.chase<=0.:
         a.pause-=dt
         a.speed=0.

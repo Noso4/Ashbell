@@ -22,6 +22,8 @@ var atmosphere := ShaderMaterial.new()
 var indices := PackedInt32Array()
 var _buckets := []
 var sills:Dictionary={}
+# Low furniture blocks walking, not a sightline over a bar or lectern.
+var lintels:=[{},{}]
 var _emitters := []
 var is_locked := true
 var movable:=[]
@@ -744,6 +746,7 @@ func valid(p:Vector2,r:float=.31,projectile:bool=false,feet:float=-999.,aquatic:
     var colliders:Dictionary=_buckets[zone]
     if colliders.has(key):
         for obs:Vector4 in colliders[key]:
+            if frontier and projectile and feet>lintels[zone].get(obs,INF):continue
             var dx:=absf(p.x-obs.x)
             var dz:=absf(p.y-obs.y)
             if dx>=obs.z+r: continue

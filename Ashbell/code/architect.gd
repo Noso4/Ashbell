@@ -26,7 +26,7 @@ func _init(chart,plot:Dictionary,room:bool=false):
     code=("d" if room else "s")+s.id+"~"
     r=chart.random(s.cell,706 if room else 507)
     dress=s.style
-    plan={"site":s,"parts":{},"items":[],"lamps":[],"people":[],"foes":[],"walls":[],"spins":[],"area":1 if room else 0,"id":code,"rooms":[],"links":{},"entrance":Vector2.ZERO,"depth":0,"landing":Vector2.ZERO}
+    plan={"site":s,"parts":{},"items":[],"lamps":[],"people":[],"foes":[],"walls":[],"tops":{},"wicks":[],"spins":[],"area":1 if room else 0,"id":code,"rooms":[],"links":{},"entrance":Vector2.ZERO,"depth":0,"landing":Vector2.ZERO}
 
 func dice(n:int) -> int:return r.randi()%n
 func one(options:Array):return options[dice(options.size())]
@@ -39,6 +39,15 @@ func add(key:String,x:float,z:float,y:float=.0,scale:=1.,turn:=.0,aspect:=Vector
 func wall(x:float,z:float,dx:float,dz:float=.0):
     plan.walls.append(Vector4(x+centre.x,z+centre.y,dx,dz))
 
+func rail(x:float,z:float,dx:float,dz:float,high:float):
+    wall(x,z,dx,dz)
+    plan.tops[plan.walls.back()]=base+high
+
+func wick(x:float,z:float,y:float,scale:float,turn:float,radius:float,flame:=false):
+    var id:="wick"+code+str(plan.wicks.size())
+    var pt:=at(x,z,y)
+    plan.wicks.append({"id":id,"book":code,"zone":plan.area,"spot":pt,"size":scale,"turn":turn,"radius":radius,"flame":flame})
+
 func box(tile:int,x:float,z:float,y:float,w:float,h:float,d:float,solid:=false):
     add("ashlar"+str(tile),x,z,y,1.,0.,Vector3(w,h,d))
     if solid:wall(x,z,w*.5,d*.5)
@@ -50,8 +59,7 @@ func light(x:float,z:float,y:float,radius:float):
 func post(x:float,z:float,turn:=.0,dy:=.0):
     var d:=Vector2(sin(turn),cos(turn))*.646
     add("torchpost",x,z,dy,1.,turn)
-    add("lantern",x+d.x,z+d.y,dy+1.92,.64,turn)
-    light(x+d.x,z+d.y,dy+2.23,8.33)
+    wick(x+d.x,z+d.y,dy+2.23,.64,turn,8.33)
     wall(x,z,.154)
 
 func item(k:String,title:String,x:float,z:float,model:String="",scale:=1.,y:=.0,turn:=.0,tag:="") -> Dictionary:
@@ -79,10 +87,13 @@ func hostile(x:float,z:float,k:String=""):
     plan.foes.append({"id":id,"k":k if k else ("moth" if dice(2) else "revenant"),"p":centre+Vector2(x,z),"book":code,"seed":r.randf()*21.})
 
 func torch(x:float,z:float,cold:=false):
-    box(2,x,z,-.13,.55,1.15,.55,true)
+    box(2,x,z,-.13,.55,1.15,.55)
+    rail(x,z,.292,.292,1.14)
     box(14,x,z,.972,.72,.158,.72)
-    add("quartz" if cold else "fire1",x,z,1.11,1.18 if cold else .88)
-    light(x,z,1.54,-9.9 if cold else 10.26)
+    if cold:
+        add("quartz",x,z,1.11,1.18)
+        light(x,z,1.54,-9.9)
+    else:wick(x,z,1.54,.88,0.,10.26,true)
 
 func doors(x:float,z:float):
     add("gateway",x,z)
@@ -96,6 +107,7 @@ func doors(x:float,z:float):
 
 func chest(x:float,z:float,angle:=.0):
     var e:=item("chest","Открыть ларец",x,z,"case",1.,.0,angle)
+    rail(x,z,.615,.399,.62)
     e.loot=int(one([2,3,5,6,7,9,10,11]))
 
 func home(x:float,z:float,turn:float,levels:int=1):
@@ -119,7 +131,7 @@ func tent(x:float,z:float,turn:float):
     add("awning"+str(dress%2),x,z,.0,1.,turn)
     var a:=Vector2(x,z)+d*.85
     add("counter",a.x,a.y,.0,1.,turn)
-    wall(a.x,a.y,.449 if absf(d.x)>.5 else 1.82,1.82 if absf(d.x)>.5 else .449)
+    rail(a.x,a.y,.449 if absf(d.x)>.5 else 1.82,1.82 if absf(d.x)>.5 else .449,1.13)
     for i in [-1,1]:
         var p:Vector2=Vector2(x,z)+i*side*2.19+d*1.41
         wall(p.x,p.y,.09)
@@ -145,6 +157,7 @@ func keep(x:float,z:float,height:float,width:float,tip:=true):
         add("pennon",x,z,height+.64,width*1.38,.24)
 
 func altar(x:float,z:float):
+    wall(x,z,.337)
     item("haven","Отдохнуть у ангела",x,z,"saint",3.08)
     for sign in [-1,1]:add("votive",x+.98*sign,z+.52,0.,.562)
     light(x,z+.64,1.58,-7.8)
@@ -365,7 +378,7 @@ func build() -> Dictionary:
 
 func exit_door(z:float):
     add("gateway",0,z,.0,1.,PI)
-    item("escape","Подняться на поверхность",0,z-.44)
+    item("escape","Вернуться на улицу" if s.kind in [0,5] else "Подняться на поверхность",0,z-.44)
     plan.landing=Vector2(.0,z-2.33)
     for sign in [-1,1]:
         add("lantern",sign*1.59,z-.46,1.79,.78)
@@ -388,7 +401,7 @@ func tavern():
     for i in range(3):
         var x:float=(i-1)*3.99
         add("counter",x,-d+3.91)
-        wall(x,-d+3.91,1.96,.381)
+        rail(x,-d+3.91,1.96,.424,1.13)
         add("votive",x+1.64,-d+3.75,1.,.62)
         light(x+1.54,-d+3.73,1.82,6.34)
         add("bookcase",x,-d+.627)
@@ -400,13 +413,14 @@ func tavern():
         add("rope",x,-d+3.61,4.11,1.,.0,Vector3(1.,1.61,1.))
     for side in [-1,1]:
         add("counter",4.53*side,2.71,.0,.89,side*PI*.5)
-        wall(4.53*side,2.71,.41,1.77)
+        rail(4.53*side,2.71,.41,1.77,1.03)
         for j in range(2):
             add("cask",6.44*side,2.07+j*1.39,.0,.67)
             wall(6.44*side,2.07+j*1.39,.35)
         torch(side*3.73,d-1.41)
         light(side*3.46,2.8,2.71,7.)
-    person(-.31,-d+2.71,.54,-d+2.71,"трактирщик",false,"enna" if dress%2 else "host_baker")
+    person(-.13,-d+2.91,.21,-d+2.83,"трактирщик",false,"enna" if dress%2 else "host_baker")
+    plan.people.back().host=true
     person(2.79,2.54,2.98,-d+6.32,"меняла")
     person(-2.68,4.62,-2.19,.44,"рудокоп")
     item("haven","Передохнуть у огня",-3.71,d-2.19,"",1.)
@@ -502,7 +516,8 @@ func crypt():
             hostile(x+1.41,z+1.81,"lord" if s.kind==1 else "revenant")
         elif c==first:
             item("note","Записка на камне",x-2.31,z+1.63,"page",.86,.99)
-            box(2,x-2.31,z+1.63,.0,1.26,1.,1.06,true)
+            box(2,x-2.31,z+1.63,.0,1.26,1.,1.06)
+            rail(x-2.31,z+1.63,.63,.53,1.01)
             light(x,z+.41,3.72,9.26)
         else:
             if dice(3)==0:hostile(x+.97,z-1.71)

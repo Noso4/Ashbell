@@ -101,6 +101,7 @@ func click(pt:Vector2):
     if i>=0:
         select(i)
         return
+    if g.mode=="map" and g.land.frontier:g.atlas.desk.click(pt);return
     if g.mode=="map" and MAP.has_point(pt):
         var p0:Vector2=(pt-MAP.position)/MAP.size*(2.*g.land.HALF)-Vector2.ONE*g.land.HALF
         g.waypoint=p0.clamp(Vector2.ONE*-g.land.LIMIT,Vector2.ONE*g.land.LIMIT)
@@ -238,15 +239,16 @@ func _title():
         _line(x+side*117,245,x+side*177,245,TAUPE,1.)
         _diamond(x+side*216,249,4.1,GOLD)
         _diamond(x+side*122,249,2.5,GOLD)
-    var y:=324. if g.save_exists else 351.
+    var y:=303. if g.save_exists else 323.
     if g.save_exists:
         _button("continue","Продолжить",x,y,297,56,1,29)
         y+=57
     _button("new","Начать путь",x,y,297,56,1,29)
-    _button("help","Управление",x,y+57,297,53,1,26)
-    _button("settings","Настройки",x,y+110,297,53,1,26)
-    if not OS.has_feature("web"):_button("quit","Выйти",x,y+162,297,51,1,25)
-    _star(x,588,5,BRASS)
+    _button("w:list","Песочница",x,y+54,297,52,1,29)
+    _button("help","Управление",x,y+104,297,46,1,25)
+    _button("settings","Настройки",x,y+149,297,44,1,25)
+    if not OS.has_feature("web"):_button("quit","Выйти",x,y+193,297,43,1,23)
+    _star(x,591,5,BRASS)
     _text(str(ProjectSettings.get_setting("application/config/version")),1111,618,17,MUTED,true,FACE,3)
     _text("Коснитесь пункта меню" if g.pad.enabled else "W  S    выбрать       Enter    принять",x,618,16,MUTED,true,FACE,3)
 
@@ -374,7 +376,21 @@ func _hands():
         for i in range(3):draw_arc(MID,r+7.*i,0.,TAU,60,Color(CYAN,b.resonance*.92/(1.+i)),3.)
 
 func _compass():
-    if not g.has_mark or g.land.zone!=0 or g.place_time>.26:return
+    if g.land.zone!=0 or g.place_time>.26:return
+    if not g.has_mark:
+        if not g.land.frontier or g.combat.boss or g.watch.hunting or g.watch.wary or g.watch.glimpse>.04:return
+        # Bearings correspond to the directions used by local storytellers.
+        var pole:float=Vector2.UP.angle_to(g.forward())*4./PI
+        var names:=["С","СВ","В","ЮВ","Ю","ЮЗ","З","СЗ"]
+        _ribbon(576,35,304,48,.56)
+        for k in range(roundi(pole)-1,roundi(pole)+2):
+            var u:=k-pole
+            var a:=1.-smoothstep(.21,1.39,absf(u))*.93
+            var point:=576+u*86.
+            _text(names[posmod(k,8)],point,33,16,Color(HONEY,a),true,FACE,2.)
+            if u<1.:_line(point+29,34,point+56,34,Color(BRASS,a*.69))
+        _diamond(576,49,3.,GOLD)
+        return
     var v:Vector2=g.waypoint-g.pos
     var dx:=clampf(g.forward().angle_to(v)*117.,-174.,174.)
     var x:=576.+dx
@@ -399,7 +415,7 @@ func _fighting():
     if b.healing>.0:draw_texture_rect(HALO,ALL,false,Color(.27,.96,.67,b.healing*.39))
     if b.boss:
         _ribbon(576,42,593,82,.83)
-        _big("Олений король",576,28,32,HONEY)
+        _big("Рогатый заступник" if g.land.frontier else "Олений король",576,28,32,HONEY)
         _bar(366,55,420,10,b.boss.hp/b.boss.max,Color("861d2a"),BLOOD)
         for x in [360,792]:_diamond(x,60,6,GOLD)
     elif b.target:
@@ -531,7 +547,7 @@ func _instinct():
         _text("T  бросить камешек    ·    B  встать",576,602,17,PAPER,true,FACE,2)
 
 func _ways():
-    _big("Уловки Вейры",576,96,47)
+    _big("Уловки путника" if g.land.frontier else "Уловки Вейры",576,96,47)
     _rule(365,136,422)
     var rows:=[
         ["low","Ctrl  /  B","Красться","В темноте закройте фонарь. Глаз показывает освещённость, штрихи рядом — шум."],
@@ -540,6 +556,10 @@ func _ways():
         ["jump","Пробел","Прыжок и плавание","Пробел или V — прыгнуть на ящик или через изгородь. В глубокой воде — гребок."],
         ["act","E","Действовать","Посмотрите на пламя, чтобы погасить его. Вновь зажечь сухой фитиль поможет фонарь."],
         ["throw","T","Разбить кувшин","Масло горит от искры. Вода гасит огонь и поднимает пар. В пару вас не видят."]]
+    if g.land.frontier:
+        rows[1][3]="Бросьте камешек пустой рукой. Стражник обернётся на стук. Со спины можно обчистить карман."
+        rows[2][3]="Поставьте или поднимите кувшин. Жители продают воду и масло. Кувшин из рук можно убрать в сумку."
+        rows[4][3]="Поговорите с жителями. Ищите входы в залы и огни преданий. В дневнике можно узнать направление."
     for i in range(rows.size()):
         var row:Array=rows[i]
         var x:=110.+470.*(i%2)
@@ -550,7 +570,7 @@ func _ways():
         _prose(row[3],x+14,y+33,425.,17,PAPER,false,1.17)
     _rule(156,478,840,TAUPE)
     _text("Посох и огонь ранят жителей. Один настой заживляет рану. Погибшие не вернутся.",576,498,17,HONEY,true,FACE,1,871)
-    _text("Дневник  ·  Поручения     —     путь в архив и разговор с королём без боя",576,522,17,MUTED,true)
+    _text("Карта  ·  Костёр за 3 искры     —     место отдыха и возвращения" if g.land.frontier else "Дневник  ·  Поручения     —     путь в архив и разговор с королём без боя",576,522,17,MUTED,true)
     _button("how","Управление",365,568,242,42,2,20)
     _button("back","Назад",781,568,242,42,2,20)
 
@@ -558,7 +578,7 @@ func _pause():
     draw_rect(ALL,Color("0405108e"))
     _frame(Rect2(326,57,500,534))
     draw_texture_rect(CREST,Rect2(537,76,78,73),false)
-    _big("Привал",576,181,53)
+    _big(g.book.headline if g.land.frontier else "Привал",576,181,46,HONEY,true,435.)
     _rule(402,216,348)
     _button("resume","Вернуться в путь",576,257,315,47,0,24)
     var safe:bool=g.combat.danger<=0. and not g.watch.hunting and g.landed and not g.life.thrown
@@ -568,7 +588,10 @@ func _pause():
     _button("bag","Сумка и навыки" if g.pad.enabled else "Сумка и навыки   ·   I",576,396,335,46)
     _button("help","Управление",576,442,315,46)
     _button("settings","Настройки",576,488,315,46)
-    _button("title","Главное меню",576,534,315,46)
+    if g.land.frontier:
+        _button("w:list","Миры",477,532,166,43,2,20)
+        _button("title","Главное меню",671,532,187,43,2,19)
+    else:_button("title","Главное меню",576,534,315,46)
     _text("Сейчас    %02d:%02d     ·     Скитание    %d мин"%[int(g.land.time_of_day),int(g.land.time_of_day*60.)%60,int(g.elapsed/60.)],574,568,15,MUTED,true)
 
 func _confirm():
@@ -629,12 +652,15 @@ func _help():
     _line(573,164,573,459,Color("584638"))
     _line(167,475,985,475,TAUPE)
     _text("Поднимите оберег в миг удара, чтобы вернуть заклятие врагу.",576,503,19,CYAN,true)
-    _text("Вне боя у ангелов можно пополнить флягу, усилить посох и открыть переходы.",576,530,18,MUTED,true)
-    _button("tricks","Уловки Вейры",364,565,237,43,2,20)
+    var note:="Вне боя у ангелов можно пополнить флягу, усилить посох и открыть переходы."
+    if g.land.frontier:note="Карта   ·   Костёр — привал за 3 искры. Для смены мира нажмите Привал → Миры." if g.pad.enabled else "K — привал за 3 искры.   C — путь к началу.   Esc → Миры — сменить мир."
+    _text(note,576,530,18,MUTED,true)
+    _button("tricks","Уловки путника" if g.land.frontier else "Уловки Вейры",364,565,237,43,2,20)
     _button("back","Назад",782,565,237,43,2,20)
 
 func _pin_position(v:Vector2) -> Vector2:return MAP.position+MAP.size*(v/(2.*g.land.HALF)+Vector2.ONE*.5)
 func _map():
+    if g.land.frontier:g.atlas.desk.draw_map(self);return
     draw_rect(ALL,Color("05041399"))
     _frame(Rect2(31,27,1090,594))
     draw_texture_rect(CHART,MAP,false)
@@ -707,6 +733,7 @@ func _map():
     _text("С",90,70,19,COAL,true)
 
 func _journal():
+    if g.land.frontier:g.atlas.desk.journal(self);return
     draw_rect(ALL,Color("05041399"))
     _frame(Rect2(57,37,1038,574))
     _big("Дневник",193,96,48)
@@ -769,7 +796,7 @@ func _dialogue():
     draw_rect(ALL,Color("08071166"))
     if portrait=="citizen" and g.pact.speaker:
         var a:Dictionary=g.pact.speaker
-        var rise:=50. if story.actions.size()>=5 else .0
+        var rise:=50. if story.actions.size()>=5 else (28. if story.actions.size()==4 else .0)
         _frame(Rect2(65,187-rise,1022,427+rise))
         _glow(211,423,367,Color(.92,.63,.26,.107))
         _likeness(a.get("model",a.id),232.-rise*.56)
@@ -799,6 +826,21 @@ func _dialogue():
         _rule(323,249,506)
         _prose(story.body,576,296,616.,21,PAPER,true,1.35)
         _button(story.actions[0][0],story.actions[0][1],576,507,337,46)
+    elif g.land.frontier:
+        var n:int=story.actions.size()
+        var high:bool=n>3
+        var top:=216. if high else 249.
+        var first:=543.-(n-1)*47.
+        var label:=21 if not high else 20
+        while label>16 and _wrap(story.body,685.,label).size()*label*1.24>first-top-12.:label-=1
+        _frame(Rect2(172,48,808,553))
+        _stamp("angel" if portrait=="shrine" else ("page" if portrait=="relic" else "bell"),576,129 if high else 143,60 if high else 71)
+        _big(story.heading,576,161 if high else 183,45,HONEY,true,704.)
+        _rule(291,191 if high else 218,570)
+        _prose(story.body,576,top,685.,label,PAPER,true,1.22)
+        for i in range(n):
+            var row:Array=story.actions[i]
+            _button(row[0],row[1],576,first+i*47,557,45,0,21)
     else:
         var rise:=59. if story.actions.size()>=5 else .0
         _frame(Rect2(203,66-rise*.6,746,521+rise*.6))
@@ -818,7 +860,8 @@ func _fall():
     draw_texture_rect(CREST,Rect2(518,88,116,109),false,Color("b04043"))
     _big("Свет погас",576,267,85,Color("eda483"))
     _rule(302,331,548)
-    _prose("Собранные голоса и искры останутся с вами.\nВернитесь к свету последнего святилища.",576,389,682.,22,PAPER,true)
+    if g.land.frontier:_prose("Предания и вещи останутся с вами.\nВозвращайтесь к последнему привалу.",576,389,682.,22,PAPER,true)
+    else:_prose("Собранные голоса и искры останутся с вами.\nВернитесь к свету последнего святилища.",576,389,682.,22,PAPER,true)
     _button("respawn","Вернуться к свету",576,494,374,56,1,28)
 
 func _ending():
@@ -904,6 +947,7 @@ func _stacks():
         var name_slot:String=bag.SLOT[row] if gear else ["Припасы","В дорогу","Особое"][row]
         _text(name_slot,89,y-12,20,HONEY,false,FACE,0,135.)
         var sub:String=["Здоровье и свет","Путь и уловки","По сюжету"][row]
+        if g.land.frontier and row==2:sub="Открытия"
         if gear:sub=bag.ITEMS[bag.slots[row]][0] if bag.slots[row]>=0 else "Пусто"
         _text(sub,89,y+15,15,CYAN if gear else MUTED,false,FACE,0,131.)
         if row<2:_line(89,y+54,212,y+54,Color("463244"))
@@ -935,19 +979,21 @@ func _stacks():
     var id:int=bag.item
     var have:bool=bag.quantity(id)>0
     var worn:bool=gear and bag.worn(id)
-    var info:Array=bag.ITEMS[id]
+    var info:Array=bag.ROAD_ITEMS[id-20] if id>=20 and g.land.frontier else bag.ITEMS[id]
     var cx:=866.
     _glow(cx,248,253,Color(.34,.75,.71,.15) if have else Color(.64,.32,.25,.18))
     _icon(id,cx,247,96.)
     _big(info[0],cx,318,35,HONEY,true,378.)
     var yy:=_prose(bag.details(),cx,359.,370.,18,PAPER,true,1.17)
     if gear and not have:
-        _prose("Где найти: "+info[2],cx,maxf(446.,yy+13.),354.,16,MUTED,true,1.18)
+        _prose("Исследуйте ларцы и предания разных земель." if g.land.frontier else "Где найти: "+info[2],cx,maxf(446.,yy+13.),354.,16,MUTED,true,1.18)
     elif gear:
         var old:int=bag.slots[id/4]
         var note:String="Сейчас надето" if worn else ("Сменит: "+bag.ITEMS[old][0] if old>=0 else "Место свободно")
         _text(note,cx,445,17,CYAN,true,FACE,0,363.)
         _button("bag:use","Снять" if worn else "Надеть",cx,492,292,50,2,22)
+    elif g.land.frontier and id>=20:
+        _button("journal" if id==22 else "map","Читать дневник" if id==22 else "Открыть атлас",cx,490,301,48,2,20)
     elif id>=20:_text("При себе" if have else "Нет в сумке",cx,472,20,CYAN if have else MUTED,true)
     elif have:_button("bag:use",info[2],cx,489,310,52,2,21)
     else:_text("Запас иссяк",cx,474,20,MUTED,true)
@@ -993,6 +1039,7 @@ func _draw():
     else:draw_texture_rect(SHADOW,ALL,false)
     match g.mode:
         "title":_title()
+        "worlds","genesis","shelve","depart":g.book.draw(self)
         "pause":_pause()
         "help":_help()
         "settings":_settings()

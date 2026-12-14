@@ -4,7 +4,7 @@ import json
 import math
 from paint import blank, art, pal, U, R
 
-sheet, _ = blank(4 * 80, 2 * 80)
+sheet, _ = blank(4 * 80, 3 * 80)
 meta = {}
 
 
@@ -15,6 +15,7 @@ def store(name, m):
     i = len(meta)
     x = (i % 4) * 80 + 1
     y = (i // 4) * 80 + 1
+    assert y + m.height <= sheet.height
     sheet.paste(m, (x, y))
     meta[name] = [x, y, m.width, m.height]
     return m

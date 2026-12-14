@@ -15,6 +15,8 @@ var DESCRIPTORS=["ДОЛИНА","ЗАЛ КАМЕННОГО ЯЗЫКА","СЕВЕ
 const TIPS=["W A S D   идти      ·      Мышь   осмотреться      ·      Shift   бежать", "E   действие    ·    I   сумка и навыки    ·    M   карта    ·    J   дневник", "B   красться     ·     G   взять    ·    T   бросить    ·    Пробел   прыжок    ·    F   свет"]
 var land:=LAND.new()
 var sound:=SOUND.new()
+var book:=preload("res://code/worlds.gd").new()
+var atlas:=preload("res://code/atlas.gd").new()
 var story:=TALES.new()
 var houses:=preload("res://code/dwellings.gd").new()
 var combat:=BATTLE.new()
@@ -100,6 +102,7 @@ var pointer_free:=false
 func _ready():
     Engine.max_fps=90
     pad.prepare(self)
+    book.prepare(self);atlas.prepare(self)
     pointer_free=pad.enabled or OS.get_cmdline_user_args().has("--drag-look")
     # Fixed perspective → two-by-two samples per ink cell → integer-scaled display.
     plate.size=Vector2i(384,216)
@@ -260,6 +263,7 @@ func _place_entities():
     houses.reset()
 
 func sync_entities():
+    if land.frontier:atlas.sync();return
     land.is_locked=not flags.has("winch")
     land.victory=has_ending()
     land.occupied.clear()
@@ -299,6 +303,10 @@ func sync_entities():
     prompt={}
 
 func animate_entities():
+    if mode=="talk" and story.portrait=="citizen" and pact.speaker:
+        var a:Dictionary=pact.speaker
+        if a.alive:land.gesture(a.node,"speak",floori(real_time*4.))
+    if land.frontier:return
     for e in entities:
         if e.zone!=land.zone or not e.visible or not e.node:continue
         match e.k:
@@ -311,7 +319,9 @@ func animate_entities():
 func forward() -> Vector2:return Vector2(-sin(yaw),-cos(yaw))
 func max_hp() -> float:return 100.+relics*12.+bag.ranks[0]*10.
 func max_mana() -> float:return 100.+bag.ranks[1]*12.
-func capacity() -> int:return 6 if flags.has("savva_done") else (5 if flags.has("drift") else 4)
+func capacity() -> int:
+    if land.frontier:return 5 if atlas.chapters.has("2") else 4
+    return 6 if flags.has("savva_done") else (5 if flags.has("drift") else 4)
 func upgrade_cost() -> int:return [6,10,14,18,999][clampi(power,0,4)]
 func has_ending() -> bool:return flags.has("freed") or flags.has("oath") or flags.has("rollcall")
 
@@ -325,6 +335,7 @@ func landmark(location:String,region:String="ДОЛИНА ВЕЙРА"):
     place_time=4.22
 
 func _detect():
+    if land.frontier:atlas.detect();return
     prompt={}
     var best:=999.
     var facing:=forward()
@@ -439,6 +450,7 @@ func leave_room(balcony:=false):
     save_game()
 
 func transport(id:String,from_death:=false):
+    if land.frontier:atlas.travel(atlas.home,from_death);return
     if not from_death:
         if combat.danger>.01 or watch.hunting or land.zone!=0:
             toast(" Переход доступен в долине вне боя ",2.1)
@@ -499,7 +511,7 @@ func load_settings():
 func store_settings():
     if testing:return
     var config:=ConfigFile.new()
-    config.set_value("view","edition",5)
+    config.set_value("view","edition",6)
     config.set_value("view","coarse",coarse)
     config.set_value("view","swift",swift)
     config.set_value("view","mouse",sensitivity)
@@ -516,6 +528,13 @@ func save_game(announced:=false) -> bool:
         if announced:toast("Сохранение недоступно в прыжке, при броске, в бою и в погоне")
         return false
     bag.settle()
+    if land.frontier:
+        if not atlas.store():
+            toast("Не удалось записать мир",3.2)
+            return false
+        dirty=false;since_save=.0;save_flash=1.55 if announced else .9
+        if announced:toast("Мир сохранён: "+book.headline,1.85)
+        return true
     var record={"v":1,"fates":names.state(),"satchel":bag.state(),"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark,"living":life.state(),"watch":watch.state(),"low":low}
     if not testing:
         var handle:=FileAccess.open(SAVE,FileAccess.WRITE)
@@ -614,6 +633,8 @@ func begin(load_saved:=false):
     sound.play("touch",.48)
 
 func menu(next:String):
+    if land.frontier and next=="title":atlas.leave()
+    if land.frontier and next=="map":atlas.desk.open()
     pad.reset()
     if next in ["help","settings"]:menu_history=mode
     if next=="bag":
@@ -621,7 +642,7 @@ func menu(next:String):
         bag.settle()
         bag.message=""
         bag.banner_time=.0
-    if mode=="talk" and next=="play":sync_entities()
+    if mode=="talk" and (next=="play" or land.frontier and next!="talk"):sync_entities()
     if next!="play":
         combat.held=false
         combat.guarding=false
@@ -632,7 +653,7 @@ func menu(next:String):
         Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
     mouse_delta=Vector2.ZERO
     mode=next
-    screen.render_target_update_mode=SubViewport.UPDATE_ONCE if started and mode in ["pause","map","journal","settings","help","fallen","bag"] else SubViewport.UPDATE_ALWAYS
+    screen.render_target_update_mode=SubViewport.UPDATE_ONCE if started and mode in ["pause","map","journal","settings","help","fallen","bag","worlds","genesis","shelve","depart"] else SubViewport.UPDATE_ALWAYS
     plate.render_target_update_mode=screen.render_target_update_mode
     ui.reset_focus()
     if next=="bag":ui.selected=1+bag.page
@@ -661,6 +682,11 @@ func menu(next:String):
 func back():
     match mode:
         "title","fallen":pass
+        "worlds":menu(book.source)
+        "depart":menu("pause")
+        "genesis","shelve":
+            if mode=="genesis" and book.field>=0:book.action("w:done")
+            else:menu("worlds")
         "settings","help":
             store_settings()
             menu(menu_history)
@@ -680,6 +706,10 @@ func command(id:String):
     if id=="":return
     sound.start()
     if id!="quit":sound.play("hint",.16,1.1 if id!="resume" else .84)
+    if id.begins_with("w:"):
+        book.action(id);return
+    if id.begins_with("m:") and land.frontier:
+        atlas.trail.action(id);return
     if id.begins_with("n:"):
         names.action(id.trim_prefix("n:"))
         return
@@ -742,7 +772,9 @@ func command(id:String):
         "save":
             if save_game(true):menu("play")
         "title":
-            if started and combat.danger<=0. and hp>0.:save_game()
+            if started and land.frontier:
+                if not save_game():menu("depart");return
+            elif started and combat.danger<=0. and hp>0.:save_game()
             menu("title")
         "return_title":menu("title")
         "respawn":transport(checkpoint,true)
@@ -814,6 +846,7 @@ func _input(event):
         if key==KEY_Z:combat.held=false
         if key==KEY_X:combat.guarding=false
         return
+    if mode=="genesis" and book.typed(event):return
     if event.echo:return
     sound.start()
     if key==KEY_F11:
@@ -866,7 +899,10 @@ func play_action(key:int):
                     interact_cool=.17
                     tip_timer=0.
                     var movable:bool=prompt.k in ["portal","return","tool","lever","grille","chest","chime","crate","herb","seal"]
-                    if prompt.has("live"):
+                    if land.frontier:
+                        atlas.interact(prompt)
+                        movable=true
+                    elif prompt.has("live"):
                         life.interact(prompt)
                         movable=true
                     else:story.interact(prompt)
@@ -889,8 +925,11 @@ func play_action(key:int):
         KEY_X:combat.start_ward()
         KEY_H:photo=not photo
         KEY_F5:save_game(true)
+        KEY_K:
+            if land.frontier:atlas.make_camp()
         KEY_C:
-            if tracking!="":mark("")
+            if land.frontier:atlas.trail.action("m:remove" if has_mark else "m:home")
+            elif tracking!="":mark("")
             else:mark("king" if story.voices()==3 else "dawn")
 
 # The player alone has buoyancy. Never treat the river as dry ground for an
@@ -1016,6 +1055,7 @@ func adventure(dt:float):
     var old:=pos
     walk(step,dt)
     var covered:=pos.distance_to(old)
+    if land.frontier:atlas.advance()
     var rate:=covered/maxf(.001,dt)
     pace=lerpf(pace,minf(1.,rate/3.6),minf(1.,dt*9.))
     stride+=covered*3.94

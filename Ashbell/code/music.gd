@@ -140,6 +140,7 @@ func mix_scene(dt:float,land,active:bool,threat:bool):
     var pos:Vector3=land.camera.position
     var open:=int(land.zone)==0
     var house:bool=land.zone>=5 and land.zone<=31
+    if land.frontier and not open:house=land.hall.site.kind in [0,5]
     var dim:float=maxf(land.night*.87,land.curse) if open else (.22 if house else 1.)
     var place:=minf(absf(pos.z-16.-4.*sin(.093*pos.x)),absf(Vector2((pos.x+77.)/39.,(pos.z-1.)/34.).length()-1.)*36.)
     if open:

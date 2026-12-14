@@ -142,6 +142,7 @@ func market() -> int:return 1 if g.flags.has("testified") and g.watch.heat==0 el
 
 func talk(a:Dictionary):
     if not a.alive:return
+    if g.land.frontier:g.atlas.trail.talk(a);return
     speaker=a
     _flag("met/"+a.id)
     if g.echoes.letter(a):return

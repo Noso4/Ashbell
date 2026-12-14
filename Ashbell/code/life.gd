@@ -471,6 +471,7 @@ func supply(kind:String) -> bool:
         g.toast("Запасной кувшин уже стоит рядом")
         return false
     g.flags.erase("gone/"+id)
+    if w.frontier:g.atlas.left_behind.erase(id)
     item.spent=false
     item.hot=0.
     item.wet=0.

@@ -30,6 +30,7 @@ func create(book,word:String):
     frontier=true
     is_locked=false
     livery=book.livery
+    frames=book.frames
     data={"zones":[{"id":0,"decks":[]},{"id":1,"rooms":[]}],"lights":[],"stock":[],"people":[],"foes":[],"pins":[]}
     for i in range(2):
         var stage:=Node3D.new()
@@ -165,7 +166,7 @@ func _sharpen(lot:Dictionary,edge:int):
     lot.soil.mesh=lot.nearby if edge<=1 else lot.horizon
     if edge<=1 and (lot.sod==null or lot.progress<6):_meadow(lot)
     elif edge>2 and lot.sod!=null:
-        lot.sod.queue_free();lot.sod=null;lot.beds.clear()
+        lot.sod.queue_free();lot.sod=null;lot.progress=0;lot.beds.clear()
 
 func _woods(lot:Dictionary):
     var site:Dictionary=lot.site
@@ -275,7 +276,7 @@ func _survey():
         a.pos.clear();a.bases.clear();a.data.clear();a.radius.clear()
     for a in beds.values():a.cells.clear()
     _buckets[0].clear();_emitters[0].clear();data.zones[0].decks.clear()
-    homes.clear();rotors.clear()
+    homes.clear();rotors.clear();lintels[0].clear()
     for c:Vector2i in chunks:
         var d:=c-origin
         var lot:Dictionary=chunks[c]
@@ -285,6 +286,7 @@ func _survey():
         if _edge(d)>2:continue
         var shift:=Vector4(p.x,p.y,0.,0.)
         for obs:Vector4 in lot.walls:_collide(_buckets[0],obs+shift)
+        for obs:Vector4 in lot.tops:lintels[0][obs+shift]=lot.tops[obs]
         for lamp:Vector4 in lot.lamps:_emitters[0].append(lamp+Vector4(p.x,.0,p.y,.0))
         for row in lot.get("decks",[]):data.zones[0].decks.append([row[0]+p.x,row[1]+p.y,row[2],row[3],row[4],row[5]])
         for blade:Node3D in lot.rotors:rotors.append(blade)
@@ -341,6 +343,7 @@ func interior(c:Vector2i):
     _root(hall)
     _buckets[1].clear()
     for obs:Vector4 in hall.walls:_collide(_buckets[1],obs)
+    lintels[1]=hall.tops.duplicate()
     _emitters[1]=hall.lamps.duplicate()
     data.zones[1].rooms=hall.rooms
     set_zone(1);_ink_frame()
@@ -348,7 +351,7 @@ func interior(c:Vector2i):
 func clear_hall():
     if not hall:return
     hall.root.hide();hall.root.queue_free();hall={}
-    _buckets[1].clear();_emitters[1].clear()
+    _buckets[1].clear();_emitters[1].clear();lintels[1].clear()
     set_zone(0);_ink_frame()
 
 func world_beat(clock:float):

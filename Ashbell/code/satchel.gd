@@ -105,6 +105,7 @@ func mitigation() -> float:
 
 func _reward(key:String) -> int:
     if PRIZES.has(key):return PRIZES[key]
+    if key.begins_with("heard/"):return 38
     if key.begins_with("witness/"):return 9
     if key.begins_with("foe"):return 15
     if key.begins_with("first/signal_"):return 12
@@ -156,12 +157,18 @@ func quantity(id:int) -> int:
     if id<12:return int(found.has(id))
     if id==12:return g.vials
     if id<=19:return stores[id-13]
+    if g.land.frontier and id>=20:
+        return [g.atlas.tents.size(),g.atlas.places.size(),g.atlas.chapters.size(),g.atlas.opened.size()][id-20]
     if id==20:return TOOLS.filter(func(k):return g.flags.has(k)).size()
     if id==21:return int(g.flags.has("mandate"))
     if id==22:return int(g.flags.has("ledger"))
     return int(g.flags.has("azure") and not (g.flags.has("savva_done") or g.flags.has("drift")))
 
+const ROAD_ITEMS=[["Костры","Под открытым небом потратьте три искры на костёр. Клавиша K или кнопка на карте."],["Привалы","Отдыхайте у ангелов или своих костров. Вне боя можно перейти к любому открытому привалу через атлас."],["Предания","Семь разных историй о пропавшей заре. Смотрите дневник: в нём можно выбрать направление."],["Атлас дорог","Места появляются в атласе, когда вы к ним подходите. Нажмите на название, чтобы проложить путь."]]
 func details() -> String:
+    if g.land.frontier and item>=20:return ROAD_ITEMS[item-20][1]
+    if g.land.frontier and item==19:return "Отметит на карте ближайший нетронутый ларец в окрестностях. Работает только под открытым небом."
+    if g.land.frontier and item==18:return "Кувшин можно поставить или бросить. Вода гасит огонь. Духи боятся прилива."
     if item==12:return "Вернёт %d здоровья. Флягу можно пополнить у ангела или купить настой у торговца."%int(medicine())
     if item==20:return "Любой набор бесшумно открывает засовы и центральную решётку архива. Не расходуется. Ищите на стойке в трактире или на мельнице."
     if item==22 and g.names.gone("enna"):return "У сигнальной цепи в Палате мер прибейте листы к дверям. Придётся говорить за Энну."
@@ -193,6 +200,7 @@ func train(index:int):
     g.sound.play("bell1",.41,.94)
 
 func use():
+    if g.land.frontier and item>=20:g.menu("journal" if item==22 else "map");return
     if item<0 or item>=20 or quantity(item)<=0:return
     if item<12:
         var remove:=worn(item)
@@ -235,7 +243,7 @@ func use():
                 if e.k!="chest" or e.zone!=0 or g.flags.has(e.id):continue
                 var distance:float=g.pos.distance_squared_to(e.xy)
                 if distance<best:best=distance;place=e.xy
-            if best>=1.0e8:message="В долине не осталось ларцов";return
+            if best>=1.0e8:message="Поблизости не осталось ларцов";return
             g.waypoint=place;g.tracking="custom";g.has_mark=true
             g.toast("Ларец отмечен на карте")
     add(item,-1)

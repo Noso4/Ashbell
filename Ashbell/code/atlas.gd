@@ -1,0 +1,474 @@
+extends RefCounted
+## The travelling simulation. Resident and encounter IDs include the site
+## and layer, not position in an active array. Only choices, wounds, named
+## stones, surveyed places, camps and the player's state need saving.
+const March=preload("res://code/marches.gd")
+const Chart=preload("res://code/strata.gd")
+const KEEP:=["land","entities","entity_by_id","houses","combat","watch","life","names","pact"]
+const START:=Vector2(.0,18.38)
+var g
+var w
+var trail:=preload("res://code/pilgrim.gd").new()
+var desk:=preload("res://code/folio.gd").new()
+var parked:Dictionary={}
+var present:Dictionary={}
+var opened:Dictionary={}
+var walked:Dictionary={}
+var scars:Dictionary={}
+var tents:Dictionary={}
+var places:Dictionary={}
+var chapters:Dictionary={}
+var halls:Dictionary={}
+var under:=""
+var outside:=Vector2.ZERO
+var last_site:=""
+var last_step:=""
+var left_behind:Dictionary={}
+var home:="home"
+var nearest:Dictionary={}
+var camp_serial:=0
+var loss_count:=0
+
+func prepare(owner):
+    g=owner;trail.g=g;desk.g=g
+
+func start(data:Dictionary):
+    # Park Veyra intact. It keeps its own fixed cast and 33 zones. Bind the
+    # same input, camera pipeline, equipment and combat to a fresh simulation.
+    assert(parked.is_empty())
+    g.sound.start();g.sound.offstage()
+    for field in KEEP:parked[field]=g.get(field)
+    parked.land.hide()
+    w=March.new();g.land=w
+    g.screen.add_child(w)
+    w.create(parked.land,g.book.word)
+    w.set_budget(g.swift)
+    w.camera.current=true;g.sound.world=w
+    present.clear();nearest={};trail.reset();desk.clear()
+    g.entities=[];g.entity_by_id={};g.prompt={}
+    g.flags=data.get("flags",{})
+    left_behind=data.get("dropped",{})
+    opened=data.get("opened",{});walked=data.get("walked",{});scars=data.get("scars",{})
+    tents=data.get("tents",{});places=data.get("places",{});chapters=data.get("chapters",{})
+    halls=data.get("halls",{});loss_count=int(data.get("loss",0))
+    camp_serial=int(data.get("camp_serial",0))
+    under=data.get("under","");home=data.get("home","home")
+    last_site="";last_step=""
+    var hero:Dictionary=data.get("hero",{})
+    g.elapsed=hero.get("elapsed",.0);g.clock=g.elapsed
+    g.ash=int(hero.get("ash",4));g.relics=int(hero.get("relics",0));g.power=int(hero.get("power",0))
+    g.vials=int(hero.get("vials",4));g.hp=hero.get("hp",100.);g.mana=hero.get("mana",100.)
+    g.lamp=hero.get("lamp",false);g.low=hero.get("low",false)
+    g.tracking=hero.get("tracking","");g.has_mark=not g.tracking.is_empty()
+    var track:Array=hero.get("waypoint",[0.,0.]);g.waypoint=Vector2(track[0],track[1])
+    w.time_of_day=hero.get("time",14.31)
+    w.bright_sky=g.flags.has("morning_star");w.ebon_sky=g.flags.has("pale_moon")
+    g.bag.restore(hero.get("bag",{}))
+    g.hp=clampf(g.hp,.1,g.max_hp());g.mana=clampf(g.mana,.0,g.max_mana())
+    g.photo=false;g.journal_tab=0;g.note_page=0;g.melody=0
+    g.houses=preload("res://code/dwellings.gd").new();g.houses.prepare(g)
+    g.combat=preload("res://code/battle.gd").new();g.combat.prepare(g)
+    g.pact=preload("res://code/pact.gd").new();g.pact.prepare(g)
+    g.watch=preload("res://code/vigil.gd").new();g.watch.prepare(g)
+    g.names=preload("res://code/names.gd").new();g.names.g=g
+    g.life=preload("res://code/life.gd").new();g.life.prepare(g)
+    var address:=Chart.parse(data.get("address","0.0"))
+    var spawn:Array=data.get("here",[START.x,START.y,.0,.108])
+    var out:Array=data.get("exit",[.0,.0]);outside=Vector2(out[0],out[1])
+    w.centre(address)
+    if under:w.interior(Chart.parse(under))
+    g.pos=Vector2(spawn[0],spawn[1]);g.feet=w.ground(g.pos)
+    _join()
+    g.watch.load_state(data.get("watch",{}))
+    g.life.load_state(data.get("living",{}))
+    _unpack()
+    g.started=true
+    _arrive(g.pos,spawn[2],spawn[3])
+    g.landmark(g.book.headline,"ПЕСОЧНИЦА   ·   "+("ПРОДОЛЖЕНИЕ" if data else "ПОХИЩЕННАЯ ЗАРЯ"))
+    g.tip_timer=0. if data else 16.7
+    g.dirty=false;g.since_save=.0
+    if not data and not g.save_game():g.toast("Мир открыт на этот сеанс. Сохранение недоступно.",4.)
+
+func leave():
+    if not w:return
+    g.sound.offstage();g.combat.cancel();g.pact.speaker={}
+    w.hide();w.queue_free();w=null
+    for field in KEEP:g.set(field,parked[field])
+    parked.clear();present.clear();nearest={};trail.reset();desk.clear()
+    g.land.show();g.land.camera.current=true;g.land.set_budget(g.swift)
+    g.sound.world=g.land
+    g.prompt={};g.started=false;g.lamp=false;g.lamp_fade=.0;g.save_flash=.0
+    g.book.current=-1
+
+func _arrive(p:Vector2,angle:float,tilt:float):
+    g.pad.reset();g.sound.offstage();g.mouse_delta=Vector2.ZERO
+    g.avatar_shift=.0
+    g.pos=p if w.valid(p,.31,false,w.support(p),true) else w.free_spot(p)
+    g.yaw=angle;g.pitch=tilt;g.fade=.66;g.tip_timer=.0;g.toast_time=.0;g.place_time=.0
+    g.arrival_grace=3.03;g.interact_cool=.36;g.prompt={}
+    g._snap_view();g.menu("play");detect()
+    w.world_beat(g.clock);w.atmosphere_update(g.clock,g.lamp_fade)
+
+func _remember(a:Dictionary):
+    var id:String=a.id
+    if a.alive and a.hp>=a.max_hp:scars.erase(id);return
+    var pt:Vector3=g.names.stones[id].spot if not a.alive else a.node.position
+    if a.zone==0:pt-=_shift(a.site.cell)
+    scars[id]=[a.hp,pt.x,pt.y,pt.z]
+
+func store() -> bool:
+    for a in g.names.cast.values():_remember(a)
+    var hero:={"hp":g.hp,"mana":g.mana,"lamp":g.lamp,"vials":g.vials,"elapsed":g.elapsed,"time":w.time_of_day,"bag":g.bag.state(),"power":g.power,"relics":g.relics,"ash":g.ash,"low":g.low,"waypoint":[g.waypoint.x,g.waypoint.y],"tracking":g.tracking if g.has_mark else ""}
+    return g.book.write({"dropped":left_behind,"address":Chart.address(w.origin),"here":[g.pos.x,g.pos.y,g.yaw,g.pitch],"under":under,"exit":[outside.x,outside.y],"hero":hero,"home":home,"flags":g.flags,"watch":g.watch.state(),"living":g.life.state(),"scars":scars,"opened":opened,"walked":walked,"tents":tents,"camp_serial":camp_serial,"places":places,"chapters":chapters,"loss":loss_count,"halls":halls})
+
+func _shift(c:Vector2i) -> Vector3:
+    var d:=Chart.vector(c,w.origin)
+    return Vector3(d.x,.0,d.y)
+
+func _attach(lot:Dictionary):
+    var offset:Vector2=Chart.vector(lot.site.cell,w.origin) if lot.area==0 else Vector2.ZERO
+    var jump:=Vector3(offset.x,0.,offset.y)
+    present[lot.id]=lot
+    for src in lot.items:_prop(src,jump)
+    for src:Dictionary in lot.wicks:
+        var e:=src.duplicate()
+        e.spot+=jump;e.xy=Vector2(e.spot.x,e.spot.z)
+        e.k="wick";e.live=true;e.lit=true;e.wet=.0;e.signal=false
+        e.body=w.thing("fire1",e.spot-Vector3.UP*.45*e.size,e.size,5) if e.flame else w.model("lantern",e.spot-Vector3.UP*.5*e.size,e.size)
+        e.body.rotation.y=e.turn
+        e.ray=w.thing("halo",e.spot,e.size*(3.37 if e.flame else 2.61),14)
+        e.source=Vector4(e.spot.x,e.spot.y,e.spot.z,e.radius)
+        w.lamps[lot.area].append(e);w.wick_index[e.id]=e
+        w.wick(e,not g.flags.has("out/"+e.id))
+    for source:Dictionary in lot.people:
+        var src:=source.duplicate(true)
+        for key in ["route","late"]:
+            for j in range(src[key].size()):src[key][j]+=offset
+        var a:Dictionary=g.watch.enlist(src)
+        g.watch.start_route(a)
+        a.p=w.free_spot(a.p,.238)
+        a.node.position=Vector3(a.p.x,w.ground(a.p),a.p.y)
+        var loss:Array=scars.get(a.id,[]).duplicate()
+        if loss:loss[1]+=offset.x;loss[3]+=offset.y
+        g.names.enlist(a,loss)
+        if a.alive:g.watch.local.append(a);g.watch._pose(a)
+    for src in lot.foes:
+        if g.flags.has(src.id):continue
+        var a:Dictionary=g.combat.enlist(src,src.p+offset)
+        a.book=lot.id
+        g.combat.revive(a)
+    if lot.area==0:
+        for id in tents:
+            if tents[id][0]==lot.site.id:_hearth(id,lot)
+
+func _prop(src:Dictionary,offset:Vector3):
+    var e:=src.duplicate(true)
+    e.spot+=offset;e.xy=Vector2(e.spot.x,e.spot.z)
+    e.node=null;e.ray=null;e.extra=null
+    if not e.model.is_empty():
+        e.node=w.model(e.model,e.spot,e.size)
+        e.node.rotation.y=e.turn
+        if e.k=="chest":
+            var hinge:Vector3=e.spot+Vector3(.0,.585,-.421).rotated(Vector3.UP,e.turn)
+            e.extra=w.model("lid",hinge,e.size)
+            e.extra.rotation.y=e.turn
+        if e.k in ["chest","verse","herb","haven","note"]:
+            var h:=1.07 if e.k in ["verse","haven"] else .49
+            e.ray=w.thing("halo",e.spot+Vector3.UP*h,2.34 if h>1. else 1.29,15 if h>1. else 14)
+    if e.k=="camp":
+        e.extra=w.thing("fire1",e.spot+Vector3.UP*.38,1.28,5)
+        e.ray=w.thing("halo",e.spot+Vector3.UP,2.81,14)
+    g.entities.append(e);g.entity_by_id[e.id]=e
+
+func _drop(key:String):
+    for e:Dictionary in w.wick_index.values():
+        if e.book!=key:continue
+        w.wick_index.erase(e.id);w.lamps[e.zone].erase(e)
+        e.body.queue_free();e.ray.queue_free()
+    for a:Dictionary in g.watch.people.values():
+        if a.book!=key:continue
+        _remember(a)
+        g.watch.people.erase(a.id);g.watch.local.erase(a);g.names.cast.erase(a.id)
+        if g.names.stones.has(a.id):
+            g.names.stones[a.id].node.queue_free();g.names.stones.erase(a.id)
+        if is_same(a,g.names.last):g.names.last={}
+        if is_same(a,g.pact.speaker):g.pact.speaker={}
+        a.node.queue_free();a.shadow.queue_free()
+    for a:Dictionary in g.combat.units.duplicate():
+        if a.book!=key:continue
+        if is_same(a,g.combat.target):g.combat.target={}
+        if is_same(a,g.combat.boss):g.combat.boss={}
+        g.combat.units.erase(a)
+        for m in [a.node,a.halo,a.shadow]:m.queue_free()
+    for e:Dictionary in g.entities.duplicate():
+        if e.book!=key:continue
+        g.entity_by_id.erase(e.id);g.entities.erase(e)
+        for m in [e.node,e.ray,e.extra]:
+            if m:m.queue_free()
+    present.erase(key)
+
+func _empty():
+    g.combat.cancel()
+    for key in present.keys():_drop(key)
+    g.prompt={};nearest={};last_site="";last_step=""
+    g.pact.speaker={};trail.focus={}
+
+func _join():
+    var active:Array=[w.hall] if w.zone==1 else w.homes
+    var keep:={}
+    for lot in active:keep[lot.id]=true
+    for key in present.keys():
+        if not keep.has(key):_drop(key)
+    for lot in active:
+        if not present.has(lot.id):_attach(lot)
+    sync()
+
+func sync():
+    g.prompt={}
+    for e in g.entities:
+        var seen:bool=g.flags.has(e.id)
+        e.active=not seen or e.k not in ["herb","chest"]
+        e.visible=e.active or e.k!="herb"
+        if e.node:e.node.visible=e.visible
+        if e.ray:e.ray.visible=not seen or e.k in ["camp","haven"]
+        if e.k=="chest":e.extra.rotation.x=-1.84 if seen else 0.
+        if e.k=="verse" and seen:e.name="Перечитать предание"
+    _fires()
+
+func _fires():
+    if w.zone!=0:return
+    var lamps:Array=w._emitters[0]
+    while lamps and is_equal_approx(lamps[-1].w,8.712):lamps.pop_back()
+    for e in g.entities:
+        if e.k=="camp":lamps.append(Vector4(e.spot.x,e.spot.y+1.,e.spot.z,8.712))
+    w._page_dirty=true
+
+# Slide every transient in exactly the same frame, including combat in
+# progress. No teleport, save, reload, velocity reset or camera resnap here.
+func _slide(next:Vector2i):
+    var delta:=Chart.vector(w.origin,next)
+    var jump:=Vector3(delta.x,.0,delta.y)
+    for key in present.keys():
+        if w._edge(present[key].site.cell-next)>1:_drop(key)
+    g.pos+=delta;g.waypoint+=delta
+    for unit in g.watch.people.values():
+        unit.p+=delta;unit.memory+=delta
+        for route in [unit.day,unit.night,unit.waypoints]:
+            for i in range(route.size()):route[i]+=delta
+        unit.path=unit.night if g.watch.late else unit.day
+        unit.node.position+=jump;unit.shadow.position+=jump
+    for a in g.combat.units:
+        for key in ["home","p","memory","mark","last_goal"]:a[key]+=delta
+        for i in range(a.detour.size()):a.detour[i]+=delta
+        for m in [a.node,a.halo,a.shadow]:m.position+=jump
+    for e in g.entities+g.names.stones.values():
+        e.spot+=jump;e.xy+=delta
+        for m in [e.node,e.get("ray"),e.get("extra")]:
+            if m:m.position+=jump
+    for light in w.wick_index.values():
+        light.spot+=jump;light.xy+=delta
+        light.body.position+=jump;light.ray.position+=jump
+        light.source+=Vector4(delta.x,.0,delta.y,.0)
+    for b in g.combat.orbs:b.at+=jump;b.node.position+=jump;b.halo.position+=jump
+    for b in g.combat.sparks:b.node.position+=jump
+    for b in g.combat.waves+g.combat.circles:b.at+=delta;b.mesh.position+=jump
+    for q in g.houses.chips:q.m.position+=jump
+    g.life.last_noise+=delta
+    for e in g.life.cargo.values():
+        if e.zone==0 and not e.spent:
+            e.spot+=jump;e.xy+=delta
+            for m in [e.node,e.ray,e.shadow,e.flare]:
+                if m:m.position+=jump
+    for b in g.life.thrown:
+        b.p+=jump;b.last+=delta
+        if not b.item:b.node.position+=jump
+    for p in g.life.pools:
+        if p.zone!=0:continue
+        p.spot+=jump;p.node.position+=jump
+        for m in p.particles:m.position+=jump
+    for v in g.sound.sources:
+        if v.playing:v.position+=jump
+    w.centre(next)
+    g.life.rebuild();_join();_unpack()
+    g.dirty=true
+
+func advance():
+    if w.zone:return
+    if absf(g.pos.x)>52. or absf(g.pos.y)>52.:
+        _slide(w.origin+Chart.offset(g.pos))
+    else:w.look_ahead()
+
+func detect():
+    var best:=1.44
+    g.prompt={}
+    for e in g.entities:
+        if not e.active or e.xy.distance_squared_to(g.pos)>12.25:continue
+        var hand:bool=e.k in ["herb","chest","camp","note"]
+        var high:float=.694 if e.k=="chest" else (.39 if hand else 1.31)
+        var aim:Vector3=e.spot+Vector3.UP*high
+        var score:float=g.life._reach(aim,2.96 if hand else 3.43,.31,.5)
+        if score<best:best=score;g.prompt=e
+    g.prompt=g.names.offer(g.life.offer(g.prompt))
+    if w.zone==1:
+        if w.hall.links:
+            var room:=Vector2i(roundi(g.pos.x/12.),roundi(g.pos.y/12.))
+            var key:=Chart.address(room)
+            if not halls.has(under):halls[under]={}
+            if not halls[under].has(key):halls[under][key]=true;g.dirty=true
+        return
+    var off:=Chart.offset(g.pos)
+    var local:Vector2=g.pos-Vector2(off)*96.
+    var plot:Dictionary=w.chunks[w.origin+off].site
+    var id:String=plot.id
+    if last_step!=id:
+        last_step=id
+        if not walked.has(id):walked[id]=true;g.dirty=true
+    if local.distance_to(plot.p)<maxf(13.,plot.pad+5.3):
+        nearest=plot
+        if not opened.has(id):
+            opened[id]=true;g.flags["seen_"+id]=true
+            g.dirty=true;g.sound.play("found",.41,.87)
+            if id!="0.0":g.landmark(plot.title,Chart.BIOMES[plot.bio])
+        last_site=id
+    if g.has_mark and g.pos.distance_squared_to(g.waypoint)<12.25:
+        clear_marker();g.toast("Вы на месте")
+
+func clear_marker():
+    g.has_mark=false;g.tracking="";g.dirty=true
+
+func mark(p:Vector2,label:String):
+    g.has_mark=true;g.waypoint=p;g.tracking=label;g.dirty=true
+    g.menu("play");g.toast("Отмечено: "+label)
+
+# One reserve vessel of each sort. Save a placed vessel by layer and site
+# rather than duplicating it on every visit to an inn at the same local x,z.
+func _pack():
+    for e in g.life.cargo.values():
+        if not g.life.loose(e):continue
+        var off:=Chart.offset(e.xy) if not under else Vector2i.ZERO
+        var where:String=under if under else Chart.address(w.origin+off)
+        var local:Vector2=e.xy-Vector2(off)*96.
+        left_behind[e.id]=[w.zone,where,local.x,e.spot.y,local.y]
+        e.spent=true;g.life._show(e,false)
+
+func _unpack():
+    for id in left_behind.keys():
+        var e:Dictionary=g.life.cargo[id]
+        if not e.spent or g.flags.has("gone/"+id):left_behind.erase(id);continue
+        var row:Array=left_behind[id]
+        if w.zone!=int(row[0]):continue
+        if under and row[1]!=under:continue
+        var offset:=Vector2.ZERO if under else Chart.vector(Chart.parse(row[1]),w.origin)
+        if offset.length_squared()>148.*148.:continue
+        e.spent=false;e.wet=.0;e.hot=.0
+        g.life._at(e,w.zone,Vector3(row[2]+offset.x,row[3],row[4]+offset.y))
+        g.life._show(e,true)
+        if not g.life.nearby.has(e):g.life.nearby.append(e)
+        left_behind.erase(id)
+
+func _discard_ephemera():
+    # Only transient effects expire on a change of floor, not possessions.
+    for p in g.life.pools:g.life._erase_pool(p)
+    g.life.pools.clear();_unpack()
+    g.life.arrive();g.watch.arrive();g.combat.cancel()
+
+func cross(entry:Dictionary):
+    var back:bool=w.zone!=0
+    _pack();_empty();g.low=false
+    if back:
+        w.clear_hall();under=""
+        g.pos=outside
+    else:
+        var plot:Dictionary=entry.site
+        under=plot.id
+        outside=entry.xy+Vector2.DOWN*1.86
+        w.interior(plot.cell)
+        g.pos=w.hall.landing
+        g.flags["entered_"+under]=true
+    _join();_discard_ephemera()
+    _arrive(g.pos,PI if back else .0,.032)
+    if back:g.landmark(entry.site.title,Chart.BIOMES[entry.site.bio])
+    else:g.landmark(entry.target,"ПОД ЗЕМЛЁЙ" if w.hall.links else entry.site.title.to_upper())
+    g.sound.play("travel",.5);g.save_game()
+
+func action_allowed() -> bool:
+    return g.combat.danger<=.0 and not g.watch.hunting and g.landed and not g.life.thrown
+
+func interact(e:Dictionary):
+    if not e:return
+    if e.k in ["entry","escape","haven","camp","verse"] and not action_allowed():
+        g.toast("Нужен привал вне боя и погони.");return
+    match e.k:
+        "entry","escape":cross(e)
+        "verse","note","haven","camp","relic":trail.read(e)
+        "chest":
+            if g.flags.has(e.id):return
+            g.flags[e.id]=true;g.ash+=3;g.dirty=true
+            var extra:=""
+            if not g.bag.found.has(e.loot):
+                g.bag.found.append(e.loot);extra="   ·   "+g.bag.ITEMS[e.loot][0]
+            g.bag.settle();sync();g.sound.play("found",.54)
+            g.toast("Ларец   ·   Искры +3"+extra,3.17)
+        "herb":
+            if g.flags.has(e.id):return
+            g.flags[e.id]=true;g.dirty=true;sync();g.sound.play("found",.39)
+            if g.vials<g.capacity():g.vials+=1;g.toast("Звездоцвет   ·   Настой +1")
+            else:g.bag.add(15);g.toast("Звездоцвет в сумке")
+        _:
+            if e.has("live"):g.life.interact(e)
+
+func _hearth(id:String,lot:Dictionary):
+    var a:Array=tents[id]
+    var p:=Vector2(a[1],a[2])
+    var h:=Chart.sample(lot.field,p)
+    var src:={"id":id,"k":"camp","name":"Привал · "+str(a[3]),"spot":Vector3(p.x,h,p.y),"model":"pit","size":.81,"turn":.0,"zone":0,"site":lot.site,"book":lot.id}
+    _prop(src,_shift(lot.site.cell))
+
+func make_camp():
+    g.menu("play")
+    if not action_allowed() or w.zone or g.swimming or g.ash<3:
+        g.toast("Костёр: 3 искры, суша, открытое небо и тишина.");return
+    var p:Vector2=g.pos+g.forward()*1.79
+    if not w.valid(p,.71) or w.ground(p)<.45 or not w.can_see(g.pos,p):
+        g.toast("Здесь не развести огонь. Выберите сухую поляну.");return
+    for d in Chart.CARDINAL:
+        if absf(w.ground(p+Vector2(d)*.75)-w.ground(p))>.256:
+            g.toast("Костру нужна ровная площадка");return
+    for e in g.entities:
+        if e.xy.distance_to(p)<(8. if e.k=="camp" else 2.14):
+            g.toast("Слишком близко. Отойдите чуть дальше.");return
+    var off:=Chart.offset(p)
+    var lot:Dictionary=w.chunks[w.origin+off]
+    var local:=p-Vector2(off)*96.
+    g.ash-=3;camp_serial+=1
+    var key:="camp"+str(camp_serial)
+    tents[key]=[lot.site.id,local.x,local.y,"Костёр №"+str(camp_serial)]
+    _hearth(key,lot);sync();bind(g.entity_by_id[key]);g.sound.play("found",.51)
+    g.save_game();g.toast("Костёр отмечен на карте. Здесь можно возродиться.",3.74)
+
+func bind(e:Dictionary):
+    if w.zone:return
+    home=e.id
+    var p:Vector2=g.pos-Chart.vector(e.site.cell,w.origin)
+    var label:String=tents[e.id][3] if tents.has(e.id) else e.site.title
+    places[home]=[e.site.id,p.x,p.y,label]
+    g.flags["rest_"+home]=true;g.dirty=true
+
+func travel(id:String,fallen:=false):
+    if not fallen and (not action_allowed() or w.zone or not places.has(id)):
+        g.toast("Переходы доступны на поверхности вне боя.");g.menu("play");return
+    var row:Array=places.get(id,["0.0",START.x,START.y,"Начало дороги"])
+    _pack();_empty();w.clear_hall();under=""
+    g.sound.offstage();g.low=false
+    var cell:=Chart.parse(row[0])
+    g.waypoint+=Chart.vector(w.origin,cell)
+    w.centre(cell);g.pos=Vector2(row[1],row[2])
+    if fallen:
+        g.watch.clear_record();loss_count+=1
+        g.life.wet_time=.0;g.life.oil_time=.0
+    home=id
+    _join();_discard_ephemera()
+    g.vials=g.capacity();g.hp=g.max_hp();g.mana=g.max_mana()
+    _arrive(g.pos,.0,.04)
+    g.landmark(row[3],"СВЕТ ВЕРНУЛСЯ" if fallen else "ПЕРЕХОД")
+    g.sound.play("travel",.54);g.save_game()
