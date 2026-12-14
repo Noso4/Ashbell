@@ -148,5 +148,35 @@ def noise_l(cut, x, y, i):
     return np.sin(x * 3 + y * 4 + i * 0.73) * 0.33 + np.sin(x * 5 - y * 2 - i) * 0.2
 
 
+def zenith():
+    # Separate square exposure for the upper hemisphere, where cylindrical
+    # azimuth and its derivatives become singular. R: day, G: ice, B: storm.
+    from scipy.ndimage import gaussian_filter
+    g = np.random.default_rng(4195)
+    z, x = np.indices((512,512),dtype=float)
+    def cloud(a,b):
+        data=gaussian_filter(g.normal(size=z.shape),(a,b),mode='reflect')
+        return data / data.std()
+    warp=cloud(12,18)*6.1+cloud(3,5)*2.41+cloud(.72,1.1)*1.18
+    ice=cloud(2,25)*.7+cloud(1.,6)*.41+cloud(21,34)*.61
+    bank=np.zeros_like(z)
+    for cx,cz in [(176,121),(371,304),(90,317),(340,83),(145,451)]:
+        for _ in range(21):
+            ox,oz=g.normal(0,32),g.normal(0,16)
+            w=g.uniform(12,45);h=w*g.uniform(.58,1.07)
+            a=(x-cx-ox+warp*.56)/w
+            b=(z-cz-oz+warp)/h
+            mask=np.hypot(a,b)<1.
+            ink=.42-.32*b+.14*a+.037*warp+.041*ice
+            bank=np.where(mask,np.maximum(np.clip(ink,.181,.99),bank*.84),bank)
+    # The band bends over the zenith, with a dark break for stars.
+    arc=np.abs(z+warp-203-.31*(x-200)-42.*np.sin(.015*x))
+    eclipse=np.clip(.12+.51*np.exp(-arc/68)+.102*cloud(19,41)+.059*ice+.113*bank,0,1)
+    silk=ramp(.92,1.91,ice)
+    t=np.stack([bank,silk,eclipse],-1)
+    Image.fromarray(np.uint8(np.rint(t*25)*10)).save(art/'zenith.png',optimize=True)
+
+
 if __name__ == "__main__":
     paint()
+    zenith()

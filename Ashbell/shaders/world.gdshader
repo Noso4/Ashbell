@@ -14,7 +14,8 @@ varying float dye;
 uniform float span;
 uniform vec4 cycle;
 uniform vec4 shine; // lantern, ward, cast, sundown
-uniform vec4 lights[8]; // xyz position, signed radius (gold or cyan)
+uniform sampler2D torches : filter_nearest,repeat_disable; // local light lists
+uniform sampler2D wash : filter_nearest_mipmap,repeat_enable;
 uniform vec4 motes[3];
 
 varying vec3 world;
@@ -45,6 +46,23 @@ void vertex(){
     meta=UV2;
     normal_plane=vec2(0.);
     stipple=1.;
+    if(mode==22){
+        float tile_id=floor(INSTANCE_CUSTOM.r*64.+.49);
+        vec3 root=MODEL_MATRIX[3].xyz;
+        spread=seed(floor(root.xz*9.));
+        center=1.-UV.y;
+        meta=vec2(INSTANCE_CUSTOM.g,spread);
+        float spin=(spread-.5)*1.852;
+        vec2 side=normalize(INV_VIEW_MATRIX[0].xz);
+        side=side*cos(spin)+vec2(side.y,-side.x)*sin(spin);
+        vec2 dx=side*length(MODEL_MATRIX[0].xz)*(UV.x-.5);
+        p.xz=root.xz+dx;
+        p.y=root.y+MODEL_MATRIX[1].y*center+dot(dx,INSTANCE_CUSTOM.ba-.5);
+        float gust=sin(floor(cycle.x*9.)*.19+p.x*.638+p.z*.48+spread*.43);
+        p.xz+=vec2(.061,.023)*gust*center*center;
+        VERTEX=p;
+        UV=(vec2(mod(tile_id,8.),floor(tile_id*.125))+mix(vec2(.016,.018),vec2(.984,.982),UV))/vec2(8.,6.);
+    }
     if(mode==16){
         if(cycle.w<.5){
             float dist=tier_scale*distance(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
@@ -107,38 +125,66 @@ void fragment(){
     float emit=0.;
     float t=cycle.x;
     vec4 base=vec4(1.);
+    // An ordered screen door at the *ink* resolution. All overlapping
+    // blades share a rank: looking out of a bush never piles up opacity.
+    if((mode==16 && meta.x>.5) || mode==6 || mode==22){
+        vec2 xy=floor(FRAGCOORD.xy/(VIEWPORT_SIZE.x>600.?2.:1.));
+        vec4 a=vec4(mod(xy,2.),mod(floor(xy*.5),2.));
+        float rank=(8.*abs(a.x-a.y)+4.*a.y+2.*abs(a.z-a.w)+a.w+.5)/16.;
+        float coverage=.124+.876*smoothstep(.09,mode==16?1.63:1.07,dist);
+        if(mode==22)coverage*=1.-smoothstep(16.,32.,dist*tier_scale+spread*3.);
+        if(rank>=coverage)discard;
+    }
     float speckle=seed(floor(world.xz*7.));
     if(mode==0){
-        vec3 data=texture(field,clamp(world.xz/span+.5,vec2(0.),vec2(1.))).rgb;
-        float dry=data.b+speckle*.045;
-        float id=0.;
-        if(dry>.38){id=9.;}
-        if(dry>.583){id=10.;}
-        if(dry<.37&&data.g<.69){id=12.;}
-        if(world.y<.54||meta.y>speckle*.66+.1){id=11.;}
-        bool path=data.r>.16+.56*speckle;
-        if(path){id=dry<.46?1.:13.;}
+        // Paint in world coordinates. Broad islands of hue under short, broken
+        // marks; only narrow patches of paving survive through the packed earth.
+        vec3 broad=texture(wash,world.xz*.029).rgb;
+        vec2 offset=(texture(wash,world.xz*.136).gr-.5)*1.22;
+        vec3 data=texture(field,clamp((world.xz+offset)/span+.5,vec2(0.),vec2(1.))).rgb;
+        vec2 plane=mat2(vec2(.837,.546),vec2(-.546,.837))*world.xz;
+        vec3 stroke=texture(wash,plane*.0617).rgb;
+        float cuts=floor((.57*stroke.r+.28*broad.g+.15*stroke.g)*8.)*.125;
+        float dirt=.47*cuts+.288*broad.r+.242*stroke.g;
+        float sunpatch=broad.r*.52+stroke.g*.32+cuts*.16;
+        float warm=data.b+.11*(stroke.r-.5);
+        float edge=data.r+stroke.g*.312+.23*stroke.r+speckle*.095;
         bool harbor=world.x< -132. && world.z>51. && world.z<112.;
-        if(harbor){id=path?63.:13.;}
-        base=tile(id,UV*vec2(1.,1.08)+vec2(floor(UV.y*1.08)*.183,0.));
-        vec3 patchwork=texture(brush,world.xz*.202).rgb;
-        if(path){
-            // Earth showing through broken cobbles and islands of warm grit.
-            float erosion=smoothstep(.52,.80,patchwork.b+.08*speckle+.25*(1.-data.r));
-            vec3 dirt=tile(dry<.46?9.:10.,UV*.71).rgb;
-            dirt=mix(dirt,vec3(.64,.514,.32),.48);
-            base.rgb=mix(base.rgb,dirt,erosion*.71);
-            base.rgb*=.88+.248*patchwork.r;
-            if(!harbor && data.r<.68 && patchwork.g>.46){base.rgb=mix(base.rgb,tile(0.,UV).rgb,.66);}
-        }else if(id==0.||id==12.){
-            base.rgb=mix(base.rgb,vec3(.49,.613,.197),smoothstep(.33,.79,patchwork.r)*.443);
+        bool path=edge>.712;
+        vec3 sod=mix(vec3(.087,.202,.151),vec3(.251,.397,.168),smoothstep(.225,.565,cuts));
+        sod=mix(sod,vec3(.439,.518,.191),smoothstep(.49,.817,sunpatch));
+        sod=mix(sod,vec3(.134,.258,.21),.62*(1.-smoothstep(.34,.72,data.g)));
+        vec3 stubble=mix(vec3(.298,.185,.137),vec3(.676,.496,.213),cuts);
+        sod=mix(sod,stubble,smoothstep(.343,.677,warm));
+        vec3 soil=mix(vec3(.256,.124,.167),vec3(.581,.286,.221),smoothstep(.224,.644,dirt));
+        soil=mix(soil,vec3(.711,.447,.299),smoothstep(.574,.751,dirt));
+        vec3 paint=mix(sod,soil,(1.-smoothstep(.196,.296,broad.r+.134*(stroke.r-.42)))*.91);
+        float beach=1.-smoothstep(.14,.72,world.y+stroke.g*.227);
+        paint=mix(paint,mix(vec3(.151,.147,.185),vec3(.61,.414,.305),dirt),beach);
+        if(path || harbor){
+            bool village=abs(world.x)<27. && world.z>48. && world.z<103.;
+            float slab=harbor?.94:(village?.61:.22);
+            vec3 paving=tile(harbor?63.:(warm>.42?13.:1.),UV*.87+vec2(stroke.r*.036,broad.r*.043)).rgb;
+            float broken=smoothstep(.44,.59,stroke.r*.352+broad.r*.3+data.r*.298+.166*(broad.g-.5));
+            vec3 paving_tint=paving*vec3(.94,.874,.881);
+            vec3 road=mix(soil,paving_tint,slab*broken);
+            if(stroke.b>.15 && broad.g>.407)road=mix(road,vec3(.794,.657,.49)*stroke.b,.54);
+            if(!harbor && edge<1.13 && broad.g+.24*stroke.g>.674)road=mix(road,sod,.72);
+            float seam=harbor?1.:smoothstep(.711,.96,edge+stroke.b*.08);
+            paint=mix(paint,road,seam);
+        }else if(stroke.b>.31 && broad.r<.314){
+            paint=mix(paint,vec3(.624,.446,.315)*stroke.b,.6);
         }
-        if(id==9.)base.rgb*=vec3(.98,.89,.98);
-        if(id==1.)base.rgb*=vec3(.968,.886,.906);
-        if(id==0.)base.rgb*=vec3(.8,1.13,.967);
-        float fleck=seed(floor(world.xz*.77));
-        lightness=meta.x*(.569+.467*smoothstep(.264,.96,data.g))*(.962+.075*fleck);
-        lightness*=.68+.34*smoothstep(-.18,.52,world.y);
+        base.rgb=paint*(.925+.153*floor(5.*stroke.g+.33)/5.);
+        // Stencilled canopy shade instead of a plastic gradient on each triangle.
+        float shade=clamp(data.g+.21*(stroke.r-.5)+.27*(broad.g-.53),.0,1.);
+        lightness=(.69+.36*smoothstep(.41,.89,shade))*(.94+meta.x*.069);
+        lightness*=.71+.31*smoothstep(-.18,.52,world.y);
+    }else if(mode==22){
+        base=texture(figures,UV);
+        if(base.a<.43)discard;
+        base.rgb*=vec3(.832,1.,.973);
+        lightness=(.61+.424*smoothstep(.37,.913,meta.x))*(.773+.241*smoothstep(.12,.64,center)+.071*meta.y);
     }else if(mode==1){
         float k=floor(meta.x+.1);
         base=tile(k,UV);
@@ -242,7 +288,7 @@ void fragment(){
         if(mode==6){
             lightness=mix(.88,1.08,spread)*(.77+.28*smoothstep(.0,.33,center));
         }
-        if(mode==5)emit=1.;
+        if(mode==5)emit=1.-smoothstep(56.,112.,dist);
         if(mode==2){
             if(base.r>.92&&base.g>.43)emit=.86;
             if(base.b>.83&&base.g>.72)emit=.54;
@@ -273,14 +319,33 @@ void fragment(){
         if(room>4.5)amb=mix(vec3(.387,.364,.52),vec3(.181,.155,.346),night);
     }
     vec3 lux=vec3(0.);
-    if(dist<46.){
-        for(int i=0;i<8;i++){
-            vec4 light=lights[i];
-            vec3 delta=light.xyz-world;
-            float k=max(0.,1.-length(delta)/max(.001,abs(light.w)));
-            vec3 tone=light.w<0.?vec3(.34,1.16,1.38):vec3(2.562,1.219,.398);
+    vec3 bounce=vec3(0.);
+    bool reflect_floor=(mode==0&&night>.03&&dist<50.) || (room>.5 && world.y<.04 && mode==1 && (meta.x==30.||meta.x==29.||meta.x==25.));
+    if(dist<130.){
+        ivec2 bin=ivec2(clamp(floor((world.xz+216.)/6.),vec2(0.),vec2(71.)));
+        bin.x*=21;
+        int count=int(texelFetch(torches,bin,0).r);
+        // Every pixel sees its own bin of lights. No nearest-eight eviction
+        // at the camera; the far attenuation runs over a full 64 metres.
+        for(int i=1;i<=20;i++){
+            if(i>count)break;
+            vec4 flame=texelFetch(torches,bin+ivec2(i,0),0);
+            vec3 delta=flame.xyz-world;
+            float radius=abs(flame.w);
+            if(dot(delta,delta)>radius*radius*1.24)continue;
+            float r=flame.x+flame.z;
+            float flicker=1.+.033*sin(t*7.+r)+.026*cos(r*.68+t*10.8)+.017*sin(t*19.5+r*1.81);
+            float k=max(0.,1.-length(delta)/max(.001,radius*flicker));
+            vec3 tone=flame.w<0.?vec3(.34,1.16,1.38):vec3(2.562,1.219,.398);
             lux+=tone*k*k;
+            if(reflect_floor){
+                vec3 ray=vec3(flame.x,world.y*2.-flame.y,flame.z)-CAMERA_POSITION_WORLD;
+                float diff=length(ray.xz*(CAMERA_POSITION_WORLD.y-world.y)/max(.12,-ray.y)+CAMERA_POSITION_WORLD.xz-world.xz);
+                float b=max(.0,1.-diff/3.49);
+                bounce+=b*b*smoothstep(.0,.24,k)*(flame.w>0.?vec3(.872,.263,.127):vec3(.11,.43,.51));
+            }
         }
+        lux*=1.-smoothstep(66.,130.,dist);
         if(room<.5)lux*=min(1.3,.26+1.03*night+.61*gloom);
         else lux*=(room>4.5?.795:1.12);
         for(int i=0;i<3;i++){
@@ -295,7 +360,7 @@ void fragment(){
     // Cel-lit texture ramps; the palette and contours live in the texels themselves.
     float ramp=floor(lightness*9.+.44)/9.;
     // Separate the sunlit side into gold leaf, lilac half-light and blue ink.
-    if(room<.5 && (mode==0 || mode==1 || mode==6 || mode==16 || mode==17)){
+    if(room<.5 && (mode==0 || mode==1 || mode==6 || mode==16 || mode==17 || mode==22)){
         float k=smoothstep(.49,1.07,ramp);
         amb*=mix(vec3(.593,.606,.831),vec3(1.075,1.023,1.02),k);
         if(mode==1 && (meta.x<16.||meta.x>22.)){
@@ -310,21 +375,11 @@ void fragment(){
         lux=min(vec3(.44,.45,.51),lux*.49);
     }
     vec3 shadow_tint=vec3(.018,.013,.048)*max(.0,1.14-ramp);
-    vec3 color=reflectance*(ramp*amb+floor(lux*12.+.43)/12.)+clamp(lux-.33,vec3(0.),vec3(3.))*.038+shadow_tint;
-    if((room>.5 && world.y<.04 && mode==1 && (meta.x==30.||meta.x==29.||meta.x==25.)) || (mode==0 && night>.12 && dist<32.)){
-        // Staggered strokes of reflected fire painted into wet flagstones.
+    vec3 color=reflectance*(ramp*amb+mix(lux,floor(lux*17.+.5)/17.,.27))+clamp(lux-.33,vec3(0.),vec3(3.))*.038+shadow_tint;
+    if(reflect_floor){
         vec3 inlay=texture(brush,world.xz*vec2(.144,.51)).rgb;
         float wet=smoothstep(.46,.73,inlay.g+.27*inlay.b);
-        vec3 bounce=vec3(.0);
-        for(int i=0;i<8;i++){
-            vec4 flame=lights[i];
-            if(abs(flame.w)<.001)continue;
-            vec3 ray=vec3(flame.x,world.y*2.-flame.y,flame.z)-CAMERA_POSITION_WORLD;
-            float diff=length(ray.xz*(CAMERA_POSITION_WORLD.y-world.y)/max(.12,-ray.y)+CAMERA_POSITION_WORLD.xz-world.xz);
-            float k=max(.0,1.-diff/3.49);
-            bounce+=k*k*(flame.w>0.?vec3(.872,.263,.127):vec3(.11,.43,.51));
-        }
-        color+=wet*(lux*.061+bounce*inlay.r*.77)*(room>.5?.74:night);
+        color+=wet*(lux*.061+bounce*inlay.r*.77)*(room>.5?.74:night*(1.-smoothstep(26.,50.,dist)));
     }
     color=mix(color,max(color,base.rgb*1.09),emit);
     vec3 haze=mix(vec3(.743,.599,.723),vec3(.166,.158,.381),night);

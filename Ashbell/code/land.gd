@@ -41,7 +41,6 @@ var sun := 0.0
 var night := 0.0
 var curse := 0.0
 var victory := false
-var near_lights := PackedVector4Array()
 var flare_sources := PackedVector4Array()
 var _last_camera := Vector3(999,999,999)
 var _closest := []
@@ -105,7 +104,6 @@ func create_world() -> void:
     field_sample=FIELD.get_image()
     field_sample.resize(864,864,Image.INTERPOLATE_BILINEAR)
     for i in range(levels.size()):lamps.append([])
-    near_lights.resize(8)
     flare_sources.resize(3)
     add_child(camera)
     camera.current=true
@@ -116,6 +114,7 @@ func create_world() -> void:
     atmosphere.shader=HEAVEN
     atmosphere.set_shader_parameter("heavens",preload("res://art/heavens.png"))
     atmosphere.set_shader_parameter("storm",preload("res://art/storm.png"))
+    atmosphere.set_shader_parameter("zenith",preload("res://art/zenith.png"))
     env.background_mode=Environment.BG_SKY
     env.sky=Sky.new()
     env.sky.process_mode=Sky.PROCESS_MODE_REALTIME
@@ -136,6 +135,7 @@ func create_world() -> void:
     _unpack_world()
     _unpack_objects()
     _grow()
+    _sow()
     _hang_lights()
     set_zone(0)
 
@@ -167,6 +167,7 @@ func _hang_lights():
 
 func wick(e:Dictionary,on:bool):
     if e.lit==on:return
+    _page_dirty=true
     e.lit=on
     e.ray.visible=on
     if e.signal:
@@ -201,13 +202,15 @@ func material(kind:int) -> ShaderMaterial:
     else:
         mat.shader=GROUND
         mat.set_shader_parameter("dyed",kind==21)
-        if kind==16:mat.set_shader_parameter("tier_scale",1.68 if swift else 1.)
+        if kind in [16,22]:mat.set_shader_parameter("tier_scale",1.68 if swift else 1.)
+        mat.set_shader_parameter("wash",preload("res://art/washes.png"))
         mat.set_shader_parameter("tiles",TILES)
         mat.set_shader_parameter("brush",preload("res://art/marks.png"))
         mat.set_shader_parameter("leafinks",preload("res://art/leafinks.png"))
         mat.set_shader_parameter("field",FIELD)
         mat.set_shader_parameter("span",2.*HALF)
         mat.set_shader_parameter("figures",citizens if kind==21 else (players_tex if kind in [18,19,20] else CUTOUTS))
+        if kind==22:mat.set_shader_parameter("figures",preload("res://art/tufts.png"))
     mat.set_shader_parameter("mode",8 if kind==21 else (kind-10 if kind in [18,19,20] else kind))
     surface[kind]=mat
     return mat
@@ -261,7 +264,9 @@ var swift:=false
 func set_budget(reduced:bool):
     swift=reduced
     last_lens=-1.
-    if surface.has(16):surface[16].set_shader_parameter("tier_scale",1.68 if swift else 1.)
+    for key in [16,22]:
+        if surface.has(key):surface[key].set_shader_parameter("tier_scale",1.68 if swift else 1.)
+    for patch in blades:patch.visibility_range_end=36. if swift else 53.
 
 # Terrain triangles use the same NW/SE split as _base_ground. Rebuild just
 # their shared indices and grid coordinates locally; no second copy of heights.
@@ -337,7 +342,7 @@ func _unpack_world() -> void:
             obj.material_override=material(1)
             rotors.append(obj)
         else: obj.material_override=material(kind)
-        if limit>0: obj.visibility_range_end=limit+13.
+        if limit>0: obj.visibility_range_end=maxf(limit+13.,141. if kind in [4,5] else .0)
         if kind>1: obj.extra_cull_margin=13.0 if limit>=121 else 4.0
         levels[id].add_child(obj)
     assert(k==buf.size())
@@ -520,7 +525,7 @@ func thing(key:String,pt:Vector3,height:float=1.,kind:int=8,id:int=-1) -> MeshIn
     m.scale=Vector3.ONE*height
     m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     m.extra_cull_margin=1.5+height
-    m.visibility_range_end=88. if key.begins_with("bird") else 57.
+    m.visibility_range_end=88. if key.begins_with("bird") else (126. if key in ["halo","fire0"] else 57.)
     levels[zone if id<0 else id].add_child(m)
     return m
 
@@ -530,6 +535,42 @@ var thickets:Dictionary={}
 var last_eye:=Vector3(1e4,1e4,1e4)
 var last_gaze:=Vector3.ZERO
 var last_lens:=-1.
+# SOD1 contains little-endian MultiMesh buffers, grouped into 18 m clumps.
+# A clump is rooted at both ends on the same surface used for walking.
+var blades:=[]
+var sward_count:=0
+func _sow():
+    var file:=FileAccess.get_file_as_bytes('res://world/sward.dat')
+    var bytes:=file.slice(4).decompress(file.decode_u32(0),FileAccess.COMPRESSION_ZSTD)
+    assert(bytes.slice(0,4).get_string_from_ascii()=='SOD1')
+    var corners:=PackedVector3Array([Vector3(-.5,1,0),Vector3(.5,1,0),Vector3(.5,0,0),Vector3(-.5,0,0)])
+    var uvs:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
+    var brushstroke:=_make_mesh(corners,uvs,uvs)
+    var offset:=4
+    while offset<bytes.size():
+        var count:=bytes.decode_u32(offset)
+        var x:=bytes.decode_float(offset+4)
+        var z:=bytes.decode_float(offset+8)
+        offset+=12
+        var patch:=MultiMesh.new()
+        patch.transform_format=MultiMesh.TRANSFORM_3D
+        patch.use_custom_data=true
+        patch.mesh=brushstroke
+        patch.instance_count=count
+        patch.buffer=bytes.slice(offset,offset+count*64).to_float32_array()
+        offset+=count*64
+        sward_count+=count
+        var obj:=MultiMeshInstance3D.new()
+        obj.multimesh=patch
+        obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        obj.material_override=material(22)
+        var mid:=_base_ground(Vector2(x+9.,z+9.))
+        obj.custom_aabb=AABB(Vector3(x-1.,mid-11.,z-1.),Vector3(20.,23.,20.))
+        obj.visibility_range_end=36. if swift else 53.
+        blades.append(obj)
+        levels[0].add_child(obj)
+    assert(offset==bytes.size())
+
 func _grow():
     for key in thickets:
         var grove:Dictionary=thickets[key]
@@ -606,6 +647,7 @@ func set_zone(id:int):
     zone=id
     decks=data.zones[id].get("decks",[])
     active_lamps=lamps[id]
+    _page_dirty=true
     cargo.clear()
     shutters.clear()
     transient_lights.clear()
@@ -709,23 +751,53 @@ func move(p:Vector2,velocity:Vector2,r:float=.31,feet:float=-999.) -> Vector2:
             if valid(tz,r,false,feet) and ground(tz)<step: p=tz
     return p
 
+# Cluster in world space, not eye space. A source is written to every cell
+# its largest flickering footprint intersects. Walking past a busier street
+# cannot remove an unrelated lamp from the wall being looked at.
+const LIGHT_BINS:=72
+const LIGHT_STRIDE:=21
+var light_page:ImageTexture
+var _glints:=PackedVector4Array()
+var _page_dirty:=true
+var light_load:=0
+func _light_image():
+    var table:=Image.create_empty(LIGHT_BINS*LIGHT_STRIDE,LIGHT_BINS,false,Image.FORMAT_RGBAF)
+    var active:Array=_emitters[zone].duplicate()
+    for wick_data in active_lamps:
+        if wick_data.lit:active.append(wick_data.source)
+    _glints=transient_lights.duplicate()
+    for flare in _glints:active.append(flare)
+    light_load=0
+    for source:Vector4 in active:
+        var radius:=absf(source.w)*1.11
+        if radius<.001:continue
+        var index:=Vector2(source.x+HALF,source.z+HALF)/6.
+        var rr:=radius/6.
+        var tint_r:=Color(source.x,source.y,source.z,source.w)
+        for x in range(maxi(0,floori(index.x-rr)),mini(LIGHT_BINS,floori(index.x+rr)+1)):
+            for z in range(maxi(0,floori(index.y-rr)),mini(LIGHT_BINS,floori(index.y+rr)+1)):
+                var dx:=maxf(absf(x+.5-index.x)-.5,0.)
+                var dz:=maxf(absf(z+.5-index.y)-.5,0.)
+                if dx*dx+dz*dz>rr*rr:continue
+                var u:=x*LIGHT_STRIDE
+                var n:=int(table.get_pixel(u,z).r)+1
+                if n>=LIGHT_STRIDE:continue
+                light_load=maxi(light_load,n)
+                table.set_pixel(u+n,z,tint_r)
+                table.set_pixel(u,z,Color(n,0.,0.))
+    if light_page==null:light_page=ImageTexture.create_from_image(table)
+    else:light_page.update(table)
+    _page_dirty=false
+    _last_camera=Vector3(999,999,999)
+
+# The simulation reads all nearby sources on the CPU to calculate visibility.
 func _nearby(location:Vector3):
     _closest.clear()
-    var priority:=[]
-    var candidates:Array=_emitters[zone].duplicate()
+    for source:Vector4 in _emitters[zone]:
+        if location.distance_squared_to(Vector3(source.x,source.y,source.z))<pow(absf(source.w)+3.,2.):_closest.append(source)
     for lamp in active_lamps:
-        if lamp.lit:candidates.append(lamp.source)
-    for flame in transient_lights:candidates.append(flame)
-    for source:Vector4 in candidates:
-        var d:=location.distance_to(Vector3(source.x,source.y,source.z))-.51*absf(source.w)
-        if d>34.: continue
-        var j:=priority.bsearch(d)
-        if j>=8:continue
-        priority.insert(j,d)
-        _closest.insert(j,source)
-        if priority.size()>8:
-            priority.pop_back()
-            _closest.pop_back()
+        if lamp.lit and lamp.spot.distance_squared_to(location)<pow(absf(lamp.source.w)+3.,2.):_closest.append(lamp.source)
+    for flare in transient_lights:_closest.append(flare)
     _last_camera=location
 
 func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.):
@@ -739,20 +811,14 @@ func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.)
     curse=0. if victory else maxf(1.-smoothstep(27.,117.,citadel),1.-smoothstep(17.,69.,beacon))
     var light_cycle:=Vector4(clock,night,curse,zone)
     tint=Vector4(lantern,ward,cast,sun)
-    if _last_camera.distance_squared_to(pos)>.91 or not transient_lights.is_empty(): _nearby(pos)
-    for j in range(8):
-        if j<_closest.size():
-            var m:Vector4=_closest[j]
-            var r:=m.x+m.z
-            m.w*=1.+.042*sin(clock*7.+r)+.039*cos(r*.68+clock*10.8)+.021*sin(clock*19.5+r*1.81)
-            near_lights[j]=m
-        else: near_lights[j]=Vector4.ZERO
+    if _page_dirty or _glints!=transient_lights:_light_image()
+    if _last_camera.distance_squared_to(pos)>.36:_nearby(pos)
     for key in surface:
         var mat:ShaderMaterial=surface[key]
         mat.set_shader_parameter("cycle",light_cycle)
         mat.set_shader_parameter("shine",tint)
         if key!=4 and key!=14 and key!=15:
-            mat.set_shader_parameter("lights",near_lights)
+            mat.set_shader_parameter("torches",light_page)
             mat.set_shader_parameter("motes",flare_sources)
     atmosphere.set_shader_parameter("cycle",light_cycle)
     atmosphere.set_shader_parameter("sunset",sun)

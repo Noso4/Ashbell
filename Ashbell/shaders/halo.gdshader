@@ -6,10 +6,12 @@ uniform int mode;
 varying vec2 position;
 varying float hue;
 varying float phase;
+varying float fade;
 void vertex(){
     vec3 p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
     vec2 offset=UV2*length(MODEL_MATRIX[1].xyz);
     vec3 ray=normalize(CAMERA_POSITION_WORLD-p);
+    fade=1.-smoothstep(42.,108.,distance(p,CAMERA_POSITION_WORLD));
     phase=p.x+p.y+p.z;
     p+=ray*min(.37,length(offset)*.39);
     p+=mat3(INV_VIEW_MATRIX)*vec3(offset,0.);
@@ -24,5 +26,5 @@ void fragment(){
     float k=clamp(f*f*f,.0,1.);
     float pulse=1.+.112*cos(cycle.x*9.+phase)+.093*sin(cycle.x*14.+phase);
     ALBEDO=color;
-    ALPHA=(.46*k+.077*f)*pulse;
+    ALPHA=(.46*k+.077*f)*pulse*fade;
 }
