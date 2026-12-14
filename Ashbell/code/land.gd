@@ -4,6 +4,8 @@ const GROUND = preload("res://shaders/world.gdshader")
 const HALO = preload("res://shaders/halo.gdshader")
 const HEAVEN = preload("res://shaders/sky.gdshader")
 var floor_plate:ImageTexture
+var frontier:=false
+var realm:=Vector3.ZERO
 const TILES = preload("res://art/tiles.png")
 const FIELD = preload("res://art/field.png")
 const GRID := 289
@@ -80,6 +82,15 @@ func create_world() -> void:
     field_sample=FIELD.get_image()
     field_sample.resize(864,864,Image.INTERPOLATE_BILINEAR)
     for i in range(levels.size()):lamps.append([])
+    _lens()
+    _unpack_world()
+    _unpack_objects()
+    _grow()
+    _sow()
+    _hang_lights()
+    set_zone(0)
+
+func _lens():
     flare_sources.resize(3)
     add_child(camera)
     camera.current=true
@@ -108,12 +119,6 @@ func create_world() -> void:
         indices[j+3]=i*4
         indices[j+4]=i*4+2
         indices[j+5]=i*4+3
-    _unpack_world()
-    _unpack_objects()
-    _grow()
-    _sow()
-    _hang_lights()
-    set_zone(0)
 
 func _hang_lights():
     var i:=0
@@ -187,6 +192,7 @@ func material(kind:int,pose_id:=0,pose:=Vector4.ZERO) -> ShaderMaterial:
         mat.set_shader_parameter("leafinks",preload("res://art/leafinks.png"))
         mat.set_shader_parameter("field",FIELD)
         mat.set_shader_parameter("span",2.*HALF)
+        if frontier:mat.set_shader_parameter("domain",realm)
     mat.set_shader_parameter("mode",kind)
     surface[slot]=mat
     return mat
@@ -363,7 +369,7 @@ func _unpack_objects():
         var mesh:=_make_mesh(_vectors(buf,k,n,3),_vectors(buf,k+n*12,n,2),_vectors(buf,k+n*20,n,2))
         k+=n*28
         keys.append(key)
-        carvings[key]={"mesh":mesh,"material":material(kind),"reach":reach}
+        carvings[key]={"mesh":mesh,"material":material(kind),"reach":reach,"kind":kind}
     var count:=buf.decode_u32(k)
     k+=4
     for i in range(count):
@@ -838,9 +844,10 @@ func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.)
     var intensity:=smoothstep(0.,.85,cos((time_of_day-12.)*PI/12.)+.42)
     night=1.-intensity
     sun=1.-smoothstep(.03,.31,absf(cos((time_of_day-12.)*PI/12.)))
-    var citadel:=Vector2(pos.x-23.,pos.z+90.).length()
-    var beacon:=Vector2(pos.x-101.,pos.z+95.).length()
-    curse=0. if victory else maxf(1.-smoothstep(27.,117.,citadel),1.-smoothstep(17.,69.,beacon))
+    if not frontier:
+        var citadel:=Vector2(pos.x-23.,pos.z+90.).length()
+        var beacon:=Vector2(pos.x-101.,pos.z+95.).length()
+        curse=0. if victory else maxf(1.-smoothstep(27.,117.,citadel),1.-smoothstep(17.,69.,beacon))
     var tick:=exposure(clock)
     var light_cycle:=Vector4(tick,snappedf(night,.015625),snappedf(curse,.015625),zone)
     var lift:=.97+.015*roundf(3.*sin(tick*.844))
@@ -860,7 +867,7 @@ func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.)
 
 var dust_mat:=ShaderMaterial.new()
 var crows:Array[MeshInstance3D]=[]
-var rotors:Array[MeshInstance3D]=[]
+var rotors:Array[Node3D]=[]
 var shade_mat:=ShaderMaterial.new()
 var stain:=PlaneMesh.new()
 

@@ -146,6 +146,7 @@ func mix_scene(dt:float,land,active:bool,threat:bool):
         place=minf(place,maxf(0.,pos.x+178.+7.*sin(.089*pos.z)))
         place=minf(place,absf(Vector2(pos.x-150.,(pos.z-128.)*1.25).length()-17.))
         place=minf(place,absf(Vector2((pos.x+71.)*.91,(pos.z+153.)*1.23).length()-23.))
+    if land.frontier and open:place=land.water_edge(Vector2(pos.x,pos.z))
     var water:float=1.-smoothstep(2.,16.,place) if open else (.46 if land.zone==4 else 0.)
     if open and land.ground(Vector2(pos.x,pos.z))<.22:water=1.37
     var near:=0.

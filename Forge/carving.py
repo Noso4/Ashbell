@@ -672,6 +672,8 @@ def create_library():
     wares()
     import mesh, figures
     figures.make(mesh.people)
+    import hinter
+    hinter.make()
     for key in list(models):
         if models[key].mode == 16:
             for far in (True, False):

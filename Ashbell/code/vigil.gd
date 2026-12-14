@@ -24,21 +24,26 @@ func prepare(game):
     g=game
     w=g.land
     for src in w.data.people:
-        var a:Dictionary=src.duplicate(true)
-        a.k="person"
-        a.ache=.0
-        a.style=int(src.style)
-        a.dye=int(w.livery.get(a.id,0))
-        a.zone=int(src.zone)
-        a.guard=a.job in BADGES
-        a.day=_points(src.route)
-        a.night=_points(src.late)
-        a.high=[1.79,1.87,1.69,1.93,1.82,1.74][a.style]
-        a.node=w.performer(a.id,Vector3.ZERO,a.high,a.zone)
-        a.shadow=w.shadow_marker(Vector3.ZERO,1.24,a.zone)
-        a.salt=float(people.size())*.374
-        people[a.id]=a
+        enlist(src)
     load_state({})
+
+func enlist(src:Dictionary) -> Dictionary:
+    var a:Dictionary=src.duplicate(true)
+    var costume:String=src.get("model",src.id)
+    a.k="person"
+    a.ache=.0
+    a.style=int(src.style)
+    a.dye=int(w.livery.get(costume,0))
+    a.zone=int(src.zone)
+    a.guard=a.job in BADGES
+    a.day=_points(src.route)
+    a.night=_points(src.late)
+    a.high=[1.79,1.87,1.69,1.93,1.82,1.74][a.style]
+    a.node=w.performer(costume,Vector3.ZERO,a.high,a.zone)
+    a.shadow=w.shadow_marker(Vector3.ZERO,1.24,a.zone)
+    a.salt=(posmod(a.id.hash(),20) if w.frontier else people.size())*.374
+    people[a.id]=a
+    return a
 
 func _points(src:Array) -> PackedVector2Array:
     var result:=PackedVector2Array()
@@ -63,39 +68,41 @@ func load_state(state:Dictionary):
     alarm=0.
     late=w.time_of_day>=18.5 or w.time_of_day<6.7
     for a in people.values():
-        a.live=not g.flags.has("lost/"+a.id)
-        a.path=a.night if late else a.day
-        a.way=1%a.path.size()
-        a.p=a.path[0]
-        a.face=a.p.direction_to(a.path[a.way])
-        a.stride=a.salt
-        a.pause=fposmod(a.salt,.826)
-        a.seek=.0
-        a.memory=a.p
-        a.suspicion=.0
-        a.mood=.0
-        a.chase=.0
-        a.next_check=.0
-        a.waypoints=[]
-        a.speed=.0
-        a.side=.0
-        a.pass_for=.0
-        a.listen=.0
-        a.stuck=0.
-        a.repath=0.
-        a.sees=false
-        a.flee=false
-        a.moving=false
-        a.track=0
-        a.distance=0.
-        var v:Array=state.get("people",{}).get(a.id,[])
-        if v.size()>=12:
-            a.p=Vector2(v[0],v[1]);a.face=Vector2(v[2],v[3]);a.way=int(v[4])%a.path.size()
-            a.pause=v[5];a.seek=v[6];a.memory=Vector2(v[7],v[8]);a.suspicion=v[9];a.chase=v[10];a.mood=v[11]
-        a.node.visible=false
-        a.shadow.visible=false
+        start_route(a,state.get("people",{}).get(a.id,[]))
     arrive()
     if state.get("zone",-2)==zone:alarm=state.get("alarm",0.)
+
+func start_route(a:Dictionary,v:Array=[]):
+    a.live=not g.flags.has("lost/"+a.id)
+    a.path=a.night if late else a.day
+    a.way=1%a.path.size()
+    a.p=a.path[0]
+    a.face=a.p.direction_to(a.path[a.way])
+    a.stride=a.salt
+    a.pause=fposmod(a.salt,.826)
+    a.seek=.0
+    a.memory=a.p
+    a.suspicion=.0
+    a.mood=.0
+    a.chase=.0
+    a.next_check=.0
+    a.waypoints=[]
+    a.speed=.0
+    a.side=.0
+    a.pass_for=.0
+    a.listen=.0
+    a.stuck=0.
+    a.repath=0.
+    a.sees=false
+    a.flee=false
+    a.moving=false
+    a.track=0
+    a.distance=0.
+    if v.size()>=12:
+        a.p=Vector2(v[0],v[1]);a.face=Vector2(v[2],v[3]);a.way=int(v[4])%a.path.size()
+        a.pause=v[5];a.seek=v[6];a.memory=Vector2(v[7],v[8]);a.suspicion=v[9];a.chase=v[10];a.mood=v[11]
+    a.node.visible=false
+    a.shadow.visible=false
 
 func arrive():
     if zone!=w.zone:

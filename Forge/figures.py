@@ -29,9 +29,7 @@ class Effigy(Block):
         rings = []
         for y, w, d, *rest in rows:
             x, z = rest or (0, 0)
-            rings.append(
-                [V(x + sin((i + 0.5) * TAU / n) * w, y, z + cos((i + 0.5) * TAU / n) * d) for i in range(n)]
-            )
+            rings.append([V(x + sin((i + 0.5) * TAU / n) * w, y, z + cos((i + 0.5) * TAU / n) * d) for i in range(n)])
         for j, (a, b) in enumerate(zip(rings, rings[1:])):
             k = colors[j] if isinstance(colors, list) else colors
             for i in range(n):
@@ -170,9 +168,7 @@ def keepsake(figure, key, dye):
         offset = V(0.071, 0.455 - top * 0.39, 0.145)
         size = 0.39
     for points, ink, aux in m.faces:
-        figure.faces.append(
-            ([p * size + offset for p in points], ink, [(blue, -1 if hand else 0) for blue, _ in aux])
-        )
+        figure.faces.append(([p * size + offset for p in points], ink, [(blue, -1 if hand else 0) for blue, _ in aux]))
 
 
 def tailor(m, scale, enemy):
@@ -381,7 +377,13 @@ def sitter(key, style=0):
             m.stone(V(out + s * 0.005, 0.505 + 0.037 * j, 0.096 - 0.023 * j), 0.009, 0.011, 0.009, piping)
         for j in range(5):
             a = direction(j * TAU / 5)
-            m.vane(a * V(0.062, 0, 0.072) + V(x, 0.695, 0), a * V(0.041, 0, 0.046) + V(out, 0.533, 0.011), 0.018, 0.024, coat[4 if j % 2 else 3])
+            m.vane(
+                a * V(0.062, 0, 0.072) + V(x, 0.695, 0),
+                a * V(0.041, 0, 0.046) + V(out, 0.533, 0.011),
+                0.018,
+                0.024,
+                coat[4 if j % 2 else 3],
+            )
         if guard or king:
             m.layers(
                 [
@@ -427,14 +429,33 @@ def sitter(key, style=0):
         for i in range(5):
             a = sign * (0.428 + 0.184 * i)
             x = direction(a)
-            m.vane(x * V(0.155, 0, 0.113) + Y * 0.695, x * V(0.105, 0, 0.091) + Y * 0.513, 0.018, 0.017, coat[3 if i % 2 else 2])
+            m.vane(
+                x * V(0.155, 0, 0.113) + Y * 0.695,
+                x * V(0.105, 0, 0.091) + Y * 0.513,
+                0.018,
+                0.017,
+                coat[3 if i % 2 else 2],
+            )
         if style in (0, 3, 5) or keeper:
             for k in range(4):
                 a = direction(pi + sign * (0.23 + k * 0.311))
-                m.vane(V(0, 0.514, -0.175), V(a[0] * 0.117, 0.29 + k * 0.044, -0.189), 0.018, 0.024, piping if k == 0 else coat[4])
+                m.vane(
+                    V(0, 0.514, -0.175),
+                    V(a[0] * 0.117, 0.29 + k * 0.044, -0.189),
+                    0.018,
+                    0.024,
+                    piping if k == 0 else coat[4],
+                )
     # Shoulder cape with a turned-back collar; neck visible above it.
-    m.layers([(0.713, 0.163, 0.116), (0.734, 0.173, 0.11), (0.754, 0.108, 0.088), (0.758, 0.097, 0.083)], [coat[1], coat[3], piping], 12)
-    m.layers([(0.737, 0.052, 0.049), (0.769, 0.054, 0.056), (0.797, 0.051, 0.056, 0, 0.011)], [flesh[2], flesh[3]] if not enemy else COAL)
+    m.layers(
+        [(0.713, 0.163, 0.116), (0.734, 0.173, 0.11), (0.754, 0.108, 0.088), (0.758, 0.097, 0.083)],
+        [coat[1], coat[3], piping],
+        12,
+    )
+    m.layers(
+        [(0.737, 0.052, 0.049), (0.769, 0.054, 0.056), (0.797, 0.051, 0.056, 0, 0.011)],
+        [flesh[2], flesh[3]] if not enemy else COAL,
+    )
     # Jaw and temples meet along a narrow cheekbone.
     m.joint = 3
     m.layers(
@@ -515,7 +536,12 @@ def sitter(key, style=0):
             m.stone(V(eye * 0.944, 0.844, 0.124), 0.008, 0.01, 0.005, COAL)
             m.stone(V(eye * 0.944 - 0.004, 0.848, 0.129), 0.0036, 0.004, 0.003, "ffffcc")
             m.vane((0.013 * s, 0.85, 0.115), (0.074 * s, 0.855, 0.094), 0.005, 0.008, COAL)
-            m.cord([(0.014 * s, 0.864, 0.117), (0.047 * s, 0.875 - (cut % 3) * 0.003, 0.11), (0.07 * s, 0.868, 0.092)], [0.007, 0.005], hair[1], 5)
+            m.cord(
+                [(0.014 * s, 0.864, 0.117), (0.047 * s, 0.875 - (cut % 3) * 0.003, 0.11), (0.07 * s, 0.868, 0.092)],
+                [0.007, 0.005],
+                hair[1],
+                5,
+            )
             m.vane((0.034 * s, 0.818, 0.115), (0.082 * s, 0.828, 0.078), 0.012, 0.007, flesh[4])
             m.stone(V(0.102 * s, 0.827, 0), 0.023, 0.036, 0.031, flesh[3])
             m.vane(
@@ -545,7 +571,13 @@ def sitter(key, style=0):
             m.vane(a, b, 0.028, 0.029, hair[2 + (i + cut) % 3])
         if long_dress and not bride:
             for j in range(7):
-                m.stone(V((-1) ** j * 0.017, 0.753 - j * 0.038, -0.166 - 0.014 * j), 0.042 - j * 0.002, 0.045, 0.034, hair[3 + j % 2])
+                m.stone(
+                    V((-1) ** j * 0.017, 0.753 - j * 0.038, -0.166 - 0.014 * j),
+                    0.042 - j * 0.002,
+                    0.045,
+                    0.034,
+                    hair[3 + j % 2],
+                )
             m.stone(V(0, 0.489, -0.244), 0.03, 0.034, 0.025, piping)
         if beard:
             m.layers(
@@ -578,7 +610,11 @@ def sitter(key, style=0):
                 [piping, main, coat[3] if not guard else FROST],
             )
         else:
-            m.layers([(0.925, 0.111, 0.122), (0.963, 0.106, 0.113), (0.989, 0.076, 0.079), (0.998, 0.021, 0.04)], [hair[2], hair[3], hair[4]], 10)
+            m.layers(
+                [(0.925, 0.111, 0.122), (0.963, 0.106, 0.113), (0.989, 0.076, 0.079), (0.998, 0.021, 0.04)],
+                [hair[2], hair[3], hair[4]],
+                10,
+            )
             if long_dress or cut % 3 == 0:
                 m.stone(V(-0.012, 0.917, -0.142), 0.091, 0.094, 0.077, hair[3], 9)
                 m.span(V(-0.146, 0.943, -0.133), V(0.13, 0.88, -0.143), 0.011, piping)

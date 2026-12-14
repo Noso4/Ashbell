@@ -47,14 +47,7 @@ func prepare(game):
         world.set_zone(area)
         for src in world.data.foes:
             if int(src.zone)!=area:continue
-            var p:Vector2=world.free_spot(Vector2(src.pt[0],src.pt[2]),.34)
-            var base:=Vector3(p.x,world.ground(p),p.y)
-            var high:float=HEIGHT[src.k]
-            var body=world.performer(src.k,base,high)
-            var halo=world.thing("halo",base,1.9,14)
-            var shadow=world.shadow_marker(base,high*(1.37 if src.k=="moth" else .67))
-            var foe={"node":body,"halo":halo,"shadow":shadow,"area":area,"k":src.k,"id":src.id,"home":p,"p":p,"max":MAX_LIFE[src.k],"high":high,"seed":randf()*21.,"delta":.0}
-            units.append(foe)
+            enlist(src,Vector2(src.pt[0],src.pt[2]))
     world.set_zone(0)
     reset()
 
@@ -65,37 +58,51 @@ func enemy(tag:String) -> Dictionary:
 
 func reset():
     cancel()
-    for a in units:
-        var seen:bool=g.flags.has(a.id)
-        a.alive=not seen
-        a.node.visible=not seen
-        a.shadow.visible=not seen
-        a.halo.visible=false
-        a.p=a.home
-        a.hp=a.max
-        a.phase=0
-        a.rift_timer=3.4
-        a.timer=.0
-        a.awaiting=.9
-        a.angry=false
-        a.charge=0.
-        a.prep=1.
-        a.swing=-1.
-        a.flinch=0.
-        a.glint=0.
-        a.left=1 if randf()>.5 else -1
-        a.vision=0.
-        a.clear=false
-        a.last=0.
-        a.memory=a.home
-        a.face=Vector2.DOWN.rotated(.87*sin(a.home.x*1.13+a.home.y))
-        a.seek=.0
-        a.soaked=.0
-        a.notice=.0
-        a.visible_now=false
-        a.target_dir=Vector3.ZERO
-        choir.reset(a)
-        if a.area==world.zone:_stance(a)
+    for a in units:revive(a)
+
+func enlist(src:Dictionary,spot:Vector2) -> Dictionary:
+    var area:int=world.zone
+    var p:Vector2=world.free_spot(spot,.34)
+    var base:=Vector3(p.x,world.ground(p),p.y)
+    var high:float=HEIGHT[src.k]
+    var body=world.performer(src.k,base,high)
+    var halo=world.thing("halo",base,1.9,14)
+    var shadow=world.shadow_marker(base,high*(1.37 if src.k=="moth" else .67))
+    var foe={"node":body,"halo":halo,"shadow":shadow,"area":area,"k":src.k,"id":src.id,"home":p,"p":p,"max":MAX_LIFE[src.k],"high":high,"seed":src.seed if src.has("seed") else randf()*21.,"delta":.0}
+    units.append(foe)
+    return foe
+
+func revive(a:Dictionary):
+    var seen:bool=g.flags.has(a.id)
+    a.alive=not seen
+    a.node.visible=not seen
+    a.shadow.visible=not seen
+    a.halo.visible=false
+    a.p=a.home
+    a.hp=a.max
+    a.phase=0
+    a.rift_timer=3.4
+    a.timer=.0
+    a.awaiting=.9
+    a.angry=false
+    a.charge=0.
+    a.prep=1.
+    a.swing=-1.
+    a.flinch=0.
+    a.glint=0.
+    a.left=1 if randf()>.5 else -1
+    a.vision=0.
+    a.clear=false
+    a.last=0.
+    a.memory=a.home
+    a.face=Vector2.DOWN.rotated(.87*sin(a.home.x*1.13+a.home.y))
+    a.seek=.0
+    a.soaked=.0
+    a.notice=.0
+    a.visible_now=false
+    a.target_dir=Vector3.ZERO
+    choir.reset(a)
+    if a.area==world.zone:_stance(a)
 
 func cancel():
     for a in orbs:
@@ -340,7 +347,8 @@ func _depart(a:Dictionary,p:Vector3,gently:=false):
         return
     g.sound.play("break",.75,.81)
     if a.k=="lord":
-        g.landmark("Корона пала","ПОДНИМИТЕСЬ К КОЛОКОЛУ")
+        if world.frontier:g.landmark("Заступник рассыпался","ИСКРЫ   +9")
+        else:g.landmark("Корона пала","ПОДНИМИТЕСЬ К КОЛОКОЛУ")
         g.sync_entities()
         for item in circles:item.mesh.queue_free()
         circles.clear()

@@ -85,16 +85,20 @@ func restore(data:Dictionary):
     stones.clear()
     for a in cast.values():
         var info:Array=data.get(a.id,[])
-        if a.k=="npc":a.high=a.size
-        a.max_hp=94. if a.get("guard",false) else (73. if a.k=="npc" else 58.)
-        a.ache=.0
-        a.hp=clampf(info[0],1.,a.max_hp) if info.size()==4 else a.max_hp
-        a.alive=not gone(a.id)
-        if a.k=="person":a.live=a.alive
-        if not a.alive:
-            var p:Vector3=a.node.position
-            if info.size()==4:p=Vector3(info[1],info[2],info[3])
-            _leave(a,p)
+        enlist(a,info)
+
+func enlist(a:Dictionary,info:Array=[]):
+    cast[a.id]=a
+    if a.k=="npc":a.high=a.size
+    a.max_hp=94. if a.get("guard",false) else (73. if a.k=="npc" else 58.)
+    a.ache=.0
+    a.hp=clampf(info[0],1.,a.max_hp) if info.size()==4 else a.max_hp
+    a.alive=not gone(a.id)
+    if a.k=="person":a.live=a.alive
+    if not a.alive:
+        var p:Vector3=a.node.position
+        if info.size()==4:p=Vector3(info[1],info[2],info[3])
+        _leave(a,p)
 
 func _leave(a:Dictionary,where:Vector3):
     a.hp=.0;a.alive=false
@@ -119,7 +123,7 @@ func _leave(a:Dictionary,where:Vector3):
     # Child of the slate: lighting the candle cannot replace it, and a new
     # journey removes both meshes together, even in an unloaded room.
     var keepsake:=MeshInstance3D.new()
-    var mark:Dictionary=g.land.carvings["mark_"+key]
+    var mark:Dictionary=g.land.carvings["mark_"+a.get("model",key)]
     keepsake.mesh=mark.mesh
     keepsake.material_override=mark.material
     keepsake.position=Vector3(-.11,.155,.092)
