@@ -44,7 +44,7 @@ func objective() -> String:
     if g.flags.has("rollcall"):return "Имена отданы реке"
     if g.flags.has("freed"):return "Долина услышала рассвет"
     if g.flags.has("oath"):return "Вы храните вечную ночь"
-    if g.flags.has("lord"):return "Решите судьбу долины у колокола"
+    if voices()==3 and g.flags.has("lord"):return "Решите судьбу долины у колокола"
     if voices()>=3:return "Войдите в замок Иглы Затмения"
     if g.names.gone("widow") and not g.flags.has("memory"):
         return "Верните имя на камень у могил" if g.flags.has("diary") and g.flags.has("mirror") else "В поместье остались дневник и письмо"
@@ -268,17 +268,17 @@ func interact(a:Dictionary):
         return
     var id:String=a.id
     match a.k:
-        "portal":
-            if a.to==3 and voices()<3:
-                say("Иглы Затмения","Печать едва слышно дрожит. Откроется, когда в посохе зазвучат ветер, память и камень.\n\nГолосов собрано: %d из 3."%voices(),[["journal","Свериться с записями"],["resume","Отойти"]],"final")
-            else:g.houses.cross(a)
+        "portal":g.houses.cross(a)
         "return":g.houses.cross(a)
-        "key","grille","crate","rest","memento":g.houses.interact(a)
+        "tool","grille","crate","rest","memento":g.houses.interact(a)
         "page","inscription":read(id)
         "npc":
             if a.active and not g.names.aid(a):dialogue(id)
         "seal":collect(id)
-        "ending":choose_ending()
+        "ending":
+            if voices()<3:
+                say("Незавершённый хор","У колокола не хватает голосов. Ищите ветер в обители, камень в склепе и память в усадьбе. Пока слышно: %d из 3."%voices(),[["journal","Свериться с записями"],["resume","Отойти"]],"final")
+            else:choose_ending()
         "altar":altar(id)
         "chime":ring_bell(a)
         "gate":g.toast("Решётка на цепи. Лебёдка в западном крыле.",3.4)

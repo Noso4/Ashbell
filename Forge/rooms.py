@@ -169,16 +169,6 @@ def entry(i, x, z, nx, nz, width=1.69, height=2.66, at=None):
         extra["blocked"] = "debris_" + key
     if i in [5, 11, 16]:
         extra["jammed"] = True
-    if i == 14:
-        extra.update(
-            required="time_key",
-            hint="Медный ключ висит на стойке трактира «Сойка». Это первый дом слева, если идти с юга.",
-        )
-    if i == 12:
-        extra.update(
-            required="water_key",
-            hint="Ключ от лодочного сарая остался у Саввы на мельнице. Посмотрите на столе рядом с жерновами.",
-        )
     threshold(key, name, x, at, z, width, height, nx, nz, i + 5, **extra)
     # A timber reveal and a stone threshold in front of the actual door leaves.
     axis = bool(nx)
@@ -631,11 +621,11 @@ def make_room(i):
         px = tx + tw * 0.412
         pz = tz + 0.33
         obj(
-            "key",
-            "time_key" if i == 0 else "water_key",
+            "tool",
+            "kit_inn" if i == 0 else "kit_mill",
             px,
             pz,
-            "Ключ от часовой башни" if i == 0 else "Ключ от лодочного сарая",
+            "Набор отмычек" if i == 0 else "Набор отмычек",
             dy=1.162,
         )
         light(px, 1.28, pz, 2.28)

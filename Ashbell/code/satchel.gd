@@ -1,6 +1,6 @@
 extends RefCounted
 ## The three worn slots, consumable stacks and spent skill points live here.
-## The register, keys, map and flasks stay in their original quest systems:
+## The register, tools, map and flasks stay in their original quest systems:
 ## selling a book cannot leave another copy in the inventory.
 var g
 const LEVELS=[0,35,83,146,226,325,445,588,756,951,1175,1430,1718]
@@ -21,7 +21,7 @@ const ITEMS=[
     ["Серая риза","Смягчает урон на 18%. Тяжёлая ткань замедляет ходьбу и бег на 7%.","Найдите костяной ларец или голос камня в склепе."],
     ["Плащ лоцмана","Пока вы мокрые, уменьшает урон на 36%. Помогает и вода из кувшина.","Помогите Энне или Савве. Ещё один плащ есть на озёрных мостках."],
     ["Медные пряжки","На рывок уходит 13 единиц света вместо 16.","Любимые сапоги дорожных гонцов."],
-    ["Бархатный след","Шаги звучат на 42% тише. Этот эффект сочетается с навыком «Поступь».","Осмотрите сундук постоялого двора или возьмите ключ Гарта."],
+    ["Бархатный след","Шаги звучат на 42% тише. Этот эффект сочетается с навыком «Поступь».","Осмотрите сундук постоялого двора или возьмите инструменты Гарта."],
     ["Красные крылья","Повышают скорость ходьбы и бега на 14%.","Доставьте письмо Рыжего, примите услугу дозора или загляните в ларец севернее склепа."],
     ["Камышовые боты","Плывёте на 40% быстрее. На суше прыжок выше.","Войдите в глубокую воду и поплывите."],
     ["Настой","Восстанавливает здоровье. Пополните флягу у ангела или купите настой.","Выпить"],
@@ -32,17 +32,17 @@ const ITEMS=[
     ["Кувшин масла","Выньте из сумки, чтобы поставить или бросить. Масло вспыхнет от искры.","Взять в руки"],
     ["Кувшин воды","Выньте из сумки, чтобы разбить у огня, духа или камертона.","Взять в руки"],
     ["Путевая стрелка","Покажет ближайший нетронутый ларец в долине. Стрелка рассыплется, когда укажет путь.","Отметить ларец"],
-    ["Связка ключей","",""],
+    ["Наборы отмычек","",""],
     ["Грамота","Печать писаря. В Палате мер можно войти в архив через решётку или по галерее.",""],
     ["Книга долгов","Верните её в архив, отдайте Энне на пристани или предложите сборщику за двенадцать искр.",""],
     ["Карта Энно","На сгибе проступает мельница. Савва, отец Энно, ждёт вестей к западу от деревни.",""]]
 const FINDS={"kept_vow":5,"memory":2,"noble_box":2,"wind":3,"sky":3,"chest0":5,"stash_weaver":5,
     "stone":6,"crypt_box":6,"testified":7,"savva_done":7,"chest3":7,"stash_inn":9,
-    "captain_key":9,"letter_delivered":10,"favour":10,"chest6":10,"crossed_water":11}
+    "kit_watch":9,"letter_delivered":10,"favour":10,"chest6":10,"crossed_water":11}
 const PRIZES={"drift":24,"recalled":24,"shared_memory":12,"royal_letter":19,"together":20,"met_rada":12,"met_savva":10,"met_mirena":12,"crossed_water":12,"heat":32,
     "tide":32,"sky":32,"wind":48,"stone":48,"memory":48,"savva_done":46,"lord":83,
     "sold":45,"testified":55,"favour":25,"letter_delivered":36,"kept_vow":30,"sung":18}
-const KEYS={"time_key":"башня с часами","water_key":"лодочный сарай","captain_key":"решётка архива"}
+const TOOLS=["kit_inn","kit_mill","kit_watch"]
 var slots:=[0,4,8]
 var found:=[0,1,4,8]
 var ranks:=[0,0,0]
@@ -114,7 +114,7 @@ func _reward(key:String) -> int:
     if key.begins_with("entered_"):return 6
     if g.entity_by_id.has(key):
         match g.entity_by_id[key].k:
-            "key":return 10
+            "tool":return 10
             "page","inscription","memento":return 6
             "chest":return 12
     return 0
@@ -156,18 +156,14 @@ func quantity(id:int) -> int:
     if id<12:return int(found.has(id))
     if id==12:return g.vials
     if id<=19:return stores[id-13]
-    if id==20:return KEYS.keys().filter(func(k):return g.flags.has(k)).size()
+    if id==20:return TOOLS.filter(func(k):return g.flags.has(k)).size()
     if id==21:return int(g.flags.has("mandate"))
     if id==22:return int(g.flags.has("ledger"))
     return int(g.flags.has("azure") and not (g.flags.has("savva_done") or g.flags.has("drift")))
 
 func details() -> String:
     if item==12:return "Вернёт %d здоровья. Флягу можно пополнить у ангела или купить настой у торговца."%int(medicine())
-    if item==20:
-        var names:=PackedStringArray()
-        for key in KEYS:
-            if g.flags.has(key):names.append(KEYS[key])
-        return "Открывают: "+", ".join(names)+"." if names.size() else "Здесь будут ключи от башни, сарая и архива."
+    if item==20:return "Любой набор бесшумно открывает засовы и центральную решётку архива. Не расходуется. Ищите на стойке в трактире или на мельнице."
     if item==22 and g.names.gone("enna"):return "У сигнальной цепи в Палате мер прибейте листы к дверям. Придётся говорить за Энну."
     if item==22 and g.names.gone("brin"):return "Передайте книгу Энне на пристани. Выйти с ней к воде можно даже с показаниями на бумаге."
     if item==23 and g.names.gone("miller"):return "У причала Синей чаши отыщите «Последний рейс». Оттуда карта сама найдёт путь домой."

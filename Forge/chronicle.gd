@@ -247,7 +247,7 @@ func voices_after_loss():
     take('ship');check(not shown('n:chart'),'no second boat')
     at(0,g.START)
     for j in range(3):l._lamp(w.signals[j],true)
-    check(g.pact.favour() and not n.living_guard() and g.flags.has('captain_key'),'writ without guards; key on the buckle')
+    check(g.pact.favour() and not n.living_guard() and g.flags.has('kit_watch'),'writ without guards; tools on the buckle')
     take('alarum');choose('n:writ')
     check(g.flags.has('mandate') and g.flags.has('favour') and not g.pact.favour(),'a single service')
     take('portcullis');step(.98);check(l.cargo.portcullis.open and w.valid(Vector2(0.,-5.)),'central passage opens')

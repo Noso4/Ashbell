@@ -9,7 +9,7 @@ var chips:=[]
 var time:=0.
 var doors:=[]
 var crates:=[]
-var keys:=[]
+var kits:=[]
 var chests:=[]
 var grilles:=[]
 var gears:=[]
@@ -73,18 +73,17 @@ func place(e:Dictionary):
         "wheel":
             e.node=world.model("cog",p,1.26,e.zone)
             gears.append(e)
-        "key":
-            e.node=world.model("passkey",p+Vector3.UP*.031,.347,e.zone)
+        "tool":
+            e.node=world.model("tools",p+Vector3.UP*.031,.347,e.zone)
             e.node.rotation=Vector3(PI*.5,1.23,.0)
             e.ray=world.thing("halo",p,1.47,14,e.zone)
-            keys.append(e)
+            kits.append(e)
 
 func prompt_text(e:Dictionary) -> String:
     if e.has("live"):return g.life.describe(e)
     if e.k=="npc":return g.names.greeting(e)
     if e.k=="portal":
-        if e.has("required") and not g.flags.has(e.required):return "Заперто · "+e.name
-        if e.has("jammed") and not g.flags.has("pried_"+e.id):return "Выломать · "+e.name
+        if e.has("jammed") and not g.flags.has("pried_"+e.id):return ("Тихо открыть · " if g.bag.quantity(20)>0 else "Выломать · ")+e.name
         if e.has("blocked") and not g.flags.has(e.blocked):return "Разбить завал"
     return e.name
 
@@ -166,11 +165,13 @@ func cross(e:Dictionary):
     if not e.has("door"):
         g.enter_room(int(e.to))
         return
-    if e.has("required") and not g.flags.has(e.required):
-        g.sound.play("latch",.47,.74)
-        g.story.say(e.name,e.hint,[["resume","Вернуться за ключом"]],"note")
-        return
     if e.has("jammed") and not g.flags.has("pried_"+e.id):
+        if g.bag.quantity(20)>0:
+            g.flags["pried_"+e.id]=true
+            g.dirty=true
+            g.sound.play("latch",.23,1.2)
+            g.toast("Засов открыт без шума. Инструменты остались в сумке.")
+            return
         g.life.sound_at(e.xy,12.2)
         g.flags["pried_"+e.id]=true
         _shards(e.spot+Vector3.UP*1.19,11)
@@ -231,9 +232,9 @@ func interact(e:Dictionary):
             g.flags[e.id]=true
             g.sound.play("latch",.65,.56)
             g.sync_entities()
-        "key":
+        "tool":
             g.flags[e.id]=true
-            g.toast("Получен ключ: "+("часовая башня" if e.id=="time_key" else "лодочный сарай"),3.23)
+            g.toast("Отмычки  ·  Для засовов и решётки архива",3.23)
             g.sound.play("found",.65,.9)
             g.sync_entities()
         "memento":

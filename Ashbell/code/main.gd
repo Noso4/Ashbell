@@ -269,7 +269,7 @@ func sync_entities():
         var shown:=true
         match e.k:
             "chest","grille","lever":active=not seen
-            "crate","key":
+            "crate","tool":
                 active=not seen
                 shown=active
                 if e.extra:e.extra.visible=shown
@@ -330,7 +330,7 @@ func _detect():
     var facing:=forward()
     for e in entities:
         if not e.active or e.zone!=land.zone or not houses.can_offer(e):continue
-        if e.k in ["herb","crate","chest","lever","page","key","memento"] and pitch>.48:continue
+        if e.k in ["herb","crate","chest","lever","page","tool","memento"] and pitch>.48:continue
         var offset:Vector2=e.xy-pos
         var reach:=2.62
         if e.k in ["portal","chime","gate","return"]:reach=3.36
@@ -344,7 +344,7 @@ func _detect():
         if d>.94 and alignment<.21:continue
         var cost:=d+(1.-alignment)*1.13
         if e.k=="herb":cost+=.48
-        if e.k=="key":cost-=.156
+        if e.k=="tool":cost-=.156
         if e.k=="crate":cost+=.11 if e.stack else .46
         if e.k=="memento":cost+=.09
         if cost<best:
@@ -537,6 +537,14 @@ func _read_game() -> bool:
     if not info is Dictionary or info.get("v",0)!=1 or not info.has("pos") or not info.has("zone"):return false
     if info.zone<0 or info.zone>=land.levels.size():return false
     flags=info.flags
+    # Old one-door items become reusable tools, including their XP receipts.
+    for item in [["time_key","kit_inn"],["water_key","kit_mill"],["captain_key","kit_watch"]]:
+        if not flags.has(item[0]):continue
+        flags.erase(item[0])
+        flags[item[1]]=true
+        var earned:Dictionary=info.get("satchel",{}).get("awarded",{})
+        if earned.has(item[0]):
+            earned.erase(item[0]);earned[item[1]]=true
     ash=int(info.ash)
     relics=int(info.relics)
     power=int(info.power)
@@ -857,7 +865,7 @@ func play_action(key:int):
                 if prompt:
                     interact_cool=.17
                     tip_timer=0.
-                    var movable:bool=prompt.k in ["portal","return","key","lever","grille","chest","chime","crate","herb","seal"]
+                    var movable:bool=prompt.k in ["portal","return","tool","lever","grille","chest","chime","crate","herb","seal"]
                     if prompt.has("live"):
                         life.interact(prompt)
                         movable=true

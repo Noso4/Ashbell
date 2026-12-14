@@ -80,9 +80,10 @@ func doorway(e:Dictionary):
 
 func neighborhood():
     for name in ['clock','boathouse']:
-        doorway(g.entity_by_id[name]);key(KEY_E)
-        expect(g.mode=='talk' and w.zone==0 and not g.story.body.is_empty(),'key hint '+name)
-        g.command('resume')
+        var entry:Dictionary=g.entity_by_id[name]
+        doorway(entry);key(KEY_E);step(.47)
+        expect(g.mode=='play' and w.zone==int(entry.to) and g.bag.quantity(20)==0,'free passage before finding tools '+name)
+        g.leave_room()
     for zone in [5,6,7,8,9,10,11,12,13,14,15,16,18,17,19,20,21,22,23,24,25,26,27,28,29,30,31,32,1,2,3,4]:
         var entry:String=g.ENTRIES[zone]
         var e:Dictionary=g.entity_by_id[entry]
@@ -98,7 +99,7 @@ func neighborhood():
             expect(w.valid(box.xy) and g.prompt.get('id','')==entry,'access after collapse '+entry)
         elif e.has('jammed'):
             key(KEY_E);step(.26)
-            expect(g.flags.has('pried_'+entry) and w.zone==0 and g.houses.chips,'pry '+entry)
+            expect(g.flags.has('pried_'+entry) and w.zone==0 and (g.houses.chips or g.bag.quantity(20)>0),'pry '+entry)
         if b.danger>0.:
             key(KEY_E)
             expect(w.zone==0 and g.houses.moving.is_empty(),'cannot leave a pursuer at '+entry)
@@ -106,7 +107,7 @@ func neighborhood():
                 if unit.area==0 and unit.alive and unit.angry:cast_until(unit,6.)
             step(2.63)
             g.yaw=atan2(e.out.x,e.out.y);g._snap_view();g._detect()
-        if e.has('required'):expect(g.flags.has(e.required),'found '+e.required)
+        expect(not e.has('required'),'no dedicated key '+entry)
         key(KEY_E)
         if e.has('door'):
             step(.16)
@@ -119,8 +120,8 @@ func neighborhood():
             take('story_'+entry)
             expect(g.mode=='talk' and g.flags.has('story_'+entry),'examine '+entry)
             g.command('resume')
-            if entry=='inn':take('time_key')
-            if entry=='mill_room':take('water_key')
+            if entry=='inn':take('kit_inn')
+            if entry=='mill_room':take('kit_mill')
             if w.data.zones[zone].has('loft'):
                 var ramp:Array=w.data.zones[zone].loft
                 var foot:=Vector2(ramp[0],ramp[2]+ramp[3]+.55)
@@ -160,7 +161,7 @@ func neighborhood():
             expect(g.flags.has(stash),'collect inside '+cell.id)
         stroll(from+delta,'leave cell '+cell.id)
     fixture(0,g.START)
-    expect(g.flags.has('time_key') and g.flags.has('water_key'),'both keys')
+    expect(g.flags.has('kit_inn') and g.flags.has('kit_mill'),'both general-purpose kits')
     print('  Threshold passes: 32 main entrances and returns, lofts and iron grilles')
 
 func contact(i:int,p:Vector2,down:bool):
@@ -336,8 +337,8 @@ func run():
     take('start');expect(g.checkpoint=='start','shrine')
     g.command('evening');step(.3);expect(w.night>.8,'wait until night')
     take('start');g.command('morning');step(.32);expect(w.night<.14,'morning')
-    take('crown');expect(w.zone==0 and g.mode=='talk','seal holds closed')
-    g.command('resume')
+    take('crown');expect(w.zone==3 and g.mode=='play','open cathedral before any voice')
+    g.leave_room()
     take('tune');expect(g.flags.has('tune'),'read')
     g.command('resume')
     take('chime1');expect(g.melody==0,'incorrect ring')
@@ -389,7 +390,7 @@ func run():
         g.menu('title');g.testing=true
         g.begin(true)
         expect(g.story.voices()==3 and g.flags.has('freed') and g.pos.distance_to(at)<.01,'read saved world')
-        for flag in ['pried_lookout','debris_candler','time_key','water_key','cell_0w','stash_inn','story_cantor']:
+        for flag in ['pried_lookout','debris_candler','kit_inn','kit_mill','cell_0w','stash_inn','story_cantor']:
             expect(g.flags.has(flag),'saved '+flag)
         expect(not g.entity_by_id.debris_candler.active and w.valid(g.entity_by_id.debris_candler.xy),'saved open porch')
         fixture(5,g.INDOOR_SPAWN[5]);expect(g.entity_by_id.stash_inn.slide==1.,'saved open lid')

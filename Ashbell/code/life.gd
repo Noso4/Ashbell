@@ -418,7 +418,7 @@ func interact(e:Dictionary):
                 g.toast("В кошеле три искры",1.64)
             g.sound.play("found",.34,1.09)
         "lock","lift":
-            if g.pos.y<e.xy.y or e.powered or e.k=="lock" and (g.flags.has("captain_key") or g.flags.has("mandate")):unlatch(e)
+            if g.pos.y<e.xy.y or e.powered or e.k=="lock" and (g.bag.quantity(20)>0 or g.flags.has("mandate")):unlatch(e)
             else:g.pact.hint(e)
         "brace":
             if hand and hand.k=="oil":spill(e.spot+Vector3.UP*.61)

@@ -459,7 +459,7 @@ func intercept(point:Vector3,power:=22.) -> bool:
 
 func description(a:Dictionary) -> String:
     if behind(a):
-        if a.job=="warden" and not g.flags.has("captain_key"):return "Снять ключ с пояса"
+        if a.job=="warden" and not g.flags.has("kit_watch"):return "Снять отмычки с пояса"
         if a.guard and heat>0:return "Отвлечь дозорного"
         if not g.flags.has("pocket/"+a.id):return "Обчистить карман · "+a.name.get_slice(",",0)
     if a.guard and heat>0:return a.name
@@ -474,10 +474,10 @@ func meet(a:Dictionary):
         g.toast("Сейчас не до разговора")
         return
     if behind(a):
-        if a.job=="warden" and not g.flags.has("captain_key"):
-            g.flags.captain_key=true
+        if a.job=="warden" and not g.flags.has("kit_watch"):
+            g.flags.kit_watch=true
             crime(g.pos,2)
-            g.toast("Латунный ключ от решётки")
+            g.toast("Латунные отмычки  ·  Подойдут ко всем засовам")
         elif a.guard and heat>0:
             a.pause=2.8
             a.seek=4.2

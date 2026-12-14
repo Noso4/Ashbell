@@ -280,7 +280,7 @@ func store_and_spend():
     check(g.mode=='play' and g.life.pools.any(func(m):return m.k=='mist'),'smoke creates real cover')
     press(KEY_I);g.command('bag:look:19');g.command('bag:use')
     check(g.tracking=='custom' and g.has_mark and not g.waypoint.is_zero_approx(),'spend needle to mark a chest')
-    g.flags.captain_key=true;g.flags.ledger=true
+    g.flags.kit_watch=true;g.flags.ledger=true
     g.bag.settle()
     var xp:int=q.xp
     var stacks:Array=q.stores.duplicate()

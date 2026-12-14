@@ -111,7 +111,7 @@ def contact():
             "seal",
             "ending",
             "crate",
-            "key",
+            "tool",
             "npc",
             "oil",
             "water",
@@ -128,7 +128,7 @@ def contact():
         if e["k"] == "herb":
             h = world.y(x, z)
         floor_y = land(a, x, z, h)
-        if e["k"] in ("page", "memento", "seal", "ending", "key"):
+        if e["k"] in ("page", "memento", "seal", "ending", "tool"):
             assert abs(floor_y - h) < 0.36, (e, floor_y)
         e["pt"][1] = floor_y
         counts["object"] += 1

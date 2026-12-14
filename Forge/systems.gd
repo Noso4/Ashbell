@@ -199,7 +199,7 @@ func stealth():
     g.low=true;g._snap_view();face('keeper')
     check(v.behind(captain) and not v._sees(captain,g.pos,true),'blind side')
     use('keeper')
-    check(g.flags.has('captain_key') and v.heat==0,'steal the key unseen')
+    check(g.flags.has('kit_watch') and v.heat==0,'take tools unseen')
     g.low=false
     spawn(32,Vector2(0,-3.18))
     use('portcullis');pass_time(.89)
