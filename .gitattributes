@@ -14,3 +14,6 @@
 *.zip binary
 *.apk binary
 *.pck binary
+*.mp4 binary
+# Preserve the offline atlas and its inline assets byte for byte.
+Gallery/Atlas-*.html binary
