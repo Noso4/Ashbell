@@ -83,6 +83,7 @@ func click(pt:Vector2):
     if g.mode=="map" and g.land.frontier:g.atlas.desk.click(pt);return
     if g.mode=="map" and MAP.has_point(pt):
         var p0:Vector2=(pt-MAP.position)/MAP.size*(2.*g.land.HALF)-Vector2.ONE*g.land.HALF
+        if g.scout.warp:g.scout.travel(p0);return
         g.waypoint=p0.clamp(Vector2.ONE*-g.land.LIMIT,Vector2.ONE*g.land.LIMIT)
         g.has_mark=true
         g.tracking="custom"
@@ -449,6 +450,13 @@ func prompt_box()->Rect2:
 
 func _game():
     if g.photo:return
+    if g.scout.flying:
+        if g.mode=="play":
+            _compass()
+            var hint:="Высота: стрелки" if g.pad.enabled else "Пробел / Ctrl   ·   Shift   ·   F3"
+            _rect(333,588,486,40,Color("100e19dc"))
+            _text("ПОЛЁТ   %d м    ·    %s"%[roundi(g.feet-g.scout._bed()),hint],576,608,18,CYAN,true,FACE,0.,466.)
+        return
     _hands()
     _fighting()
     _gauges()
@@ -570,13 +578,14 @@ func _pause():
     _rule(402,216,348)
     _button("resume","Вернуться в путь",576,257,315,47,0,24)
     var safe:bool=g.combat.danger<=0. and not g.watch.hunting and g.landed and not g.life.thrown
-    _button("save" if safe else "","Сохранить" if safe else "Сохранение недоступно",576,304,315,46)
+    if g.scout.flying:_button("debug","Полёт · Debug menu",576,304,322,46)
+    else:_button("save" if safe else "","Сохранить" if safe else "Сохранение недоступно",576,304,315,46)
     _button("map","Карта",483,350,177,46)
     _button("journal","Дневник",669,350,177,46)
     _button("bag","Сумка и навыки" if g.pad.enabled else "Сумка и навыки   ·   I",576,396,335,46)
     _button("help","Управление",576,442,315,46)
     _button("settings","Настройки",576,488,315,46)
-    if g.land.frontier:
+    if g.land.frontier and not g.scout.flying:
         _button("w:list","Миры",477,532,166,43,2,20)
         _button("title","Главное меню",671,532,187,43,2,19)
     else:_button("title","Главное меню",576,534,315,46)
@@ -614,8 +623,12 @@ func _settings():
     _rule(285,433,582)
     _button("storymode","Урон: мягкий" if g.gentle else "Урон: обычный",417,476,270,44,2,19)
     _button("pixels","Режим: быстрый" if g.swift else ("Пиксель: крупный" if g.coarse else "Пиксель: мелкий"),735,476,285,44,2,19)
-    if not g.pointer_free:_button("full","Полный экран   ·   F11",417,555,270,46,2,19)
-    _button("back","Готово",576 if g.pointer_free else 744,555,239,46,0,22)
+    if not g.pointer_free:_button("full","Полный экран · F11",373,552,204,48,2,17)
+    var x:=421. if g.pointer_free else 600.
+    var w:=278. if g.pointer_free else 224.
+    _button("debug","Debug menu" if g.pad.enabled else "Debug menu · F3",x,552,w,48,2,20)
+    _diamond(x-w*.5+10.,552,3.,CYAN)
+    _button("back","Готово",735 if g.pointer_free else 811,552,228 if g.pointer_free else 172,46,0,22)
 
 func _help():
     draw_rect(ALL,Color("03031299"))
@@ -665,7 +678,8 @@ func _map():
     _rule(668,156,383)
     _text("Текущая цель",u,186,20,GOLD,true)
     _prose(g.story.objective(),u,212,422.,20,PALE,true,1.15)
-    if g.has_mark:
+    if g.scout.warp:_button("warp_off","Перенос включён  ·  выключить",u,273,360,40,2,18)
+    elif g.has_mark:
         _button("remove","Снять метку",u,273,286,40,2,17)
     else:_text("Нажмите на карту, чтобы отметить путь",u,273,18,MUTED,true,FACE,0,450.)
     _rule(668,307,383)
@@ -675,18 +689,22 @@ func _map():
         var k:String=["start","east","west","ring","thorns","keep","saltfire","firelight"][j]
         var e:Dictionary=g.entity_by_id[k]
         var open:bool=g.flags.has("rest_"+k)
-        var avail:bool=open and g.land.zone==0 and g.combat.danger<=.0 and not g.watch.hunting
-        if open:
+        var avail:bool=open and not g.scout.flying and g.land.zone==0 and g.combat.danger<=.0 and not g.watch.hunting
+        if g.scout.warp and (open or g.scout.reveal):avail=true
+        if open or g.scout.reveal:
             resting+=1
             var q:=_pin_position(e.xy)
             _diamond(q.x,q.y,7,COAL)
-            _star(q.x,q.y,5.3,CYAN)
-        _button("fast:"+k if avail else "",e.name if open else "Не зажжено",u-114+228*(j%2),360+(j/2)*42,215,37,2,17)
-    if g.land.zone>0 or g.combat.danger>0. or g.watch.hunting:_text("Переход возможен в долине вне боя",u,523,17,MUTED,true)
+            _star(q.x,q.y,5.3,CYAN if open else GOLD)
+        _button("fast:"+k if avail else "",e.name if open or g.scout.reveal else "Не зажжено",u-114+228*(j%2),360+(j/2)*42,215,37,2,17)
+    if g.scout.warp:_text("Для переноса нажмите на точку карты",u,523,18,CYAN,true)
+    elif g.scout.flying:_text("Для перехода включите перенос или приземлитесь",u,523,17,MUTED,true,FACE,0,445)
+    elif g.scout.reveal:_text("Золотые святилища пока не зажжены",u,523,17,MUTED,true)
+    elif g.land.zone>0 or g.combat.danger>0. or g.watch.hunting:_text("Переход возможен в долине вне боя",u,523,17,MUTED,true)
     else:_text("Выберите зажжённое святилище для перехода",u,523,17,MUTED,true,FACE,0,445)
     _button("journal","Дневник  ·  J",u-115,566,189,44,0,19)
     _button("resume","Закрыть  ·  M",u+112,566,189,44,0,19)
-    if g.flags.has("chain"):
+    if g.scout.reveal or g.flags.has("chain"):
         for wick in g.land.signals:
             var pos:=_pin_position(wick.xy)
             var seen:=_hot(Rect2(pos-Vector2(8,8),Vector2(16,16)),"track:"+wick.id)
@@ -694,8 +712,8 @@ func _map():
             _diamond(pos.x,pos.y,4.8,HONEY if wick.lit else PAPER,wick.lit)
             if seen:_diamond(pos.x,pos.y,9.,HONEY,false)
     for mark in g.land.data.pins:
-        if mark.id=="blue" and not (g.flags.has("seen_blue") or g.flags.has("met_savva") or g.flags.has("ship")):continue
-        var found:bool=g.flags.has("seen_"+mark.id)
+        if mark.id=="blue" and not g.scout.reveal and not (g.flags.has("seen_blue") or g.flags.has("met_savva") or g.flags.has("ship")):continue
+        var found:bool=g.scout.reveal or g.flags.has("seen_"+mark.id)
         var rec:Array=map_labels[mark.id]
         var pt:=_pin_position(Vector2(mark.x,mark.z))
         var x:float=round(pt.x+rec[1])
@@ -1024,6 +1042,7 @@ func _draw():
     if not g or not g.initialized:return
     hits.clear()
     t=floorf(g.real_time*8.)*.125
+    if g.mode=="debug":g.lab.draw(self);return
     if g.started and g.mode not in ["epilogue","fallen","talk"]:_game()
     else:draw_texture_rect(SHADOW,ALL,false)
     match g.mode:

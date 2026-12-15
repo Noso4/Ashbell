@@ -88,6 +88,7 @@ func _prepare(data:Dictionary):
     g.screen.add_child(w)
     w.create(parked.land,g.book.word)
     w.set_budget(g.swift)
+    g.atelier.bind(g)
     w.camera.current=true;g.sound.world=w
     present.clear();nearest={};trail.reset();desk.clear()
     g.entities=[];g.entity_by_id={};g.prompt={}
@@ -145,6 +146,7 @@ func leave():
     for field in KEEP:g.set(field,parked[field])
     parked.clear();present.clear();nearest={};trail.reset();desk.clear()
     g.land.show();g.land.camera.current=true;g.land.set_budget(g.swift)
+    g.atelier.bind(g)
     g.sound.world=g.land
     g.prompt={};g.started=false;g.lamp=false;g.lamp_fade=.0;g.save_flash=.0
     g.book.current=-1

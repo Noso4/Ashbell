@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded,blend_add,cull_disabled,depth_draw_never,fog_disabled,shadows_disabled;
 // Analytic chord through a closed volume. Only the segment that is actually
 // in front of a wall glows. Its hull and local axes never track the camera.
+#include "press.gdshaderinc"
 #include "aperture.gdshaderinc"
 uniform vec4 cycle;
 uniform int mode;
@@ -25,4 +26,9 @@ void fragment(){
     ALBEDO=mode==15?vec3(.14,.83,1.):vec3(1.,.404,.174);
     float fall=(1.-smoothstep(39.,111.,length(lamp)))*smoothstep(.22,.79,length(lamp)/max(.001,radius));
     ALPHA=k*pulse*fall*(.118+.133*max(cycle.y,step(.5,cycle.w)));
+    if(press==1){
+        ALBEDO=mode==15?vec3(.227,.64,1.):vec3(1.,.225,.125);
+        ALPHA=(.12+1.98*dials.w)*pulse*fall*stair(f*f,dials.x+2.)*.33;
+    }
+    if(press==2 || press==3)ALPHA=stair(ALPHA,8.);
 }

@@ -9,6 +9,8 @@ const BUTTONS={
     "low":[68,225,33],"carry":[68,312,33],"throw":[155,274,34],"jump":[1093,585,36],
     "cast":[1056,472,52],"block":[935,449,42],"dodge":[986,580,41],"gust":[874,552,39],
     "act":[1054,340,43]}
+const FLIGHT={"menu":[1089,56,32],"map":[1009,56,32],"studio":[929,56,32],"lamp":[849,56,32],
+    "photo":[281,47,25],"rise":[1052,427,49],"dive":[1052,550,49]}
 const ACTIONS={"low":KEY_B,"carry":KEY_G,"throw":KEY_T,"jump":KEY_SPACE,"drink":KEY_Q,"lamp":KEY_F,"gust":KEY_R,"dodge":KEY_ALT,"act":KEY_E,"cast":KEY_Z,"block":KEY_X,"photo":KEY_H,"map":KEY_M,"book":KEY_J,"bag":KEY_I,"menu":KEY_P}
 const HINTS=["Слева — движение. Проведите справа, чтобы осмотреться.","Ведите левый палец дальше от центра, чтобы бежать.","Ладонь — нести. Дуга — бросить. Фигура — красться."]
 var enabled:=false
@@ -38,9 +40,10 @@ func _held(role:String)->bool:
 
 func _decide(at:Vector2)->String:
     if not g.photo:
-        for id in BUTTONS:
+        var buttons:Dictionary=FLIGHT if g.scout.flying else BUTTONS
+        for id in buttons:
             if id=="act" and not g.prompt:continue
-            var rec:Array=BUTTONS[id]
+            var rec:Array=buttons[id]
             if at.distance_to(Vector2(rec[0],rec[1]))<=rec[2]+8.:return id
         if g.prompt and g.ui.prompt_box().has_point(at):return "act"
     if at.x<462 and at.y>169 and not _held("stick"):return "stick"
@@ -54,6 +57,11 @@ func consume(event):
         g.ui.queue_redraw()
     var id:int=event.index
     var at:Vector2=event.position
+    if g.mode=="debug":
+        if event is InputEventScreenDrag:g.lab.motion(at,id)
+        elif not event.pressed or event.canceled:g.lab.release(id)
+        elif not g.lab.press(at,id):g.ui.click(at)
+        return
     if event is InputEventScreenTouch:
         if not event.pressed or event.canceled:
             if not fingers.has(id):return
@@ -79,6 +87,7 @@ func consume(event):
         var action:=_decide(at)
         fingers[id]={"role":action,"path":.0,"last":at}
         if action=="stick":anchor=at
+        elif action=="studio":g.command("debug")
         elif action in ["menu","map","book","bag"]:
             g.command({"menu":"pause","map":"map","book":"journal","bag":"bag"}[action])
         elif ACTIONS.has(action):
@@ -107,6 +116,14 @@ func emblem(ui,key:String,at:Vector2,c:Color,scale:float=1.):
     ui.draw_set_transform(at,0.,Vector2.ONE*scale)
     var lines:=[]
     match key:
+        "rise","dive":
+            var sign_y:=-1 if key=="rise" else 1
+            for y in [-10,4]:lines.append([[-18,y*sign_y],[0,(y+14)*sign_y],[18,y*sign_y]])
+        "studio":
+            for n in 3:
+                var y:=n*10-10
+                ui._line(-16,y,16,y,c,2.3)
+                ui._diamond([4,-8,9][n],y,4.,c)
         "menu":
             for x in [-7,6]:ui._rect(x-2,-12,5,25,c)
         "map":
@@ -174,9 +191,10 @@ func paint(ui):
     ui.draw_arc(knob,32.,0.,TAU,32,Color(ui.CYAN if run else ui.HONEY,strength),2.)
     ui._diamond(knob.x,knob.y,9.,Color(ui.CYAN if run else ui.HONEY,strength*.91),false)
     ui._diamond(knob.x,knob.y,4.,Color(ui.CYAN if run else ui.HONEY,strength*.91))
-    for id in BUTTONS:
+    var buttons:Dictionary=FLIGHT if g.scout.flying else BUTTONS
+    for id in buttons:
         if id=="act" and not g.prompt:continue
-        var v:Array=BUTTONS[id]
+        var v:Array=buttons[id]
         var p:=Vector2(v[0],v[1])
         var r:float=v[2]
         var flash:bool=_held(id) or id=="lamp" and g.lamp or id=="act" or id=="low" and g.low or id=="carry" and not g.life.hand.is_empty()

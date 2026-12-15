@@ -9,6 +9,7 @@ uniform sampler2D storm : source_color,filter_nearest,repeat_disable;
 uniform vec4 cycle;
 uniform float sunset;
 uniform vec4 weather;
+#include "press.gdshaderinc"
 #include "foothills.gdshaderinc"
 uniform vec2 parallax;
 uniform vec3 march;
@@ -71,6 +72,22 @@ void sky(){
     vec3 billow=mix(noon*mix(vec3(1.),vec3(1.,.63,.57),sunset*.83),nights,night);
     vec3 color=mix(air,billow,smoothstep(.05,.204,c));
     color+=vec3(.076,.055,.029)*(1.-night)*max(0.,.62-abs(v-.16))*(1.-roof*.69);
+    if(press==0){
+        color+=vec3(.101,.021,-.077)*(dials.y-.5)*(1.-night)*smoothstep(.29,.68,c);
+    }else if(press==1){
+        float bank=stair(smoothstep(.154,.754,c+.107*silk),dials.x);
+        vec3 clouds=mix(vec3(.339,.421,.651),vec3(1.,.568,.394),bank);
+        clouds=mix(clouds,vec3(1.,.914,.758),step(.79,bank));
+        clouds=mix(clouds,vec3(.127,.099,.268)+vec3(.256,.178,.346)*bank,night);
+        vec3 raysky=mix(vec3(.741,.49,.552),vec3(.144,.271,.532),stair(sqrt(roof),9.));
+        raysky=mix(raysky,vec3(.044,.027,.118),night);
+        color=mix(color,mix(raysky,clouds,step(.187,c)),.68);
+    }else if(press==2){
+        color=poster(color,dials.x+2.);
+    }else{
+        color=mix(color,poster(color,dials.x+1.),.71);
+        color=vec3(value_of(color))+(color-value_of(color))*1.23;
+    }
     // Sparse stars in two sizes, fixed to the sky, absent behind opaque banks.
     // A stereographic lattice has finite, uniform-sized stars at the pole.
     vec2 arc=disc_uv*407.;

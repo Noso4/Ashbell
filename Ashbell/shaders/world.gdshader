@@ -11,6 +11,8 @@ uniform vec4 motion; // stride, gesture, breath, farewell
 uniform sampler2D floor_plate : filter_linear,repeat_disable;
 uniform float tier_scale=1.;
 
+#include "press.gdshaderinc"
+#include "cut.gdshaderinc"
 #include "aperture.gdshaderinc"
 #include "foothills.gdshaderinc"
 // Map back to local metres for the indoor light atlas. Isometric only:
@@ -52,7 +54,36 @@ vec4 tile(float i,vec2 v){
     // not switch atlas pages when a grazing angle spans a mip boundary.
     if(mode==24 || mode==0 || i==29. || i==30. || i==25. || i==1. || i==26.)level=2.;
     vec2 cell=vec2(mod(i,8.),floor(i*.125));
-    return textureLod(tiles,(cell+clamp(fract(v),vec2(.001),vec2(.999)))*.125,level);
+    vec2 local=fract(v);
+    bool masonry=(i>=1. && i<=3.) || i==13. || i==14. || i==29. || i==30.;
+    if(press==1 && (i<16. || i>=24. && i<=30. || i==40.)){
+        // Finer joints at hand distance. Quantised mips, a fixed sampling
+        // lattice and a broad copy at distance keep crenellations intact.
+        float stride=64.*max(gradient.x,gradient.y)*finish.w;
+        level=mix(2.,min(level,1.),finish.x);
+        if(masonry)level=finish.x>.29?.0:1.;
+        float far_lod=smoothstep(1.12,6.5,stride);
+        level=max(level,floor(3.*far_lod+.25));
+        float side=64.*exp2(-level);
+        local=(floor(local*side)+.5)/side;
+        vec4 block=textureLod(tiles,(cell+local)*.125,level);
+        if(masonry){
+            // A nick on the light-facing lip and a black mortar joint.
+            float north=value_of(textureLod(tiles,(cell+fract(local-vec2(.0,1./side)))*.125,level).rgb);
+            float east=value_of(textureLod(tiles,(cell+fract(local+vec2(1./side,.0)))*.125,level).rgb);
+            float h=value_of(block.rgb);
+            float uplift=clamp((h-north)*2.+(h-east)*1.06,-.88,.54);
+            block.rgb*=1.+finish.x*(1.-far_lod)*uplift;
+        }
+        return block;
+    }
+    if(press==2 && masonry)level=max(.92,level-.78);
+    if(press==3 && (i<16. || i>=24. && i<=30.)){
+        float side=64.*exp2(-floor(dials.y*3.+.44));
+        local=(floor(local*side)+.5)/side;
+        level=max(1.,level-1.);
+    }
+    return textureLod(tiles,(cell+clamp(local,vec2(.001),vec2(.999)))*.125,level);
 }
 
 mat2 spin(float t){return mat2(vec2(cos(t),sin(t)),vec2(-sin(t),cos(t)));}
@@ -299,6 +330,13 @@ void fragment(){
     vec3 dyed=world+vec3(domain.x,0.,domain.y);
     float dist=length(view_dir);
     vec3 d=view_dir/max(.001,dist);
+    vec3 dx=dFdx(world);
+    vec3 dy=dFdy(world);
+    vec3 face=cross(dx,dy);
+    face=face*inversesqrt(max(1.e-18,dot(face,face)));
+    face*=dot(face,-d)<.0?-1.:1.;
+    float footprint=finish.w*max(length(dx),length(dy));
+    float shelter=1.-smoothstep(16.,29.,dist);
     float night=cycle.y;
     float gloom=cycle.z;
     float room=cycle.w;
@@ -325,7 +363,7 @@ void fragment(){
         // Ten climate signatures, continuously interpolated across borders.
         // Make the facets of a snowfield, the track and the cuts in a cliff
         // out of the same strokes. Noise belongs to the land, not the eye.
-        vec2 pt=(floor(dyed.xz*vec2(8.,11.))+.5)/vec2(8.,11.);
+        vec2 pt=chip(dyed.xz,vec2(8.,11.));
         vec3 pool=textureLod(wash,pt*vec2(.027,.041),1.97).rgb;
         vec3 mark=textureLod(wash,pt*vec2(.054,.127),1.43).rgb;
         vec3 broad=textureLod(brush,pt*.061,2.18).rgb;
@@ -431,7 +469,7 @@ void fragment(){
         // Paint in world space. A path is one connected ribbon, not rows of
         // foreshortened bricks. Keep a few segments at the harbour and breaks
         // along wheel tracks. The darkest shades are blue rather than brown.
-        vec2 brush_pt=(floor(world.xz*vec2(8.,12.))+.5)/vec2(8.,12.);
+        vec2 brush_pt=chip(world.xz,vec2(8.,12.));
         vec3 broad=textureLod(wash,brush_pt*.024,2.1).rgb;
         vec3 stroke=textureLod(wash,brush_pt*vec2(.037,.072),1.66).rgb;
         vec2 offset=(stroke.gr-.5)*.89;
@@ -514,7 +552,7 @@ void fragment(){
             // Discard fine relief close up; retain the building's dark timbers.
             float dye=dot(base.rgb,vec3(.27,.59,.14));
             float mass=floor(.41+5.5*dye)/5.5;
-            base.rgb=mix(base.rgb,base.rgb*(.056+mass)/(.056+dye),.79*(1.-detail));
+            if(press!=1)base.rgb=mix(base.rgb,base.rgb*(.056+mass)/(.056+dye),.79*(1.-detail));
             base.rgb*=stain<.352?.786:1.;
             if(k==4.&&stain>.63)base.rgb+=vec3(.041,.038,.008);
             if((k==3.||k==2.||k==30.)&&stain<.331)base.rgb*=vec3(.74,.95,.89);
@@ -567,6 +605,13 @@ void fragment(){
             vec2 slope=vec2(dyed.x+.32*dyed.z, -dyed.y+.28*dyed.z);
             vec2 slope2=vec2(dyed.z-.26*dyed.y, -.683*dyed.x-dyed.y);
             float brush_lod=clamp(log2(max(.01,dist*(hedge?.134:.061))),1.42,2.85);
+            if(press==1){
+                // Far leaves reduce to broad lobes; keep two contrasts in
+                // the crown instead of pinpricks against a moving sky.
+                brush_lod+=.64*smoothstep(14.,60.,dist)+.33*(1.-finish.x);
+                slope=chip(slope,vec2(8.));slope2=chip(slope2,vec2(8.));
+            }
+            if(press==3)brush_lod+=dials.y*.91;
             vec3 marks=textureLod(brush,slope*(hedge?.331:.156),brush_lod).rgb;
             vec3 highlights=textureLod(brush,slope2*(hedge?.62:.283),brush_lod+.2).rgb;
             float cut=marks.g*.61+highlights.g*.39;
@@ -582,6 +627,8 @@ void fragment(){
             if(hedge)v+=.062;
             float masses=v<.24?1.:(v<.451?3.:(v<.64?6.:(v<.803?8.:10.)));
             float level=clamp(floor(mix(masses,floor(v*12.+.26),detail)+.41),.0,11.);
+            if(press==1)level=clamp(floor(mix(v*12.,masses,detail)+.21),.0,11.);
+            if(press==2 || press==3)level=masses;
             base=texture(leafinks,vec2((level+.5)/12.,(floor(center+.5)+.5)/16.));
             if(center>7.6 && center<10.5 && highlights.g>.627 && marks.g>.621){
                 base.rgb=marks.r>.59?vec3(1.,.719,.47):mix(vec3(.543,.084,.167),vec3(.983,.262,.287),step(.44,marks.r));
@@ -714,6 +761,33 @@ void fragment(){
         if(mode==23)base.rgb=mix(base.rgb*vec3(.716,.738,.971),base.rgb*vec3(1.17,1.04,.873),sunlit);
     }
     if(base.a<.49)discard;
+    // Broad leaf and grass planes take their orientation from the parent
+    // plane. Per-blade Lambert light here would sparkle on every wind tick.
+    bool growing_surface=mode==22 || mode==6 || (mode==16 && meta.x>.5);
+    if(growing_surface)face=vec3(.0,1.,.0);
+    if(mode==24)face=normalize(mix(face,normalize(hill_face),.81));
+    if(press==1 && emit<.55){
+        float half_light=dot(face,vec3(-.479,.558,-.678));
+        float facet=mix(.56+.44*max(.0,half_light),.59+.44*step(.09,half_light),dials.y);
+        float face_light=growing_surface?.89:mix(.21,1.,facet);
+        lightness*=.39+.76*face_light;
+        // Deepen mortar and split the near leaves into local islands of
+        // tone. Above the footprint limit only the big masses survive.
+        float albedo=value_of(base.rgb);
+        float focus=1.-smoothstep(.06,.237,footprint);
+        float bump=(stair(albedo,8.)-albedo)*.58+(albedo-.307)*.29;
+        base.rgb=max(vec3(.0),base.rgb+bump*finish.x*focus);
+    }
+    if(press==2){
+        float plate_key=max(.0,dot(face,vec3(.665,.671,.33)));
+        lightness*=.8+stair(plate_key,dials.x)*.47;
+        base.rgb=poster(base.rgb,dials.x+2.);
+    }
+    if(press==3){
+        float bank=mix(1.,.83+.33*step(.73,lightness),dials.z);
+        lightness*=bank;
+        base.rgb=poster(base.rgb,dials.x+3.);
+    }
     if(room<.5 && gloom<.93 && (mode<8||mode>15)){
         float penumbra=sin(.069*dyed.x+.092*dyed.z-.032*floor(t))+.546*sin(.177*dyed.x-.04*dyed.z+.021*floor(t));
         lightness*=1.-.092*smoothstep(-.076,1.073,penumbra)*(1.-night);
@@ -734,7 +808,19 @@ void fragment(){
         float shadow=max(.51*smoothstep(.368,.746,cloud),shade);
         if(mode==24 && hill_face.y<.8)shadow*=.481;
         if(mode==27)shadow*=.548;
+        if(press==1){
+            shadow=mix(shadow,step(.41,shadow),dials.y*.93);
+            if(shelter>.0 && mode!=3 && mode!=26){
+                shadow=max(shadow,shelter*blocker_sun(world+face*.112));
+            }
+        }else if(press==2)shadow=stair(shadow,dials.x);
         vec3 gold=mix(vec3(1.145,1.067,.895),vec3(.456,.597,.768),shadow);
+        if(press==0){
+            vec3 leaf=mix(vec3(.974,1.008,1.075),vec3(1.302,1.108,.752),dials.y);
+            vec3 cool=mix(vec3(.648,.613,.496),vec3(.264,.582,1.04),dials.z);
+            gold=mix(leaf,cool,shadow);
+        }
+        if(press==1)gold=mix(vec3(1.29,1.091,.909),vec3(.266,.344,.644)+.22*dials.z,shadow);
         // Old gold on the lip, cold blue-white down the plunge. Keep
         // white spray distinct from orange wick and candle particles.
         if(mode==26)gold=mix(gold,vec3(.776,.957,1.17),.49+.416*smoothstep(.12,.7,meta.y));
@@ -754,6 +840,15 @@ void fragment(){
         if(room>4.5)amb=mix(vec3(.387,.364,.52),vec3(.181,.155,.346),night);
     }
     vec3 lux=vec3(0.);
+    if(press==1){
+        // Cool sky bounce from the *other* side, even indoors and after
+        // dusk. Retain the shapes under the eaves rather than lifting black.
+        float bounce_key=stair(.5+.5*dot(face,vec3(.78,.212,.588)),dials.x);
+        float midnight=room>.5?.83:night;
+        amb*=mix(vec3(1.,.99,1.),vec3(.382,.434,.84),midnight);
+        amb+=vec3(.12,.172,.339)*bounce_key*dials.z*(.83+midnight);
+        amb*=.64+.68*dials.z;
+    }
     vec3 bounce=vec3(0.);
     bool reflect_floor=((mode==0||mode==24)&&night>.03&&dist<50.) || (room>.5 && world.y<.04 && mode==1 && (meta.x==30.||meta.x==29.||meta.x==25.));
     if(dist<130.){
@@ -774,7 +869,12 @@ void fragment(){
             float beat=1.+.021*floor(3.*sin(t*.817+r*.52+flame.y*.43)+.5);
             float k=max(0.,1.-length(delta)/max(.001,radius*beat));
             vec3 tone=flame.w<0.?vec3(.34,1.16,1.38):mix(vec3(2.28,1.05,.364),vec3(2.46,.913,.456),night*.83);
-            lux+=tone*k*k;
+            if(press==1){
+                vec3 source=flame.w<0.?vec3(.24,1.31,1.98):vec3(2.92,1.072,.508);
+                lux+=torch_ink(source,k,delta,face,world,shelter);
+            }else if(press==2)lux+=tone*stair(k*k,dials.x*2.);
+            else if(press==3)lux+=tone*k*stair(k,dials.x);
+            else lux+=tone*k*k;
             if(reflect_floor){
                 vec3 ray=vec3(flame.x,world.y*2.-flame.y,flame.z)-observer;
                 float diff=length(ray.xz*(observer.y-world.y)/max(.12,-ray.y)+observer.xz-world.xz);
@@ -793,15 +893,25 @@ void fragment(){
         // No camera-following pool of light in daylight. A lit lantern
         // and real spell light have continuous falloff, not circular steps.
         float fall=1.-smoothstep(.04,8.73,dist);
-        lux+=fall*fall*(shine.x*vec3(1.41,.761,.279)+shine.y*vec3(.192,.725,.91)+shine.z*vec3(.16,.831,1.09));
+        vec3 torch=shine.x*vec3(1.41,.761,.279)+shine.y*vec3(.192,.725,.91)+shine.z*vec3(.16,.831,1.09);
+        if(press==1 && value_of(torch)>.0)lux+=torch_ink(torch,fall,-view_dir,face,world,shelter);
+        else lux+=fall*fall*torch;
         if(room>.5)lux+=vec3(.015,.024,.029);
     }
     // Cel-lit texture ramps; the palette and contours live in the texels themselves.
     // The shade belongs to the surface, never to a camera-distance band.
-    float fine=floor(lightness*8.+.486)*.125;
-    float broad_ink=floor(lightness*4.+.486)*.25;
-    float ramp=mix(broad_ink,fine,smoothstep(11.,36.,dist));
-    if(mode==0||mode==24)ramp=mix(broad_ink,fine,.32);
+    float broad_ink=stair(lightness,dials.x);
+    float fine=stair(lightness,2.*dials.x);
+    float ramp=broad_ink;
+    if(press==0){
+        // Two strokes of different widths: the half-tone is painted over
+        // the flat key. Fine bands survive in a receding facade.
+        float ratio=mode==0 || mode==24?.32:smoothstep(11.,36.,dist);
+        ramp=mix(broad_ink,fine,ratio);
+    }
+    if(press==1)ramp=mix(broad_ink,fine,.31*(1.-dials.y));
+    if(press==2 || press==3)ramp=.315+.775*stair(clamp(lightness-.071,.0,1.),dials.x);
+    ramp=max(.073,ramp);
     // Separate the sunlit side into gold leaf, lilac half-light and blue ink.
     if(room<.5 && (mode==0 || mode==1 || mode==6 || mode==16 || mode==17 || mode==22)){
         float k=smoothstep(.49,1.07,ramp);
@@ -832,6 +942,18 @@ void fragment(){
         color+=weather.x*damp*(.091*lux+vec3(.043,.052,.097)*(1.-.53*night));
     }
     color=mix(color,max(color,base.rgb*1.09),emit);
+    if(press==1){
+        float blue=1.-smoothstep(.04,.392,value_of(color));
+        color*=mix(vec3(1.049,.985,.982),vec3(.844,.872,1.057),blue);
+        color+=vec3(.011,.009,.051)*blue*dials.z;
+        // Distinct bright core, warm radiance and cool transmitted light.
+        color+=max(vec3(.0),lux-.259)*vec3(.158,.125,.173)*dials.w;
+        color+=max(base.rgb-.29,vec3(.0))*emit*.261;
+    }
+    if(press==2){
+        color=incisions(color,plane_coords(dyed,face),footprint,value_of(lux));
+        color*=1.184-.383*dials.y;
+    }
     if(room<.5 && mode!=23){
         // Split toning: cool the stone shadows and keep cloth warm, but
         // don't push all pigments through grey before the palette lookup.
@@ -895,6 +1017,21 @@ void fragment(){
         // Fade to the same air as the slope before silhouette retirement.
         amount+=.407*smoothstep(122.,194.,dist*tier_scale);
     }
+    if(press==1){
+        vec3 ether=mix(vec3(.416,.459,.689),vec3(.129,.135,.326),night);
+        if(room>.5)ether=vec3(.273,.221,.353);
+        haze=mix(haze,ether,.624);
+        amount+=.17*smoothstep(8.,72.,dist)*(1.-.496*night);
+    }else if(press==2){
+        amount=mix(amount,stair(amount,6.),.72);
+        haze=mix(haze,vec3(.782,.736,.596)*(.98-.603*night),.31);
+    }else if(press==3){
+        // Separate planes read as bands of scenery with a chromatic key.
+        float layer_key=stair(smoothstep(5.3,146.,dist),4.);
+        amount=mix(amount,stair(amount,6.),dials.z);
+        color=mix(color,vec3(.246,.411,.854)*(.98-.61*night),dials.z*layer_key*.379);
+    }
+    amount*=mix(.24,1.76,finish.z);
     amount=min(.977,amount);
     float local_glow=emit*(1.-smoothstep(69.,182.,dist));
     color=mix(color,haze,amount*(1.-.78*local_glow));
@@ -909,7 +1046,7 @@ void fragment(){
         // Daylight burns holes in the banks. Keep the first wisps close
         // without turning every dry noon by a stream into white weather.
         if(room<.5 && domain.z>.5)fog*=(.267+.331*night+.288*cover)*(.36+.64*outlook);
-        color=mix(color,haze+vec3(.124,.17,.167),fog*.72*(1.-.72*emit));
+        color=mix(color,haze+vec3(.124,.17,.167),fog*(.12+1.2*finish.z)*(1.-.72*emit));
     }
     color=min(color,vec3(.831))+.185*(1.-exp(-max(color-.831,vec3(0.))*5.37));
     if(room<.5 && domain.z>.5 && dist>134. && range_eye.z>11.){

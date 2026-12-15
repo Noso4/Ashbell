@@ -198,11 +198,20 @@ func action(cmd:String):
                 g.toast("Привал запомнен" if g.land.zone==0 else "Вы отдохнули")
             g.sound.play("heal",.48);g.dirty=true;g.menu("play");g.save_game()
         "camp":a.make_camp()
-        "fast":a.travel(option)
+        "fast":
+            if g.scout.warp and g.mode=="map" and a.places.has(option):
+                var row:Array=a.places[option]
+                g.scout.travel(Chart.vector(Chart.parse(row[0]),g.land.origin)+Vector2(row[1],row[2]))
+            else:a.travel(option)
         "track":
-            if a.opened.has(option):
+            if a.opened.has(option) or (g.scout.reveal and g.mode=="map"):
                 var s:Dictionary=g.land.chart.guide(g.land.chart.site(Chart.parse(option)))
-                a.mark(Chart.vector(s.cell,g.land.origin)+s.p,s.title)
-        "home":a.mark(Chart.vector(Vector2i.ZERO,g.land.origin)+a.START,"Начало дороги")
+                var point:Vector2=Chart.vector(s.cell,g.land.origin)+s.p
+                if g.scout.warp and g.mode=="map":g.scout.travel(point)
+                else:a.mark(point,s.title)
+        "home":
+            var p:Vector2=Chart.vector(Vector2i.ZERO,g.land.origin)+a.START
+            if g.scout.warp and g.mode=="map":g.scout.travel(p)
+            else:a.mark(p,"Начало дороги")
         "remove":a.clear_marker();g.menu("play")
         _:a.desk.action(cmd)

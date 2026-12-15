@@ -119,6 +119,7 @@ func _lens():
     camera.far=490.
     var env:=Environment.new()
     atmosphere.shader=HEAVEN
+    _print_with(atmosphere)
     mountain_ink=Backdrop.paint(get("chart").key if frontier else 1563228)
     atmosphere.set_shader_parameter("ridges",mountain_ink)
     atmosphere.set_shader_parameter("heavens",preload("res://art/heavens.png"))
@@ -197,6 +198,23 @@ func surface_at(p:Vector2) -> String:
     if zone==2 or zone>=5 and zone not in [10,16,18,19,21,22,24,25,30,32] or ground(p)>.28:return "floor"
     return "step"
 
+# The studio changes a single lighting rig; it never instantiates another
+# world. Newly streamed lots and articulated poses inherit the same press.
+var press:=0
+var dials:=Vector4(5.,.55,.5,.45)
+var finish:=Vector4(.7,.45,.5,2.)
+var relief_pages:=[preload("res://code/occlusion.gd").new(),preload("res://code/occlusion.gd").new()]
+
+func _print_with(mat:ShaderMaterial):
+    mat.set_shader_parameter("press",press)
+    mat.set_shader_parameter("dials",dials)
+    mat.set_shader_parameter("finish",finish)
+
+func set_press(id:int,lighting:Vector4,print_settings:Vector4):
+    press=id;dials=lighting;finish=print_settings
+    if atmosphere.shader:_print_with(atmosphere)
+    for mat:ShaderMaterial in surface.values():_print_with(mat)
+
 func material(kind:int,pose_id:=0,pose:=Vector4.ZERO,inside:=false) -> ShaderMaterial:
     var slot:=kind+pose_id*100+(INNER if inside else 0)
     if surface.has(slot): return surface[slot]
@@ -217,6 +235,7 @@ func material(kind:int,pose_id:=0,pose:=Vector4.ZERO,inside:=false) -> ShaderMat
         mat.set_shader_parameter("field",FIELD)
         mat.set_shader_parameter("span",2.*HALF)
         if frontier:mat.set_shader_parameter("domain",Vector3(0.,0.,1.) if inside else realm)
+    _print_with(mat)
     mat.set_shader_parameter("mode",kind)
     surface[slot]=mat
     return mat
@@ -751,6 +770,7 @@ func chart_for(id:int):
     sill=(joint.inner if id else joint.outer) if joint else {}
 
 func show_charts():
+    for page in relief_pages:page.offset=Vector2.INF
     for i in range(levels.size()):
         levels[i].visible=i==zone or (joint and i in [0,joint.inner.zone])
     tripod.transform=levels[zone].transform
@@ -1031,6 +1051,9 @@ func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.)
     var air:=light_cycle;air.w=.0
     var interior:=light_cycle;interior.w=id
     if frontier and id and not get("hall").get("links",{}):interior.w=6.
+    if press==1:
+        if joint or not zone:relief_pages[0].chart(self,0)
+        if id:relief_pages[1].chart(self,id)
     for key in surface:
         var inner:bool=key>=INNER
         var mat:ShaderMaterial=surface[key]
@@ -1041,6 +1064,10 @@ func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.)
         _reveal(mat,peek,Vector4.ZERO if key%INNER==1+100*HINGE else window,normal)
         mat.set_shader_parameter("cycle",interior if inner else air)
         if key%INNER in [14,15]:continue
+        if press==1:
+            var mask=relief_pages[1 if inner else 0]
+            mat.set_shader_parameter("blockers",mask.page)
+            mat.set_shader_parameter("block_frame",mask.frame)
         if inner:mat.set_shader_parameter("survey",back)
         mat.set_shader_parameter("shine",tint)
         if key==3:mat.set_shader_parameter("wake",wake)

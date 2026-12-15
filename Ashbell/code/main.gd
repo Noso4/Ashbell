@@ -36,6 +36,9 @@ var pad:=preload("res://code/touch.gd").new()
 var screen:=SubViewport.new()
 var plate:=SubViewport.new()
 var folio:=ShaderMaterial.new()
+var atelier=preload("res://code/atelier.gd").new()
+var lab=preload("res://code/laboratory.gd").new()
+var scout=preload("res://code/scout.gd").new()
 var testing:=false
 var initialized:=false
 var started:=false
@@ -104,6 +107,7 @@ func _ready():
     if DisplayServer.get_name()!="headless":DisplayServer.window_set_title("Ashbell · Пепельный ветер")
     Engine.max_fps=90
     pad.prepare(self)
+    lab.g=self;scout.g=self
     book.prepare(self);atlas.prepare(self)
     pointer_free=pad.enabled or OS.get_cmdline_user_args().has("--drag-look")
     # Fixed perspective → two-by-two samples per ink cell → integer-scaled display.
@@ -124,7 +128,6 @@ func _ready():
     canvas.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
     canvas.texture=screen.get_texture()
     folio.shader=preload("res://shaders/folio.gdshader")
-    folio.set_shader_parameter("palette",preload("res://art/inks.png"))
     canvas.material=folio
     plate.add_child(canvas)
     var display:=TextureRect.new()
@@ -169,6 +172,7 @@ func _title_view():
     land.time_of_day=10.58
 
 func _focus_out():
+    if initialized:lab.pointer=lab.NO_POINTER
     if initialized and not testing and mode=="play":menu("pause")
 
 func _notification(what):
@@ -178,12 +182,14 @@ func _notification(what):
         if mode=="title":_close()
         else:back()
     elif what==NOTIFICATION_APPLICATION_PAUSED:
+        if mode=="debug":store_settings()
         if started and combat.danger<=0. and hp>0.:save_game()
         if mode=="play":menu("pause")
 
 func _close():
     if leaving:return
     leaving=true
+    if mode=="debug":store_settings()
     if started and combat.danger<=0. and hp>0.:save_game()
     set_process(false)
     set_process_input(false)
@@ -197,9 +203,7 @@ func _render_size():
     screen.size=plate.size if swift else plate.size*2
     folio.set_shader_parameter("cell",Vector2.ONE/Vector2(plate.size))
     land.set_budget(swift)
-    if initialized and mode!="play" and started:
-        screen.render_target_update_mode=SubViewport.UPDATE_ONCE
-        plate.render_target_update_mode=SubViewport.UPDATE_ONCE
+    atelier.bind(self)
 
 func _bearing(turn:float,tilt:float,degrees:float):
     # Exactly one rectilinear projection. Walking, looking up, dash and hit reactions
@@ -487,6 +491,7 @@ func load_settings():
     if testing:return
     var config:=ConfigFile.new()
     if config.load(SETTINGS)!=OK:return
+    atelier.read(config)
     sensitivity=clampf(config.get_value("view","mouse",sensitivity),.0009,.006)
     field_of_view=clampf(config.get_value("view","fov",field_of_view),50.,86.)
     head_motion=clampf(config.get_value("view","step",head_motion),0.,1.)
@@ -515,10 +520,11 @@ func store_settings():
     config.set_value("mix","effects",sound.fx_level)
     config.set_value("mix","music",sound.music_level)
     config.set_value("play","gentle",gentle)
+    atelier.write(config)
     config.save(SETTINGS)
 
 func save_game(announced:=false) -> bool:
-    if not initialized or not started or hp<=0. or combat.danger>0. or watch.hunting or life.thrown or not landed:
+    if not initialized or not started or hp<=0. or combat.danger>0. or watch.hunting or life.thrown or not landed or scout.flying:
         if announced:toast("Сохранение недоступно в прыжке, при броске, в бою и в погоне")
         return false
     bag.settle()
@@ -627,10 +633,14 @@ func begin(load_saved:=false):
     sound.play("touch",.48)
 
 func menu(next:String):
+    var previous:=mode
+    if previous=="map" and land.frontier:atlas.desk.cuttings.clear()
+    if mode=="debug" and next!="debug":lab.leave()
+    if next=="title":scout.flying=false
     if land.frontier and next=="title":atlas.leave()
     if land.frontier and next=="map":atlas.desk.open()
     pad.reset()
-    if next in ["help","settings"]:menu_history=mode
+    if next in ["help","settings"] and previous!="debug":menu_history=mode
     if next=="bag":
         bag.old_mode="pause" if mode=="pause" else "play"
         bag.settle()
@@ -651,9 +661,11 @@ func menu(next:String):
     capture_frames=3 if next=="play" and mode!="play" and not pointer_free else 0
     mode=next
     screen.render_target_update_mode=SubViewport.UPDATE_ONCE if started and mode in ["pause","map","journal","settings","help","fallen","bag","worlds","genesis","shelve","depart"] else SubViewport.UPDATE_ALWAYS
+    if mode=="debug":screen.render_target_update_mode=SubViewport.UPDATE_ONCE
     if mode=="passage":screen.render_target_update_mode=SubViewport.UPDATE_DISABLED
     plate.render_target_update_mode=screen.render_target_update_mode
     ui.reset_focus()
+    if next=="debug":lab.enter(previous)
     if next=="bag":ui.selected=1+bag.page
     if mode=="title":
         sound.offstage()
@@ -680,6 +692,7 @@ func menu(next:String):
 
 func back():
     match mode:
+        "debug":lab.back()
         "title","fallen","passage":pass
         "worlds":menu(book.source)
         "depart":menu("pause")
@@ -704,6 +717,17 @@ func command(id:String):
     if id=="" or mode=="passage":return
     sound.start()
     if id!="quit":sound.play("hint",.16,1.1 if id!="resume" else .84)
+    if id.begins_with("d:") and mode=="debug":lab.action(id);return
+    if mode=="map" and scout.warp:
+        var key:=id.get_slice(":",1)
+        if id=="warp_off":scout.warp=false;ui.reset_focus();return
+        if id.begins_with("fast:") and entity_by_id.has(key):
+            scout.travel(entity_by_id[key].xy);return
+        if id.begins_with("track:"):
+            for pin in land.data.pins:
+                if pin.id==key:scout.travel(Vector2(pin.x,pin.z));return
+            for wick in land.signals:
+                if wick.id==key:scout.travel(wick.xy);return
     if id.begins_with("w:"):
         book.action(id);return
     if id.begins_with("m:") and land.frontier:
@@ -751,7 +775,7 @@ func command(id:String):
         "tricks","how":
             ui.tricks=id=="tricks"
             ui.reset_focus()
-        "settings","map","journal","pause","bag":menu(id)
+        "settings","map","journal","pause","bag","debug":menu(id)
         "resume":menu("play")
         "back":back()
         "journal_pages":
@@ -770,6 +794,8 @@ func command(id:String):
         "save":
             if save_game(true):menu("play")
         "title":
+            if scout.flying:
+                menu("title");return
             if started and land.frontier:
                 if not save_game():menu("depart");return
             elif started and combat.danger<=0. and hp>0.:save_game()
@@ -824,6 +850,7 @@ func _input(event):
     # Do not turn an emulated release on a button into a second game action.
     if pad.enabled and event is InputEventMouse and event.device==InputEvent.DEVICE_ID_EMULATION:return
     if event is InputEventMouseMotion:
+        if mode=="debug" and lab.motion(event.position,-1):return
         if mode=="play":
             if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or web_drag:_mouse_look(event.relative)
         else:ui.hover(event.position)
@@ -831,6 +858,9 @@ func _input(event):
     if event is InputEventMouseButton:
         var down:bool=event.pressed
         if down:sound.start()
+        if mode=="debug" and event.button_index==MOUSE_BUTTON_LEFT:
+            if not down:lab.release(-1)
+            elif lab.press(event.position,-1):return
         if not down:
             if event.button_index==MOUSE_BUTTON_LEFT:combat.held=false
             if event.button_index==MOUSE_BUTTON_RIGHT:combat.guarding=false
@@ -842,6 +872,7 @@ func _input(event):
             if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED and not testing and not pointer_free:
                 capture_frames=3
                 Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+            if scout.flying and event.button_index!=MOUSE_BUTTON_MIDDLE:return
             match event.button_index:
                 MOUSE_BUTTON_LEFT:combat.cast_spell()
                 MOUSE_BUTTON_RIGHT:combat.start_ward()
@@ -862,6 +893,17 @@ func _input(event):
     if key==KEY_ESCAPE or key==KEY_P and mode in ["play","pause"]:
         back()
         return
+    if key==KEY_F3 and mode in ["play","pause","title","settings","debug"]:
+        if mode=="debug":menu("play" if started else lab.last)
+        else:menu("debug")
+        return
+    if mode=="debug":
+        if key==KEY_M and started:menu("map");return
+        if lab.key(key):return
+    if mode=="map" and land.frontier and not land.zone and scout.reveal:
+        var move:=[KEY_W,KEY_D,KEY_S,KEY_A].find(key)
+        if move>=0:
+            atlas.desk.pan(move);return
     if key==KEY_I and mode in ["play","map","journal","pause","bag"]:
         if mode=="bag":back()
         else:menu("bag")
@@ -898,6 +940,7 @@ func _input(event):
     play_action(key)
 
 func play_action(key:int):
+    if scout.flying and key not in [KEY_H,KEY_F]:return
     match key:
         KEY_E:
             if interact_cool<=0.:
@@ -1048,10 +1091,15 @@ func _camera(dt:float):
 
 func adventure(dt:float):
     if capture_frames>0:capture_frames-=1
-    elapsed+=dt
     var diff:=mouse_delta.clamp(Vector2(-420,-370),Vector2(420,370))
     yaw=wrapf(yaw-diff.x*sensitivity+_axis(KEY_LEFT,KEY_RIGHT)*dt*1.94,-PI,PI)
     pitch=clampf(pitch-diff.y*sensitivity+_axis(KEY_UP,KEY_DOWN)*dt*1.36,-1.32,1.36)
+    if scout.flying:
+        var lift:=float(Input.is_physical_key_pressed(KEY_SPACE) or pad._held("rise"))
+        lift-=float(Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_B) or pad._held("dive"))
+        scout.move(dt,_move_dir(),lift,pad.run or Input.is_physical_key_pressed(KEY_SHIFT))
+        return
+    elapsed+=dt
     var max_speed:=5.85 if pad.run or Input.is_physical_key_pressed(KEY_SHIFT) else 3.26
     stroke=maxf(0.,stroke-dt)
     splash=maxf(0.,splash-dt)
@@ -1096,6 +1144,11 @@ func _process(delta:float):
     if not initialized:return
     var dt:=minf(delta,.1)
     real_time+=dt
+    if mode=="debug":
+        # Only the controls need a redraw. Both 3D and the plate are exposed
+        # once per edit. Even the drifting title camera is held for the wipe.
+        ui.queue_redraw()
+        return
     if mode=="passage":
         atlas.assemble()
         ui.queue_redraw()
@@ -1107,7 +1160,7 @@ func _process(delta:float):
     # Finish hinge motion (including a possible detach) BEFORE synchronising
     # the depth masks and lighting tables for this frame. A stale aperture
     # used to discard the fully shut door for exactly one rendered frame.
-    houses.tick(dt)
+    if not scout.flying:houses.tick(dt)
     animate_entities()
     land.world_beat(clock)
     var cool:=.83 if combat.ward else .0

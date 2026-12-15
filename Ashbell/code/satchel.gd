@@ -252,6 +252,10 @@ func use():
 
 func action(cmd:String):
     if g.mode!="bag":return
+    if g.scout.flying and cmd.get_slice(":",0) in ["use","stash","skill"]:
+        # No supplies in the air (which would also block landing with a full hand).
+        message="Приземлитесь, чтобы пользоваться вещами и навыками."
+        g.ui.queue_redraw();return
     message=""
     var n:=int(cmd.get_slice(":",1))
     match cmd.get_slice(":",0):

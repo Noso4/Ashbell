@@ -1,7 +1,7 @@
 extends RefCounted
 ## Survey notebook. Cartography is sampled from the collision triangles,
 ## never from the static chart of Veyra. Only walked land and visited rooms
-## are drawn in ink. Unknown story landscapes have bearings, not GPS pins.
+## are drawn in ink in ordinary play. A debug page never inks a visit.
 const Chart=preload("res://code/strata.gd")
 const Builder=preload("res://code/architect.gd")
 const SKY:=[Color("476355"),Color("98683d"),Color("9caaba"),Color("3b6a66"),Color("ad6441"),Color("6c4658"),Color("b79a45"),Color("b77581"),Color("85a8ab"),Color("366358")]
@@ -14,9 +14,13 @@ var fires:=false
 var sites:=[]
 var camps:=[]
 var tablet:=""
+var page_cell:=Vector2i.ZERO
+var page_offset:=Vector2.ZERO
+var cuttings:={}
 
 func clear():
     paper=null;sheet=0;fires=false;sites.clear();camps.clear();tablet=""
+    cuttings.clear();page_cell=Vector2i.ZERO;page_offset=Vector2.ZERO
 
 # Paint from the nearest remembered footsteps, not from the edge of a
 # streaming square. All scratch space is bounded by the atlas page. This
@@ -32,7 +36,9 @@ static func _dab(veil:PackedFloat32Array,p:Vector2):
             if d<veil[start+x]:veil[start+x]=d
 
 func _footprints() -> PackedFloat32Array:
-    var veil:=PackedFloat32Array();veil.resize(25600);veil.fill(441.)
+    var veil:=PackedFloat32Array();veil.resize(25600)
+    if g.scout.reveal:return veil
+    veil.fill(441.)
     var a=g.atlas;var w=g.land
     for lot in w.chunks.values():
         var id:String=lot.site.id
@@ -48,16 +54,42 @@ func _footprints() -> PackedFloat32Array:
     _dab(veil,g.pos)
     return veil
 
+# A surveyed page can be moved independently of the simulation. Sample the
+# same triangulation beyond the 7x7 ring without moving the origin, spawning a
+# second cast or expanding a player's saved trail. Retain just one page.
 func open():
-    if g.land.zone:return
+    cuttings.clear()
+    if not g.land.zone:_page(g.land.origin)
+
+func pan(dir:int):
+    if not g.scout.reveal or g.land.zone:return
+    _page(g.land.origin if dir<0 else page_cell+Chart.CARDINAL[dir])
+    g.ui.reset_focus()
+
+func _page(c:Vector2i):
     var w=g.land
     var a=g.atlas
+    page_cell=c;page_offset=Chart.vector(c,w.origin)
+    var tiles:={}
+    var pins:Dictionary=a.opened.duplicate()
+    for j in range(-2,3):
+        for i in range(-2,3):
+            var cell:=c+Vector2i(i,j)
+            var lot:Dictionary=w.chunks.get(cell,cuttings.get(cell,{}))
+            if not lot:
+                var site:Dictionary=w.chart.site(cell)
+                lot={"site":site,"field":w.chart.terrain(site),"pin":w.chart.guide(site)}
+                if site.kind==5:lot.decks=Builder.new(w.chart,site).build().get("decks",[])
+            tiles[cell]=lot
+            if g.scout.reveal and (lot.pin.kind>=0 or lot.pin.hold or lot.pin.has("feature")):
+                pins[lot.site.id]=true
+    cuttings=tiles
     sites.clear();camps.clear();sheet=0
-    for id in a.opened:
+    for id in pins:
         var site:Dictionary=w.chart.guide(w.chart.site(Chart.parse(id)))
         var off:=Chart.vector(site.cell,w.origin)+Vector2(site.p)
         sites.append([id,site.title,off.distance_to(g.pos),off,site.kind,site.hold,site.get("label","")])
-    sites.sort_custom(func(x,y):return x[2]<y[2])
+    sites.sort_custom(func(x,y):return x[3].distance_squared_to(page_offset)<y[3].distance_squared_to(page_offset) if g.scout.reveal else x[2]<y[2])
     for id in a.places:
         var row:Array=a.places[id]
         var off:=Chart.vector(Chart.parse(row[0]),w.origin)+Vector2(row[1],row[2])
@@ -69,7 +101,7 @@ func open():
         for x in range(160):
             var local:=Vector2(x-80,y-80)*2.
             var off:=Chart.offset(local)
-            var lot:Dictionary=w.chunks[w.origin+off]
+            var lot:Dictionary=tiles[c+off]
             var q:=local-Vector2(off)*96.
             var h:=Chart.sample(lot.field,q)
             var mix:=Chart.tone(lot.field,q)
@@ -102,8 +134,14 @@ func open():
 
 func click(p:Vector2) -> bool:
     if not VIEW.has_point(p):return false
-    if g.land.zone:return true
-    g.atlas.mark((p-CARD)/1.5,"Метка")
+    if g.land.zone:
+        if g.scout.warp:
+            var chart:=_hall_chart(g.land.hall)
+            g.scout.travel((p-chart[0])/chart[1])
+        return true
+    var dest:=page_offset+(p-CARD)/1.5
+    if g.scout.warp:g.scout.travel(dest)
+    else:g.atlas.mark(dest,"Метка")
     return true
 
 func action(cmd:String):
@@ -112,6 +150,7 @@ func action(cmd:String):
         "prev","next":sheet=posmod(sheet+(1 if k=="next" else -1),_pages());g.ui.reset_focus()
         "tents","sites":fires=k=="tents";sheet=0;g.ui.reset_focus()
         "guide":g.menu("journal")
+        "pan":pan(int(cmd.get_slice(":",2)))
 
 func _pages() -> int:return maxi(1,ceili(float(camps.size() if fires else sites.size())/5.))
 
@@ -127,19 +166,26 @@ func _arrow(u,p:Vector2):
     u.draw_colored_polygon(PackedVector2Array([p+f*13.,p+n*7.-f*6.,p-f*2.,p-n*7.-f*6.]),u.PALE)
     u.draw_circle(p,3.8,u.BLOOD)
 
+func _hall_chart(hall:Dictionary) -> Array:
+    var bounds:Array=hall.rooms[0]
+    var centre:=Vector2(bounds[0]+bounds[2],bounds[1]+bounds[3])*.5
+    var scale:=424./maxf(bounds[2]-bounds[0],bounds[3]-bounds[1])
+    return [CARD-centre*scale,scale]
+
+func _on_page(p:Vector2) -> Vector2:return CARD+(p-page_offset)*1.5
+
 func _below(u):
     var a=g.atlas;var hall:Dictionary=g.land.hall
     var long:bool=not hall.links.is_empty()
     var shade:=Color("1c1827")
     u.draw_rect(VIEW,shade)
-    var bounds:Array=hall.rooms[0]
-    var centre:=Vector2(bounds[0]+bounds[2],bounds[1]+bounds[3])*.5
-    var scale:=424./maxf(bounds[2]-bounds[0],bounds[3]-bounds[1])
-    var anchor:=CARD-centre*scale
+    var chart:=_hall_chart(hall)
+    var scale:float=chart[1]
+    var anchor:Vector2=chart[0]
     var path:=Color("997448")
     if long:
         for c:Vector2i in hall.links:
-            if not a.halls.get(a.under,{}).has(Chart.address(c)):continue
+            if not g.scout.reveal and not a.halls.get(a.under,{}).has(Chart.address(c)):continue
             var at:=anchor+Vector2(c)*scale*12.
             for j in range(4):
                 if hall.links[c]&(1<<j):
@@ -156,7 +202,7 @@ func _below(u):
             var radius:=Vector2(o.z,o.w if o.w>0. else o.z)*scale
             u.draw_rect(Rect2(pt-radius,radius*2.),shade)
     for door in hall.exits:
-        if long and door.gate and not a.halls.get(a.under,{}).has(Chart.address(door.cell)):continue
+        if long and door.gate and not g.scout.reveal and not a.halls.get(a.under,{}).has(Chart.address(door.cell)):continue
         var p:=Vector2(door.spot.x,door.spot.z)+Vector2(door.out)*.54
         _pin(u,anchor+p*scale,u.GOLD if door.gate==0 else u.HONEY)
     _arrow(u,anchor+Vector2(g.pos)*scale)
@@ -164,14 +210,17 @@ func _below(u):
     u._text(hall.site.title,837,194,20,u.MUTED,true)
     u._rule(676,228,322)
     if long:
-        u._text("Исследовано залов: %d / %d"%[a.halls.get(a.under,{}).size(),hall.links.size()],837,271,22,u.CYAN,true)
-        u._prose("Карта заполняется по пути. Точки — арки, золотые ромбы — выходы (%d). Они ведут в разные места наверху. От главной лестницы до памяти — %d залов."%[hall.exits.size(),hall.depth],837,326,379.,20,u.PAPER,true)
+        u._text("Открыты все залы · %d"%hall.links.size() if g.scout.reveal else "Исследовано залов: %d / %d"%[a.halls.get(a.under,{}).size(),hall.links.size()],837,271,22,u.CYAN,true)
+        u._prose(("" if g.scout.reveal else "Карта заполняется по пути. ")+"Точки — арки, золотые ромбы — выходы (%d). Они ведут в разные места наверху. От главной лестницы до памяти — %d залов."%[hall.exits.size(),hall.depth],837,326,379.,20,u.PAPER,true)
     else:
         var words:="Тёмные силуэты — мебель, золотой ромб — выход. Спросите о заре у посетителей или передохните у огня."
         if hall.has("trade"):
             words="Золотой ромб — выход. Прочтите записку на столе. У хозяев бывают заказы: принесите им припасы в обмен на искры."
         u._prose(words,837,284,384.,21,u.PAPER,true)
-    u._button("journal","Дневник",837,483,290,48,2,21)
+    if g.scout.warp:
+        u._text("Нажмите на план для переноса",837,436,18,u.CYAN,true)
+        u._button("warp_off","Выключить перенос",837,483,340,48,2,20)
+    else:u._button("journal","Дневник",837,483,290,48,2,21)
     u._button("resume","В путь",837,548,290,49,1,23)
 
 func draw_map(u):
@@ -182,47 +231,57 @@ func draw_map(u):
     if paper:u.draw_texture_rect(paper,VIEW,false)
     u.draw_rect(VIEW,u.BRASS,false,2.)
     u._text(g.book.headline+"   ·   "+g.land.Fronts.describe(g.land.weather),312,61,19,u.HONEY,true,u.FACE,0.,475.)
-    for d in range(4):
-        var p:=CARD+Vector2(Chart.CARDINAL[d])*219.
-        u.draw_circle(p,14,Color("1c1328b0"))
-        u._text(["С","В","Ю","З"][d],p.x,p.y,16,u.HONEY,true,u.FACE,2.)
     for row in sites:
-        var at:Vector2=CARD+row[3]*1.5
+        var at:Vector2=_on_page(row[3])
         if not VIEW.grow(-12.).has_point(at):continue
         _pin(u,at,u.CYAN if row[6] else u.GOLD)
         if u._hot(Rect2(at-Vector2.ONE*16.,Vector2.ONE*32.),"m:track:"+row[0]):u._diamond(at.x,at.y,12.,u.HONEY,false)
         u._text(row[6] if row[6] else (Chart.TYPES[row[4]] if row[4]>=0 else w.chart.shire.HOUSES[row[5]]),clampf(at.x,126.,491.),at.y-18.,15,u.PALE,true,u.FACE,3.,117.)
     for e in g.entities:
-        if e.k!="entry" or not a.opened.has(e.site.id):continue
-        var at:Vector2=CARD+e.xy*1.5
+        if e.k!="entry" or not (g.scout.reveal or a.opened.has(e.site.id)):continue
+        var at:Vector2=_on_page(e.xy)
         if not VIEW.grow(-9.).has_point(at):continue
         if e.get("gate",0)>0:_pin(u,at,u.HONEY)
         elif e.has("room"):u.draw_rect(Rect2(at-Vector2.ONE*2.18,Vector2.ONE*4.36),u.PALE)
-    for row in camps:_pin(u,CARD+row[3]*1.5,u.CYAN)
-    if g.has_mark:_pin(u,CARD+g.waypoint*1.5,u.BLOOD)
-    _arrow(u,CARD+g.pos*1.5)
-    u._text("Нажмите на карту, чтобы проложить путь",311,584,15,u.MUTED,true)
+    for row in camps:_pin(u,_on_page(row[3]),u.CYAN)
+    if g.has_mark:_pin(u,_on_page(g.waypoint),u.BLOOD)
+    if VIEW.grow(-10.).has_point(_on_page(g.pos)):_arrow(u,_on_page(g.pos))
+    for d in range(4):
+        var p:=CARD+Vector2(Chart.CARDINAL[d])*218.
+        var cardinal:String=["С","В","Ю","З"][d]
+        if g.scout.reveal:u._button("m:pan:"+str(d),cardinal,p.x,p.y,48,44,2,19)
+        else:
+            u.draw_circle(p,14,Color("1c1328b0"))
+            u._text(cardinal,p.x,p.y,16,u.HONEY,true,u.FACE,2.)
+    if g.scout.reveal:
+        if page_cell!=w.origin:u._button("m:pan:-1","К игроку",479,584,134,36,2,16)
+        u._text("Сдвиг карты: С, В, Ю, З" if g.pad.enabled else "Сдвиг карты: W A S D",222,584,17,u.CYAN,true)
+    else:u._text("Нажмите точку для переноса" if g.scout.warp else "Нажмите на карту, чтобы проложить путь",311,584,15,u.MUTED,true)
     u._big("Атлас дорог",835,91,43,u.HONEY)
-    var region:Dictionary=w.chart.site(w.origin+Chart.offset(g.pos))
+    var region:Dictionary=w.chart.site(page_cell if page_cell!=w.origin else w.origin+Chart.offset(g.pos))
     u._text(region.county.name+"   ·   "+Chart.BIOMES[region.bio],835,124,16,u.GOLD,true,u.FACE,0.,441.)
-    u._text("Зерно: "+g.book.word+"   ·   Квадрат "+Chart.address(g.land.origin),835,145,15,u.MUTED,true,u.FACE,0.,447.)
+    u._text("Зерно: "+g.book.word+"   ·   Квадрат "+Chart.address(page_cell),835,145,15,u.MUTED,true,u.FACE,0.,447.)
     u._button("m:sites","Места · %d"%sites.size(),711,182,220,45,2,19)
     u._button("m:tents","Привалы · %d"%camps.size(),953,182,223,45,2,19)
     var rows:Array=camps if fires else sites
-    u._text("ПЕРЕЙТИ К ОГНЮ" if fires else "ОТМЕТИТЬ МЕСТО",833,228,15,u.GOLD,true)
+    if g.scout.warp:u._text("ПЕРЕНОС   ·   НАЖМИТЕ НА КАРТУ ИЛИ МЕСТО",833,228,16,u.CYAN,true)
+    elif fires and g.scout.flying:u._text("ДЛЯ ПЕРЕХОДА НУЖНО ПРИЗЕМЛИТЬСЯ",833,228,15,u.GOLD,true)
+    else:u._text("ПЕРЕЙТИ К ОГНЮ" if fires else "ОТМЕТИТЬ МЕСТО",833,228,15,u.GOLD,true)
     for j in range(5):
         var ix:=sheet*5+j
         if ix>=rows.size():break
         var row:Array=rows[ix]
         var label:String=row[1]+"   ·   %d м"%roundi(row[2])
-        u._button(("m:fast:" if fires else "m:track:")+row[0],label,835,265+41*j,449,39,0,18)
+        var disabled:bool=fires and g.scout.flying and not g.scout.warp
+        u._button("" if disabled else ("m:fast:" if fires else "m:track:")+row[0],label,835,265+41*j,449,39,0,18)
     if not rows:u._prose("Отдохните у святыни или разведите свой костёр в пути. Между открытыми привалами можно перемещаться вне боя.",832,328,421.,19,u.MUTED,true)
     if _pages()>1:
         u._button("m:prev","Назад",680,468,134,37,2,16)
         u._text("%d / %d"%[sheet+1,_pages()],835,468,16,u.HONEY,true)
         u._button("m:next","Далее",985,468,134,37,2,16)
     u._button("m:remove" if g.has_mark else "m:home","Убрать метку" if g.has_mark else "К началу пути",713,512,218,42,2,18)
-    u._button("m:camp","Костёр · 3 искры",953,512,224,42,2,18)
+    if g.scout.warp:u._button("warp_off","Выключить перенос",953,512,224,42,2,18)
+    else:u._button("" if g.scout.flying else "m:camp","Костёр · 3 искры",953,512,224,42,2,18)
     u._button("resume","Вернуться в путь",835,566,341,50,1,21)
 
 func journal(u):
