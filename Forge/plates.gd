@@ -1,4 +1,4 @@
-# Recreate the same campaign views on 4.0, 5.0, 6.0 and 7.0, e.g.:
+# Recreate the same campaign views on 4.0, 5.0, 6.0, 7.0 and 8.0, e.g.:
 # godot --path Ashbell -s ../Forge/plates.gd -- "$PWD/.cache/plates"
 extends SceneTree
 

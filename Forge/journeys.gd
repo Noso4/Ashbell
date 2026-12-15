@@ -96,7 +96,8 @@ func field():
                 count+=1
         coverage+=count
         if count!=bed.count or bed.lod[0].mesh.surface_get_array_index_len(0)<=bed.lod[1].mesh.surface_get_array_index_len(0):grouped=false
-    check(coverage==36525 and grouped,'all ten species keep their transforms and a lighter distant solid')
+    print('Survey of Veyra: ',coverage,' roots, ',w.beds.size(),' species: ',w.beds.keys())
+    check(coverage==53834 and w.beds.size()==15 and grouped,'all fifteen species keep their transforms and a lighter distant solid')
     locate(g.START)
     var normal:=field_load()
     check(normal.x>90 and normal.y>normal.x and normal.z<80000,'both tiers and triangle budget in the village')

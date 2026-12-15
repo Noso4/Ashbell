@@ -562,7 +562,7 @@ func _sow():
         levels[0].add_child(obj)
     assert(offset==bytes.size())
 
-# 36,525 wildflowers, grass clumps and sheaves, not 36,525 scene nodes.
+# 53,834 clumps of grass and flowers, sedges, ferns and sheaves in Veyra.
 # Keep their authored transforms in metre-space bins. Only the occupied part
 # of the few bins in view goes to the GPU; no sorting or copying on idle frames.
 const BED:=16.

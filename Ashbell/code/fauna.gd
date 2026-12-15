@@ -24,6 +24,7 @@ static func _glade(w,r:RandomNumberGenerator,at:Vector2,kind:String,near:Vector2
 
 static func _add(w,pack:Array,dice:RandomNumberGenerator,kind:String,root:Vector2,pt:Vector2,size:float,order:int):
     var m=w.model(kind+"0",Vector3.ZERO,size,0)
+    m.hide() # do not gather unposed animals at the origin on a room restart
     var phase:=dice.randf_range(.0,TAU)
     pack.append({"kind":kind,"p":pt,"home":root,"node":m,"order":order,"phase":phase,"v":Vector2.from_angle(phase),"flee":.0,"step":.0,"pause":.0,"frame":-1})
 
@@ -115,10 +116,10 @@ static func _step(w,a:Dictionary,at:Vector2,eye:Vector2,t:float,dt:float) -> int
     return 1 if alert or gap<206. or sin(beat*1.139)>.531 else 0
 
 func tick(w,t:float):
-    var dt:=clampf(t-last,.0,.1);last=t
     if w.zone:return
+    var dt:=clampf(t-last,.0,.1);last=t
     var centre:Vector2i=w.origin if w.frontier else Vector2i.ZERO
-    var eye:=Vector2(w.camera.position.x,w.camera.position.z)
+    var eye:=Vector2(w.camera.global_position.x,w.camera.global_position.z)
     for c:Vector2i in packs:
         var at:=Vector2(c-centre)*96.
         for a:Dictionary in packs[c]:
@@ -126,6 +127,7 @@ func tick(w,t:float):
             var pose:=0
             var h:=.0
             if a.kind==WING:
+                m.visible=true
                 var turn:float=t*.411+a.phase
                 a.p=a.home+Vector2(cos(turn)*20.,sin(turn)*13.6)
                 a.v=Vector2(-sin(turn)*20.,cos(turn)*13.6)

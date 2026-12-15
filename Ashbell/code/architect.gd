@@ -99,14 +99,14 @@ func hostile(x:float,z:float,k:String=""):
     var id:="foe"+code+str(plan.foes.size())
     plan.foes.append({"id":id,"k":k if k else ("moth" if dice(2) else "revenant"),"p":centre+Vector2(x,z),"book":code,"seed":r.randf()*21.})
 
-func torch(x:float,z:float,cold:=false):
+func torch(x:float,z:float,cold:=false,reach:=10.26):
     box(2,x,z,-.13,.55,1.15,.55)
     rail(x,z,.292,.292,1.14)
     box(14,x,z,.972,.72,.158,.72)
     if cold:
         add("quartz",x,z,1.11,1.18)
         light(x,z,1.54,-9.9)
-    else:wick(x,z,1.54,.88,0.,10.26,true)
+    else:wick(x,z,1.54,.88,0.,reach,true)
 
 func doors(x:float,z:float):
     add("gateway",x,z)
@@ -595,7 +595,7 @@ func exit_door(z:float):
     plan.landing=Vector2(.0,z-2.33)
     for sign in [-1,1]:
         add("lantern",sign*1.59,z-.46,1.79,.78)
-        light(sign*1.59,z-.81,2.11,7.64)
+        light(sign*1.59,z-.81,2.11,4.31)
 
 func tavern():
     var d:=7.+dice(3)
@@ -646,7 +646,8 @@ func tavern():
         rail(4.53*side,2.71,.41,1.77,1.03)
         for j in range(2):
             pack(6.44*side,2.07+j*1.39,.76,.0,"vat" if j==0 else "parcel")
-        torch(side*3.73,d-1.41)
+        # The two sconces beside the sill already light this wall.
+        torch(side*3.73,d-1.41,false,5.61)
         light(side*3.46,2.8,2.71,5.17)
         add("coppervine",(w-1.43)*side,-d+1.03,.0,1.6)
         add("standard"+str(dress%3),side*(w-.453),1.73,1.42,.563,-side*PI*.5)

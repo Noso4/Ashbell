@@ -567,6 +567,9 @@ func _patrol_threshold(dt:float):
     var far:Dictionary=w.joint.inner if zone==0 else w.joint.outer
     var contact:Dictionary={}
     var save:=Sill.borrow(g,far.zone)
+    # The outdoor collision index is live here, even for someone looking
+    # into the lane from a hall. Keep birds in flight on that side too.
+    if w.zone==0:w.fauna.tick(w,g.clock)
     var eye:Vector3=w.levels[w.zone].transform.affine_inverse()*w.camera.global_position
     for a in local:
         var gap:float=a.p.distance_to(far.xy)

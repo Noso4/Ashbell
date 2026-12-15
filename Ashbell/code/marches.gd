@@ -404,6 +404,14 @@ func _sow_banks(lot:Dictionary,x:int,z:int,r:RandomNumberGenerator):
             var basis:=Basis(Vector3.UP,r.randf_range(.0,TAU)).scaled(Vector3.ONE*size)
             lot.beds.append([FLOWERS[flower],Transform3D(basis,Vector3(p.x,y,p.y))])
 
+func set_budget(reduced:bool):
+    super.set_budget(reduced)
+    # In a streamed world the rows belong to a lot, not the fixed sward
+    # array. Retire whole strips once the last blade has tapered to zero.
+    for lot in chunks.values():
+        if not lot.sod:continue
+        for node in lot.sod.get_children():node.visibility_range_end=36. if swift else 55.
+
 func _meadow(lot:Dictionary,strip:=-1):
     if lot.sod==null:
         lot.sod=Node3D.new();lot.root.add_child(lot.sod);lot.progress=0
@@ -457,7 +465,7 @@ func _meadow(lot:Dictionary,strip:=-1):
             if k==0:continue
             patch.visible_instance_count=k
             var obj:=MultiMeshInstance3D.new();obj.multimesh=patch
-            obj.material_override=material(22);obj.visibility_range_end=55.
+            obj.material_override=material(22);obj.visibility_range_end=36. if swift else 55.
             obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             root.add_child(obj)
     if strip<0:lot.progress=6
