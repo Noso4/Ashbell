@@ -1,6 +1,6 @@
 extends SceneTree
 ## Run via transfer.py. Phase 0 runs inside the *older* project and uses
-## its actual API. Phases 1 and 2 run in independent 9.0 processes, with
+## its actual API. Phases 1 and 2 run in independent 10.0 processes, with
 ## only the user directory shared. Never open an existing player profile.
 const Chart=preload('res://code/strata.gd')
 var phase:=0
@@ -70,12 +70,12 @@ func chapter(k:int):
     test(a.chapters.has(str(k)),'story payment')
 
 func street() -> Vector2i:
-    return Vector2i(0,-2) if release==8 else Vector2i.UP
+    return Vector2i(0,-2) if release>=8 else Vector2i.UP
 
 func inside(e:Dictionary):
     if release<8:
         a.cross(e);return
-    # The 8.0 writer needs an actual walk through a paired doorway. Leave
+    # A paired-door writer needs an actual walk through a paired doorway. Leave
     # it open in the save; both hinges must be restored on the opposite side.
     g.pos=e.landing+Chart.vector(e.site.cell,g.land.origin);g.yaw=atan2(e.out.x,e.out.y)
     g._snap_view();g.houses.Sill.swing(g.houses,e);g.houses.tick(.39)
@@ -85,7 +85,7 @@ func inside(e:Dictionary):
     prev['ajar'+str(b.current)]=e.id
 
 func ajar():
-    if release!=8:return
+    if release<8:return
     test(g.land.joint and g.land.joint.clear and g.land.joint.outer.id==prev['ajar'+str(b.current)],'same hinge pair in the new terrain')
 
 func cavern(slot:int,title:String,rune:String):
@@ -165,11 +165,11 @@ func go():
     var root_path:=OS.get_environment('XDG_DATA_HOME')
     if OS.get_environment('ASHBELL_SAVE_QA')!='1' or not 'ashbell-test-renew-' in root_path or not OS.get_user_data_dir().begins_with(root_path+'/'):
         quit(5);return
-    if args.size()!=2 or not args[0] in ['0','1','2'] or not args[1] in ['6','7','8']:
+    if args.size()!=2 or not args[0] in ['0','1','2'] or not args[1] in ['6','7','8','9']:
         quit(5);return
     phase=int(args[0]);release=int(args[1])
     var v=ProjectSettings.get_setting('application/config/version')
-    if v!=(str(release)+'.0' if phase==0 else '9.0'):
+    if v!=(str(release)+'.0' if phase==0 else '10.0'):
         quit(6);return
     var receipt='user://old.json'
     if phase==0 and (FileAccess.file_exists(receipt) or FileAccess.file_exists('user://ashbell_1.save') or DirAccess.dir_exists_absolute('user://marches')):
@@ -178,7 +178,7 @@ func go():
     seed(77359)
     g=load('res://valley.tscn').instantiate();g.testing=true
     root.add_child(g);g.set_process(false);b=g.book;b.staged=false;a=g.atlas
-    test(v==(str(release)+'.0' if phase==0 else '9.0'),'version')
+    test(v==(str(release)+'.0' if phase==0 else '10.0'),'version')
     g.begin(phase!=0)
     if not phase:
         g.story.interact(g.entity_by_id.chest0)

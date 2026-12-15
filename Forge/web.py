@@ -13,6 +13,41 @@ dest = (
 )
 
 
+def pack(raw):
+    """Standard gzip stream. Prefer libdeflate to keep the offline file small.
+
+    The browser never loads this library; both paths use the same built-in
+    DecompressionStream and are byte-checked before embedding the payload.
+    """
+    import ctypes as c
+    from ctypes.util import find_library
+
+    path = find_library("deflate") if sys.platform.startswith("linux") else None
+    if not path:
+        return gzip.compress(raw, compresslevel=9, mtime=0)
+    lib = c.CDLL(path)
+    alloc = lib.libdeflate_alloc_compressor
+    alloc.argtypes, alloc.restype = [c.c_int], c.c_void_p
+    free = lib.libdeflate_free_compressor
+    free.argtypes, free.restype = [c.c_void_p], None
+    bound = lib.libdeflate_gzip_compress_bound
+    bound.argtypes, bound.restype = [c.c_void_p, c.c_size_t], c.c_size_t
+    compress = lib.libdeflate_gzip_compress
+    compress.argtypes = [c.c_void_p, c.c_void_p, c.c_size_t, c.c_void_p, c.c_size_t]
+    compress.restype = c.c_size_t
+    ptr = alloc(10)
+    if not ptr:
+        raise MemoryError("Could not allocate gzip encoder")
+    try:
+        buf = c.create_string_buffer(bound(ptr, len(raw)))
+        n = compress(ptr, raw, len(raw), buf, len(buf))
+        if not n:
+            raise RuntimeError("Invalid gzip length")
+        return buf.raw[:n]
+    finally:
+        free(ptr)
+
+
 def b64(b):
     return base64.b64encode(b).decode("ascii")
 
@@ -51,7 +86,7 @@ js = js.replace("</script", "<\\/script")
 html = (
     '''<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"><meta name="theme-color" content="#0c0a18">
-<title>Пепельный ветер · 9.0</title><link rel="icon" href="'''
+<title>Пепельный ветер · 10.0</title><link rel="icon" href="'''
     + inline("icon.png")
     + '''">
 <style>
@@ -107,7 +142,9 @@ sizes = {}
 for key in ["index.wasm", "index.pck"]:
     f = (d / key).read_bytes()
     sizes[key] = len(f)
-    z = gzip.compress(f, compresslevel=9, mtime=0)
+    z = pack(f)
+    if gzip.decompress(z) != f:
+        raise ValueError(f"Embedded file changed: {key}")
     html += (
         '<script>assets["'
         + key

@@ -60,7 +60,8 @@ func sample(entry:Array):
     var drift:=100.*delta/((n-2)*frame.get_width()*frame.get_height())
     print('%s: inks=%d, vertical pairs=%.2f%%, same=%d/%d, changed pixels/frame=%.3f%%'%[key,inks.size(),100.*joined/total,hold,n-2,drift])
     if not baseline:
-        check(inks.size()<=80 and inks.size()>=12,key+' palette')
+        var bound:int=[80,112,48,48][g.atelier.style]
+        check(inks.size()<=bound and inks.size()>=12,key+' palette')
         if shift:check(changes==n-2,'continuous pan')
         else:
             check(changes<=6 and drift<2.2,key+' material exposure')
@@ -74,6 +75,12 @@ func run():
     seed(501)
     g=load('res://valley.tscn').instantiate();g.testing=true
     root.add_child(g);g.set_process(false);w=g.land
+    if not baseline:
+        for arg in options:
+            if arg.begins_with('style='):
+                g.atelier.style=clampi(arg.trim_prefix('style=').to_int()-1,0,3)
+        print('Style ',g.atelier.style+1,' ',g.atelier.NAMES[g.atelier.style])
+        g.atelier.bind(g)
     g.begin();g.photo=true;g.fade=0.
     check(g.plate.size==Vector2i(384,216),'default raster')
     for scene in [['day',0,-.74,101.34,-.019,.07,10.6],['road',0,1.2,94.5,0.,-.45,10.8],['night',0,-.64,101.,-.025,.1,22.15],['vault',1,0.,21.,0.,.083,10.1],['pan',0,-.74,101.34,-.019,.07,10.6]]:

@@ -87,6 +87,10 @@ def main():
         run("Cold restart: breakables", solids + ["--", "reload"], "156 / 156  errors: 0")
         run("Migrated district IDs, living banks, leases and pursuit", ["-s", "../Forge/greenway.gd"], "92 / 92  errors: 0")
         run("Dales, harvests, courtyards, flocks, a return climb and the last hinge frame", ["-s", "../Forge/upstream.gd"], "97 / 97  errors: 0")
+        run("Render controls, flight, reveal and map travel", ["-s", "../Forge/studio.gd"], "191 / 191  errors: 0")
+        brushes = ["-s", "../Forge/preferences.gd"]
+        run("Preferences from before the studio", brushes, "7 / 7  errors: 0")
+        run("Cold restart: four renderer profiles", brushes + ["--", "reload"], "32 / 32  errors: 0")
         gates = ["-s", "../Forge/passages.gd"]
         run("Enter homes, workrooms and secondary stairways", gates, "369 / 369  errors: 0")
         run("Cold restart: inhabited room", gates + ["--", "reload"], "7 / 7  errors: 0")
