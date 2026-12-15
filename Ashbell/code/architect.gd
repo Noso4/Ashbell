@@ -5,6 +5,7 @@ extends RefCounted
 const Byways=preload("res://code/byways.gd")
 const Crypt=preload("res://code/catacombs.gd")
 const Housing=preload("res://code/tenements.gd")
+const Wrights=preload("res://code/wrights.gd")
 const Chart=preload("res://code/strata.gd")
 const WOMEN:=["Лея","Руна","Эрса","Айлин","Эльва","Ясна","Севера","Лада","Сибилла","Веста","Нива","Оса","Сольвейг","Тала","Злата","Марена"]
 const MEN:=["Олле","Берт","Ворон","Яр","Хольт","Осип","Дарен","Шафран","Мирт","Левко","Стах","Горис","Арден","Юст","Рябой","Назар"]
@@ -39,7 +40,7 @@ func _init(geography,plot:Dictionary,room:bool=false,door:Dictionary={}):
     dress=s.style
     # Dressing a facade must not shuffle residents, rewards or passages.
     detail=chart.random(s.source,(1491 if room else 1490)+number*942)
-    plan={"site":s,"parts":{},"items":[],"lamps":[],"people":[],"foes":[],"walls":[],"tops":{},"wicks":[],"spins":[],"area":1 if room else 0,"id":code,"stands":[],"rooms":[],"title":PLACES.get(s.kind,s.title),"links":{},"wings":[],"exits":[],"entrance":Vector2.ZERO,"depth":0,"landing":Vector2.ZERO}
+    plan={"houses":[],"site":s,"parts":{},"items":[],"lamps":[],"people":[],"foes":[],"walls":[],"tops":{},"wicks":[],"spins":[],"area":1 if room else 0,"id":code,"stands":[],"rooms":[],"title":PLACES.get(s.kind,s.title),"links":{},"wings":[],"exits":[],"entrance":Vector2.ZERO,"depth":0,"landing":Vector2.ZERO}
 
 func dice(n:int) -> int:return r.randi()%n
 func one(options:Array):return options[dice(options.size())]
@@ -147,11 +148,9 @@ func chest(x:float,z:float,angle:=.0):
 func home(x:float,z:float,turn:float,levels:int=1):
     var color:=dice(3)
     var gallery:bool=levels==2 and (s.bio in [2,5] or detail.randi()%5==0)
-    if gallery:add("court",x,z,.0,1.,turn)
-    else:
-        for j in range(levels):add("gable"+str(color),x,z,(3.11+color*.64)*j,1.+.028*j,turn)
+    var width:=Wrights.timber(self,x,z,turn,levels,color,gallery)
     var sideways:=absf(sin(turn))>.8
-    wall(x,z,3.084 if sideways else 4.067,4.067 if sideways else 3.084)
+    wall(x,z,3.084 if sideways else width,width if sideways else 3.084)
     var d:=Vector2(sin(turn),cos(turn))
     var side:=Vector2(d.y,-d.x)
     leases.append({"p":Vector2(x,z),"out":d,"tower":false,"radius":3.48 if gallery else 3.296,"rise":levels})
@@ -548,6 +547,7 @@ func build() -> Dictionary:
         return finish()
     if s.kind<0:
         if s.cell==Vector2i.UP:Byways.towpath(self)
+        elif s.hold:Wrights.croft(self)
         return finish()
     match int(s.kind):
         0:

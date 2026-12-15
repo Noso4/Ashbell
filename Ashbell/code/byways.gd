@@ -4,7 +4,7 @@ extends RefCounted
 const KEYS:=[Vector2.RIGHT,Vector2.UP,Vector2.LEFT,Vector2.DOWN]
 static func bearing(b):
     var turn:int=b.s.turn
-    if not turn or b.plan.spins or b.s.kind in [5,7,9] or b.s.central or b.s.kind<0:return
+    if not turn or b.plan.spins or b.s.kind in [5,7,9] or b.s.central or (b.s.kind<0 and not b.s.hold):return
     var axis:Vector2=KEYS[turn]
     var basis:=Transform2D(axis,axis.orthogonal()*-1.,Vector2.ZERO)
     var base:Vector2=b.centre

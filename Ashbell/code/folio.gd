@@ -56,7 +56,7 @@ func open():
     for id in a.opened:
         var site:Dictionary=w.chart.site(Chart.parse(id))
         var off:=Chart.vector(site.cell,w.origin)+Vector2(site.p)
-        sites.append([id,site.title,off.distance_to(g.pos),off,site.kind])
+        sites.append([id,site.title,off.distance_to(g.pos),off,site.kind,site.hold])
     sites.sort_custom(func(x,y):return x[2]<y[2])
     for id in a.places:
         var row:Array=a.places[id]
@@ -83,6 +83,9 @@ func open():
             var canopy:=smoothstep(.36,.675,eco.x)*smoothstep(.666,.884,1.-mix.x)
             var slope:=clampf(.32*(h-Chart.sample(lot.field,q+Vector2(-1.,-.9))),-.37,.46)
             col=col.lerp(Color("233e38"),.75*canopy)*(.87+slope)
+            var grain:float=lot.field.paving[k].a
+            if grain>.12:col=Color("81633b").lerp(Color("e7ae4c"),grain)*(.96+slope)
+            elif lot.field.balk[k]:col=Color("343d25")
             if h>22.:col=col.lerp(Color("e5d2b5"),minf(.85,.018*(h-22.)))
             if posmod(roundi(h*1.78),7)==0:col*=.784
             if mix.x>.24:col=col.lerp(Color("f4c885"),smoothstep(.24,.68,mix.x))
@@ -175,6 +178,7 @@ func draw_map(u):
     var a=g.atlas
     u.draw_rect(u.ALL,Color("050714ce"));u._frame(Rect2(39,36,1074,574))
     if g.land.zone:_below(u);return
+    var w=g.land
     if paper:u.draw_texture_rect(paper,VIEW,false)
     u.draw_rect(VIEW,u.BRASS,false,2.)
     u._text(g.book.headline+"   ·   "+g.land.Fronts.describe(g.land.weather),312,61,19,u.HONEY,true,u.FACE,0.,475.)
@@ -187,7 +191,7 @@ func draw_map(u):
         if not VIEW.grow(-12.).has_point(at):continue
         _pin(u,at,u.GOLD)
         if u._hot(Rect2(at-Vector2.ONE*16.,Vector2.ONE*32.),"m:track:"+row[0]):u._diamond(at.x,at.y,12.,u.HONEY,false)
-        u._text(Chart.TYPES[row[4]],clampf(at.x,126.,491.),at.y-18.,15,u.PALE,true,u.FACE,3.,117.)
+        u._text(Chart.TYPES[row[4]] if row[4]>=0 else w.chart.shire.HOUSES[row[5]],clampf(at.x,126.,491.),at.y-18.,15,u.PALE,true,u.FACE,3.,117.)
     for e in g.entities:
         if e.k!="entry" or not a.opened.has(e.site.id):continue
         var at:Vector2=CARD+e.xy*1.5
@@ -199,7 +203,9 @@ func draw_map(u):
     _arrow(u,CARD+g.pos*1.5)
     u._text("Нажмите на карту, чтобы проложить путь",311,584,15,u.MUTED,true)
     u._big("Атлас дорог",835,91,43,u.HONEY)
-    u._text("Зерно: "+g.book.word+"   ·   Квадрат "+Chart.address(g.land.origin),835,134,16,u.MUTED,true,u.FACE,0.,447.)
+    var region:Dictionary=w.chart.site(w.origin+Chart.offset(g.pos))
+    u._text(region.county.name+"   ·   "+Chart.BIOMES[region.bio],835,124,16,u.GOLD,true,u.FACE,0.,441.)
+    u._text("Зерно: "+g.book.word+"   ·   Квадрат "+Chart.address(g.land.origin),835,145,15,u.MUTED,true,u.FACE,0.,447.)
     u._button("m:sites","Места · %d"%sites.size(),711,182,220,45,2,19)
     u._button("m:tents","Привалы · %d"%camps.size(),953,182,223,45,2,19)
     var rows:Array=camps if fires else sites

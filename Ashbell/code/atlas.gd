@@ -418,12 +418,12 @@ func detect():
         var bit:=1<<(stamp&15)
         var mask:=int(walked[id][line])
         if (mask&bit)==0:walked[id][line]=mask|bit;g.dirty=true
-    if plot.kind>=0 and local.distance_to(plot.p)<maxf(13.,plot.pad+5.3):
+    if (plot.kind>=0 or plot.hold) and local.distance_to(plot.p)<maxf(13.,plot.pad+5.3):
         nearest=plot
         if not opened.has(id):
             opened[id]=true;g.flags["seen_"+id]=true
             g.dirty=true;g.sound.play("found",.41,.87)
-            if id!="0.0":g.landmark(plot.title,Chart.BIOMES[plot.bio])
+            if id!="0.0":g.landmark(plot.title,plot.county.name.to_upper()+"   ·   "+Chart.BIOMES[plot.bio])
         last_site=id
     if g.has_mark and g.pos.distance_squared_to(g.waypoint)<12.25:
         clear_marker();g.toast("Вы на месте")
