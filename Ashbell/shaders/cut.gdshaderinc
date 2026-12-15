@@ -1,23 +1,29 @@
 // Nearby architecture casts short, hard shadows towards individual local
 // lights. No one-ray-per-screen-column trick: all samples are in the local
 // 3D chart of this floor, including when looking through the door.
-uniform sampler2D blockers : filter_nearest, repeat_disable;
+uniform sampler2D blockers : filter_linear, repeat_disable;
 uniform vec3 block_frame;
+float coverage(vec2 shade,float height){
+    float d=shade.r/max(.006,shade.g)-height;
+    return shade.g*smoothstep(-.053,.16,d);
+}
 float occluded_at(vec3 sample_at){
     vec2 uv=(sample_at.xz-block_frame.xy)*block_frame.z;
-    return step(sample_at.y+.079,textureLod(blockers,uv,.0).r);
+    return coverage(textureLod(blockers,uv,.0).rg,sample_at.y+.079);
 }
 float contact_ray(vec3 p,vec3 toward){
-    float hits=occluded_at(p+toward*.125)+occluded_at(p+toward*.25);
-    hits+=occluded_at(p+toward*.375)+occluded_at(p+toward*.5);
-    hits+=occluded_at(p+toward*.65625)+occluded_at(p+toward*.8125);
-    return mix(min(1.,hits*.34),step(.5,hits),dials.y);
+    float hits=occluded_at(p+toward*.113)+occluded_at(p+toward*.243);
+    hits+=occluded_at(p+toward*.37)+occluded_at(p+toward*.502);
+    hits+=occluded_at(p+toward*.65625)+occluded_at(p+toward*.813);
+    return mix(min(1.,hits*.391),smoothstep(.145,1.04,hits),dials.y);
 }
 float blocker_sun(vec3 p){
-    vec3 s=vec3(-.561,.673,-.827);
-    float hits=occluded_at(p+s*.74)+occluded_at(p+s*1.68)+occluded_at(p+s*3.37);
-    hits+=occluded_at(p+s*5.41)+occluded_at(p+s*8.74)+occluded_at(p+s*13.12);
-    return mix(min(1.,hits*.4),step(.5,hits),dials.y);
+    vec2 uv=(p.xz-block_frame.xy)*block_frame.z;
+    vec2 across=vec2(.832,-.555)*block_frame.z*mix(.406,.192,dials.y);
+    float hits=.51*coverage(textureLod(blockers,uv,.0).ba,p.y+.091);
+    hits+=.245*coverage(textureLod(blockers,uv+across,.0).ba,p.y+.091);
+    hits+=.245*coverage(textureLod(blockers,uv-across,.0).ba,p.y+.091);
+    return mix(hits,smoothstep(.241,.749,hits),dials.y);
 }
 
 // A dab, a fixed square chip, a carved block or a stamped console tile.

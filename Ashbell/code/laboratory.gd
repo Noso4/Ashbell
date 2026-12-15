@@ -92,6 +92,15 @@ func _shift(i:int,by:int):
         var a=g.atelier
         a.set_value(i,a.values[a.style][i]+by);refresh()
 
+# World time is not a renderer preset. An explicit click here changes
+# the hour stored in the save. Simulation elapsed time never jumps.
+func hour(n:int):
+    if not tools or not g.started or plate_a:return
+    lighting=0
+    g.land.time_of_day=fposmod(g.land.time_of_day+(1. if n==-1 else -1.) if n<0 else float(n),24.)
+    g.dirty=true
+    refresh()
+
 func action(id:String):
     if waiting:return
     var command:=id.get_slice(":",1)
@@ -102,6 +111,9 @@ func action(id:String):
                 pointer=NO_POINTER;editing=not editing;g.ui.reset_focus()
         "studio","world":
             tools=command=="world";g.ui.reset_focus()
+            if tools:
+                lighting=0;preview_lamp=g.lamp;refresh()
+        "hour":hour(n)
         "style":choose(n)
         "minus","plus","dial":_shift(n,-1 if command=="minus" else 1)
         "reset":g.atelier.restore();refresh()
@@ -272,7 +284,18 @@ func draw(u):
     else:
         _tab(u,"studio","Рендеры",241,47,139,not tools)
         _tab(u,"world","Мир и карта",389,47,141,tools)
-    if tools:_world(u)
+    if tools:
+        _world(u)
+        var active:bool=g.started
+        var minutes:=posmod(floori(g.land.time_of_day*60.+.0001),1440)
+        u._frame(Rect2(621,12,515,153))
+        u._text("Время в игре" if active else "Сначала начните игру",647,43,22,u.GOLD)
+        u._button("d:hour:-2" if active else "","− 1 ч",897,43,85,40,2,18)
+        u._text("%02d:%02d"%[minutes/60,minutes%60] if active else "—",978,43,20,u.PAPER,true)
+        u._button("d:hour:-1" if active else "","+ 1 ч",1064,43,85,40,2,18)
+        for j in 4:
+            u._button("d:hour:"+str([6,12,18,0][j]) if active else "",["Рассвет","Полдень","Закат","Полночь"][j],702+j*118,94,112,42,2,18)
+        u._text("Меняет мир и войдёт в следующее сохранение.",878,136,17,u.MUTED,true,u.FACE,.0,476.)
     else:_renderers(u)
     u._button("d:back","Назад",137,596,199,43,2,19)
     u._button("d:done","В полёт" if g.started and g.scout.flying else ("В игру" if g.started else "Готово"),354,596,211,43,2,20)

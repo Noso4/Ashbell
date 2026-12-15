@@ -9,6 +9,7 @@ const BUTTONS={
     "low":[68,225,33],"carry":[68,312,33],"throw":[155,274,34],"jump":[1093,585,36],
     "cast":[1056,472,52],"block":[935,449,42],"dodge":[986,580,41],"gust":[874,552,39],
     "act":[1054,340,43]}
+const WATER={"menu":[1089,56,32],"map":[1009,56,32],"lamp":[849,56,32],"photo":[281,47,25],"act":[1054,507,51]}
 const FLIGHT={"menu":[1089,56,32],"map":[1009,56,32],"studio":[929,56,32],"lamp":[849,56,32],
     "photo":[281,47,25],"rise":[1052,427,49],"dive":[1052,550,49]}
 const ACTIONS={"low":KEY_B,"carry":KEY_G,"throw":KEY_T,"jump":KEY_SPACE,"drink":KEY_Q,"lamp":KEY_F,"gust":KEY_R,"dodge":KEY_ALT,"act":KEY_E,"cast":KEY_Z,"block":KEY_X,"photo":KEY_H,"map":KEY_M,"book":KEY_J,"bag":KEY_I,"menu":KEY_P}
@@ -40,7 +41,7 @@ func _held(role:String)->bool:
 
 func _decide(at:Vector2)->String:
     if not g.photo:
-        var buttons:Dictionary=FLIGHT if g.scout.flying else BUTTONS
+        var buttons:Dictionary=FLIGHT if g.scout.flying else (WATER if g.sail.rowing else BUTTONS)
         for id in buttons:
             if id=="act" and not g.prompt:continue
             var rec:Array=buttons[id]
@@ -191,7 +192,7 @@ func paint(ui):
     ui.draw_arc(knob,32.,0.,TAU,32,Color(ui.CYAN if run else ui.HONEY,strength),2.)
     ui._diamond(knob.x,knob.y,9.,Color(ui.CYAN if run else ui.HONEY,strength*.91),false)
     ui._diamond(knob.x,knob.y,4.,Color(ui.CYAN if run else ui.HONEY,strength*.91))
-    var buttons:Dictionary=FLIGHT if g.scout.flying else BUTTONS
+    var buttons:Dictionary=FLIGHT if g.scout.flying else (WATER if g.sail.rowing else BUTTONS)
     for id in buttons:
         if id=="act" and not g.prompt:continue
         var v:Array=buttons[id]

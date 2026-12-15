@@ -40,6 +40,13 @@ var lintels:=[{},{}]
 var _emitters := []
 var is_locked := true
 var movable:Dictionary={}
+var angles:Dictionary={}
+var hinges:Dictionary={}
+
+func door_body(p:Vector2,n:Vector2,w:float,d:float):
+    var box:=Vector4(p.x,p.y,absf(n.y)*w+absf(n.x)*d,absf(n.x)*w+absf(n.y)*d)
+    if absf(n.x*n.y)>.00001:hinges[box]=Vector4(n.x,n.y,w,d)
+    movable_body(box)
 var caps:Dictionary={}
 var _normal:=Vector2.ZERO
 # These three stationary villagers are not masonry. The controller removes
@@ -490,7 +497,7 @@ func model(key:String,p:Vector3,size:float=1.,id:int=-1) -> MeshInstance3D:
 const CEL_COUNT={"wait":4,"speak":4,"advance":8,"flap":6,"hurt":2,"summon":5,"release":5,"fade":8}
 const CEL_BANK={"wait":1,"speak":5,"advance":9,"flap":17,"hurt":23,"summon":25,"release":30,"fade":35}
 func gesture(actor:MeshInstance3D,clip:String,index:int,kind:=18):
-    var frame:=posmod(index,CEL_COUNT[clip])
+    var frame:=0 if clip=="speak" else posmod(index,CEL_COUNT[clip])
     var id:int=CEL_BANK[clip]+frame
     var inside:=actor.get_parent()!=levels[0]
     var slot:=kind+100*id+(INNER if inside else 0)
@@ -500,9 +507,7 @@ func gesture(actor:MeshInstance3D,clip:String,index:int,kind:=18):
     var move:=Vector4.ZERO # stride, gesture, breath, dissolve
     match clip:
         "wait":move.z=[.0,1.,.0,-.65][frame]
-        "speak":
-            move.y=[.15,.38,.56,.31][frame]
-            move.z=[.0,1.,.0,-1.][frame]
+        "speak":move.y=.091
         "advance":
             move.x=sin(frame*PI*.25)
             move.z=absf(move.x)
@@ -849,6 +854,15 @@ func _contact(p:Vector2,r:float,o:Vector4) -> bool:
     var dz:=p.y-o.y
     if o.w>0.:
         if absf(dz)>=o.w+r:return false
+        if not zone and (angles.has(o) or hinges.has(o)):
+            var shape:Vector4=angles.get(o,hinges.get(o,Vector4.ZERO))
+            var n:=Vector2(shape.x,shape.y)
+            var q:=Vector2(dx,dz)
+            var x:=q.cross(n);var z:=q.dot(n)
+            x-=clampf(x,-shape.z,shape.z);z-=clampf(z,-shape.w,shape.w)
+            if x*x+z*z>=r*r:return false
+            _normal=n*z+Vector2(n.y,-n.x)*x
+            return true
         dx-=clampf(dx,-o.z,o.z)
         dz-=clampf(dz,-o.w,o.w)
     else:r+=o.z

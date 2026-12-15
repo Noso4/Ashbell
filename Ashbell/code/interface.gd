@@ -49,7 +49,9 @@ const SITTERS=preload("res://art/sitters.png")
 var sittings:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://art/sittings.json"))
 func _likeness(key:String,y:float):
     var rows:Array=sittings.get(key,sittings.enna)
-    var f:Array=rows[floori(t*(9. if rows.size()>4 else 3.))%rows.size()]
+    # Full-body cels contain shifts of weight. A portrait sits still;
+    # the dialogue box must not loop the walk/breath cycle under the text.
+    var f:Array=rows[0]
     var scale:float=331./f[6]
     var where:=Rect2(roundf(203.-f[4]*scale),roundf(y+339.-f[5]*scale),roundf(f[2]*scale),roundf(f[3]*scale))
     draw_texture_rect_region(SITTERS,where,Rect2(f[0],f[1],f[2],f[3]))
@@ -450,6 +452,7 @@ func prompt_box()->Rect2:
 
 func _game():
     if g.photo:return
+    if g.sail.rowing:g.sail.Print.afloat(g.sail,self);return
     if g.scout.flying:
         if g.mode=="play":
             _compass()
@@ -491,6 +494,8 @@ func _game():
         var tip:String=g.TIPS[clampi(int((16.7-g.tip_timer)/5.56),0,2)]
         if g.pointer_free and g.tip_timer>11.1:tip="WASD   идти      ·      Стрелки или зажатое колесо мыши   обзор"
         if g.pad.enabled:tip=g.pad.HINTS[clampi(int((16.7-g.tip_timer)/5.56),0,2)]
+        if g.land.frontier and g.tip_timer<5.56:
+            tip='Лодка и рейсы — у ближнего конца моста. Ищите парус на карте.'
         _ribbon(576,600,_width(tip,18)+152.,50,.79)
         _text(tip,576,599,18,PAPER,true,FACE,4,497 if g.pad.enabled else 731)
 
@@ -655,7 +660,8 @@ func _help():
     var latch:="Коснитесь названия двери" if g.pad.enabled else "Нажмите E у двери"
     _text(latch+" и шагните в проём. Это можно сделать и во время погони.",576,503,18,CYAN,true,FACE,0,885)
     var note:="Вне боя у святынь можно пополнить флягу, усилить посох и открыть переходы."
-    if g.land.frontier:note="Карта   ·   Костёр — привал за 3 искры. Для смены мира нажмите Привал → Миры." if g.pad.enabled else "K — привал за 3 искры.   C — путь к началу.   Esc → Миры — сменить мир."
+    if g.sail.rowing:note="Стик: грести и поворачивать. Ладонь: причалить." if g.pad.enabled else "W / S — грести. A / D — руль. Shift — быстрее. E — выйти из лодки."
+    elif g.land.frontier:note="Карта   ·   Костёр — привал за 3 искры. Для смены мира нажмите Привал → Миры." if g.pad.enabled else "K — привал за 3 искры.   C — путь к началу.   Esc → Миры — сменить мир."
     _text(note,576,530,18,MUTED,true)
     _button("tricks","Уловки путника" if g.land.frontier else "Уловки Вейры",364,565,237,43,2,20)
     _button("back","Назад",782,565,237,43,2,20)
@@ -667,7 +673,7 @@ func _map():
     _frame(Rect2(31,27,1090,594))
     draw_texture_rect(CHART,MAP,false)
     draw_rect(MAP.grow(2),BRASS,false,1.6)
-    var map_labels={"dawn":["Златолесье",-9.,-18.],"mill":["Мельница",-9.,19.],"lake":["Синяя чаша",-4.,-21.],"ruin":["Обитель",3.,-22.],"crypt":["Склеп",9.,-23.],"home":["Поместье",-5.,-12.],"king":["Иглы Затмения",4.,-23.],"spire":["Маяк",10.,-22.],"road":["Мост ангелов",5.,19.],"grove":["Судный сад",6.,23.],"blue":["Провал",-23.,8.],
+    var map_labels={"dawn":["Златолесье",-9.,-18.],"mill":["Мельница",-9.,19.],"lake":["Синяя чаша",-76.,-11.],"ruin":["Обитель",3.,-22.],"crypt":["Склеп",9.,-23.],"home":["Поместье",-5.,-12.],"king":["Иглы Затмения",4.,-23.],"spire":["Маяк",10.,-22.],"road":["Мост ангелов",5.,19.],"grove":["Судный сад",6.,23.],"blue":["Провал",-23.,8.],
         "harbor":["Порт Соли",-2.,-17.],"ruins":["Тихий хор",-17.,-17.],"stars":["Палата звёзд",0.,-21.],
         "scarlet":["Роща обетов",0.,-16.],"kilns":["Литейная",9.,-22.],"steam":["Ключи",0.,16.],
         "fair":["Торг",-2.,16.],"glass":["Сады",1.,14.]}
@@ -681,7 +687,7 @@ func _map():
     if g.scout.warp:_button("warp_off","Перенос включён  ·  выключить",u,273,360,40,2,18)
     elif g.has_mark:
         _button("remove","Снять метку",u,273,286,40,2,17)
-    else:_text("Нажмите на карту, чтобы отметить путь",u,273,18,MUTED,true,FACE,0,450.)
+    else:_text("Парус — причал. Нажмите на карту, чтобы отметить путь.",u,273,18,MUTED,true,FACE,0,450.)
     _rule(668,307,383)
     _text("Святилища",u,328,22,CYAN,true)
     var resting:=0
@@ -696,8 +702,9 @@ func _map():
             var q:=_pin_position(e.xy)
             _diamond(q.x,q.y,7,COAL)
             _star(q.x,q.y,5.3,CYAN if open else GOLD)
-        _button("fast:"+k if avail else "",e.name if open or g.scout.reveal else "Не зажжено",u-114+228*(j%2),360+(j/2)*42,215,37,2,17)
-    if g.scout.warp:_text("Для переноса нажмите на точку карты",u,523,18,CYAN,true)
+        _button("fast:"+k if avail and not g.sail.rowing else "",e.name if open or g.scout.reveal else "Не зажжено",u-114+228*(j%2),360+(j/2)*42,215,37,2,17)
+    if g.sail.rowing:_text("Сначала сойдите на берег",u,523,18,CYAN,true)
+    elif g.scout.warp:_text("Для переноса нажмите на точку карты",u,523,18,CYAN,true)
     elif g.scout.flying:_text("Для перехода включите перенос или приземлитесь",u,523,17,MUTED,true,FACE,0,445)
     elif g.scout.reveal:_text("Золотые святилища пока не зажжены",u,523,17,MUTED,true)
     elif g.land.zone>0 or g.combat.danger>0. or g.watch.hunting:_text("Переход возможен в долине вне боя",u,523,17,MUTED,true)
@@ -728,6 +735,14 @@ func _map():
         _diamond(pt.x,pt.y,6.1,Color("3b161a"))
         _diamond(pt.x,pt.y,4.4,HONEY if found else Color("ad6442"))
         if act:draw_arc(pt,10.8,0.,TAU,24,HONEY,1.5)
+    for port in g.sail.piers:
+        var pt:=_pin_position(port.at)
+        var active:=_hot(Rect2(pt-Vector2(14,13),Vector2(28,26)),'s:port:'+port.id) if not g.land.zone else false
+        draw_circle(pt,12.,BRASS if active else Color('0c1527'))
+        g.sail.Print.flag(self,pt,.478)
+    if g.sail.loan and not g.sail.rowing:
+        var pt:=_pin_position(g.sail.waterline())
+        draw_circle(pt,5.,COAL);_diamond(pt.x,pt.y,3.,CYAN)
     if g.has_mark:
         var p:=_pin_position(g.waypoint)
         _diamond(p.x,p.y,11.,PALE,false)
@@ -738,6 +753,9 @@ func _map():
     for w in [15.,11.]:
         draw_colored_polygon(PackedVector2Array([hero+facing*w,hero-facing*w*.79+right*w*.79,hero-facing*w*.46,hero-facing*w*.79-right*w*.79]),COAL if w>12. else Color("7efdf2"))
     _text("С",90,70,19,COAL,true)
+    _rect(81,561,180,31,Color('0c1527e0'))
+    g.sail.Print.flag(self,Vector2(101,577),.471)
+    _text("Причал и рейсы",122,577,16,CYAN)
 
 func _journal():
     if g.land.frontier:g.atlas.desk.journal(self);return
@@ -1043,6 +1061,8 @@ func _draw():
     hits.clear()
     t=floorf(g.real_time*8.)*.125
     if g.mode=="debug":g.lab.draw(self);return
+    if g.mode=='tickets':g.sail.Print.book(g.sail,self);return
+    if g.mode=='crossing':g.sail.Print.at_sea(g.sail,self);return
     if g.started and g.mode not in ["epilogue","fallen","talk"]:_game()
     else:draw_texture_rect(SHADOW,ALL,false)
     match g.mode:

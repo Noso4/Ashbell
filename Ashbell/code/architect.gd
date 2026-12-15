@@ -2,6 +2,7 @@ extends RefCounted
 ## Describe the settlement independently from the order the game streams
 ## it. All output is local: a lot may move under the floating origin without
 ## changing its plan, its citizens' identities or its already opened chests.
+const Quays=preload('res://code/quays.gd')
 const Byways=preload("res://code/byways.gd")
 const Crypt=preload("res://code/catacombs.gd")
 const Housing=preload("res://code/tenements.gd")
@@ -28,6 +29,7 @@ var freight:=[]
 var chart
 var leases:=[]
 var lease:Dictionary={}
+var module:=1.
 
 func _init(geography,plot:Dictionary,room:bool=false,door:Dictionary={}):
     chart=geography;lease=door
@@ -41,18 +43,30 @@ func _init(geography,plot:Dictionary,room:bool=false,door:Dictionary={}):
     dress=s.style
     # Dressing a facade must not shuffle residents, rewards or passages.
     detail=chart.random(s.source,(1491 if room else 1490)+number*942)
-    plan={"houses":[],"site":s,"parts":{},"items":[],"lamps":[],"people":[],"foes":[],"walls":[],"tops":{},"wicks":[],"spins":[],"area":1 if room else 0,"id":code,"stands":[],"rooms":[],"title":PLACES.get(s.kind,s.title),"links":{},"wings":[],"exits":[],"entrance":Vector2.ZERO,"depth":0,"landing":Vector2.ZERO}
+    plan={"axes":{},"houses":[],"site":s,"parts":{},"items":[],"lamps":[],"people":[],"foes":[],"walls":[],"tops":{},"wicks":[],"spins":[],"area":1 if room else 0,"id":code,"stands":[],"rooms":[],"title":PLACES.get(s.kind,s.title),"links":{},"wings":[],"exits":[],"entrance":Vector2.ZERO,"depth":0,"landing":Vector2.ZERO}
 
 func dice(n:int) -> int:return r.randi()%n
 func one(options:Array):return options[dice(options.size())]
 func at(x:float,z:float,h:float=.0) -> Vector3:return Vector3(centre.x+x,base+h,centre.y+z)
 func add(key:String,x:float,z:float,y:float=.0,scale:=1.,turn:=.0,aspect:=Vector3.ONE):
     if not plan.parts.has(key):plan.parts[key]=[]
-    var tr:=Transform3D(Basis(Vector3.UP,turn)*Basis.from_scale(aspect*scale),at(x,z,y))
+    # Compact lots narrow the frame but keep the headroom and door size.
+    var shape:=Basis(Vector3.UP,turn)*Basis.from_scale(aspect*scale)
+    var tr:=Transform3D(shape.scaled(Vector3(module,1.,module)),at(x*module,z*module,y))
     plan.parts[key].append(tr)
 
 func wall(x:float,z:float,dx:float,dz:float=.0):
     plan.walls.append(Vector4(x+centre.x,z+centre.y,dx,dz))
+
+# Broad phase: unchanged bucket format. Narrow phase: the actual front
+# and half-extents, including the porch and its diagonal returns.
+func turned(x:float,z:float,w:float,d:float,n:Vector2,high:=INF):
+    var hw:=absf(n.y)*w+absf(n.x)*d
+    var hd:=absf(n.x)*w+absf(n.y)*d
+    wall(x,z,hw,hd)
+    var key:Vector4=plan.walls.back()
+    if absf(n.x*n.y)>.00001:plan.axes[key]=Vector4(n.x,n.y,w,d)
+    if is_finite(high):plan.tops[key]=base+high
 
 func rail(x:float,z:float,dx:float,dz:float,high:float):
     wall(x,z,dx,dz)
@@ -118,6 +132,9 @@ func doors(x:float,z:float):
     var target:String=PLACES[s.kind]
     var e:=item("entry","Войти · "+target,x,z+.196)
     e.target=target;e.out=Vector2.DOWN;e.gate=0
+    if s.shafts:
+        e.bank=s.cell;e.name="Спуск · "+target
+        # The guild counter is placed against the finished, rotated wall.
     e.landing=Vector2(x,z+2.32)+centre
     plan.entrance=Vector2(x,z+.196)+centre
     for side in [-1,1]:
@@ -139,6 +156,9 @@ func finish() -> Dictionary:
         Byways.bearing(self)
         Crypt.surface(self)
         Byways.outskirts(self)
+        chart.ward.raise_ward(self)
+        if s.shafts:Crypt.lodges(self)
+        if s.cell==Vector2i.UP or s.kind==5:Quays.build(self,Quays.named(chart,s.cell))
     plan.items.append_array(freight)
     return plan
 
@@ -148,12 +168,15 @@ func chest(x:float,z:float,angle:=.0):
     e.loot=int(one([2,3,5,6,7,9,10,11]))
 
 func home(x:float,z:float,turn:float,levels:int=1):
+    # The existing inn and gateway share a chartered wall. Other lots
+    # may splay from either side of their old green into the new ward.
+    if s.hold>0 and s.hold<5 or (s.kind==0 and absf(turn)>.5):
+        turn+=(.074+.133*chart.noise(s.cell.x,s.cell.y,3102+leases.size()))*(1. if leases.size()%2 else -1.)
     var color:=dice(3)
     var gallery:bool=levels==2 and (s.bio in [2,5] or detail.randi()%5==0)
     var width:=Wrights.timber(self,x,z,turn,levels,color,gallery)
-    var sideways:=absf(sin(turn))>.8
-    wall(x,z,3.084 if sideways else width,width if sideways else 3.084)
     var d:=Vector2(sin(turn),cos(turn))
+    turned(x,z,width,3.084,d)
     var side:=Vector2(d.y,-d.x)
     leases.append({"p":Vector2(x,z),"out":d,"tower":false,"radius":3.48 if gallery else 3.296,"rise":levels})
     var a:=Vector2(x,z)+3.32*d-1.15*side
@@ -183,7 +206,7 @@ func tent(x:float,z:float,turn:float):
     add("harvest" if x<.0 else "breadboard",a.x,a.y,1.002,1.,turn)
     var eave:=Vector2(x,z)+d*1.79-.91*side
     add("trellis",eave.x,eave.y,2.587,.471,turn)
-    rail(a.x,a.y,.449 if absf(d.x)>.5 else 1.82,1.82 if absf(d.x)>.5 else .449,1.13)
+    turned(a.x,a.y,1.82,.449,d,1.13)
     for i in [-1,1]:
         var p:Vector2=Vector2(x,z)+i*side*2.19+d*1.41
         wall(p.x,p.y,.09)
@@ -219,7 +242,6 @@ func altar(x:float,z:float):
     wall(x,z,.542)
     var seal:String=["heron","hart","script","saint","script","hart","heron"][posmod(s.source.x*37+s.source.y*67+dress,7)]
     item("haven","Отдохнуть у святыни",x,z,seal,3.08)
-    for sign in [-1,1]:add("votive",x+.98*sign,z+.52,0.,.562)
     light(x,z+.64,1.58,-7.8)
 
 func settlement():
@@ -344,6 +366,19 @@ func citadel():
         add("trellis",a*11.41,17.14,7.03,1.94)
         if dress in [1,3]:
             add("arcade",a*11.74,16.4,8.23,1.,.0,Vector3(2.06,.97,1.2))
+    # A closed rear curtain, tied into both flanks. Its two projections
+    # cover the junction with the existing walls even on a diagonal view.
+    for a in [-1,1]:
+        add("rampart",18.78*a,-16.76,.0,1.,PI*.5,Vector3(.546,1.,1.))
+        wall(18.78*a,-16.76,.766,2.61)
+        add("donjon",18.78*a,-19.13,.0,1.,.0,Vector3(.743,1.083,.743))
+        add("merlon",18.78*a,-19.13,12.99,.743)
+        wall(18.78*a,-19.13,2.301)
+        add("standard"+str(dress%3),18.78*a,-21.398,5.228,.88,PI)
+    for i in 4:
+        var x:float=(i-1.5)*9.48
+        add("rampart",x,-19.13,.0,1.,PI)
+        wall(x,-19.13,4.796,.793)
     add("arcade",0,16.5)
     if dress in [0,2,4]:
         add("falcon" if dress==4 else "lancets",.0,16.46,8.63,1.08)
@@ -373,8 +408,10 @@ func abbey():
                 wall(side*9.61,z,.32,1.71)
             if i%2==0:torch(side*5.1,z,true)
         add("standard2",side*3.95,-3.29,2.84,.91)
-        add("votive",2.13*side,1.64,.0,1.05)
-        add("votive",2.45*side,1.17,.0,.88)
+        box(3,2.32*side,1.37,-.21,.883,1.287,.81)
+        box(14,2.32*side,1.37,1.077,.971,.127,.94)
+        rail(2.32*side,1.37,.45,.41,1.213)
+        add("votive",2.32*side,1.37,1.204,.91)
         for q in range(length):add("trellis",4.96*side,1.3+q*5.92,6.521,1.74,PI*.5)
     altar(-10.68,-1.71)
     add("lancets",0,-7.49,roof+1.57,1.07)
@@ -453,7 +490,7 @@ func pithead():
                     if j==0 and k==0:continue
                     add("stone"+str(dice(3)),x,z,.0,r.randf_range(.86,1.72),r.randf_range(-.58,.56))
                     wall(x,z,.413)
-                    if dice(4)==0:add("votive",x,z+.51,.0,.56)
+                    dice(4) # retain the old order of the stones
         else:
             for j in range(6):
                 var x:float=a*(6.12+sin(j*2.3)*2.13)
@@ -464,7 +501,6 @@ func pithead():
                     x=a*(9.68+j*-.713+sin(j*2.73)*1.36)
                     z=-9.13+3.86*j+cos(2.72*j)*1.31
                     add("rune",x,z,-.49,q,(turn-.44)*a)
-                    add("votive",x*.784,z*.784,.0,.76)
                 elif j%2:
                     add("quartz",x,z,-.19,q*.827,turn)
                 else:
@@ -478,16 +514,19 @@ func pithead():
 func harbour():
     home(-9.71,-7.,.0,2)
     add("signet",-7.33,-2.67,2.94,1.19)
-    add("ferry",-8.57,24.08,-base,1.,.041)
     add("festoons",.0,8.01,.0,.849)
     for q in [-1,1]:wall(q*4.33,8.01,.071)
-    for j in range(3):rail(-8.57,21.25+2.71*j,1.4,1.477,7.99)
     doors(-9.71,-3.46)
     home(9.79,-8.44,.0)
     tent(6.97,3.84,PI)
     for j in range(2):
-        var x:float=-5.15-6.75*j
         var reach:=r.randf_range(11.1,17.16)
+        if j:
+            # The chest rests on the shoreward planking, outside the
+            # full-width boarding aisle and clear of the last bollard.
+            base+=.12;chest(-14.203,14.35);base-=.12
+            continue
+        var x:float=-5.15
         var z:=13.21+reach*.5
         # The collision surface is exactly the top of the jetty planks.
         box(25,x,z,-.42,3.46,.54,reach)
@@ -498,8 +537,7 @@ func harbour():
                 box(24,x+side*1.475,zz,-5.93,.29,6.75,.29,true)
                 if i%2==0:add("lantern",x+side*1.475,zz,.82,.52)
         light(x,z,1.3,9.26)
-        if j==0:item("verse","Вслушаться в прилив",x,13.21+reach-.861,"voice",1.47,.13)
-        else:chest(x,13.21+reach-1.)
+        item("verse","Вслушаться в прилив",x,13.21+reach-.861,"voice",1.47,.13)
     person(-5.31,6.39,-5.26,11.7,"лоцман",false,"host_pilot")
     for j in range(11):
         pack(10.41+1.04*(j%4),9.21+1.079*(j/4),r.randf_range(.82,1.),.0,"cask" if j%3 else "parcel")
@@ -587,17 +625,19 @@ func build() -> Dictionary:
         if dice(2):item("herb","Собрать звездоцвет",-2.63,-s.pad+1.,"balsam",.91)
     return finish()
 
-func exit_door(z:float):
-    add("gateway",0,z,.0,1.,PI)
+func exit_door(z:float,stairs:=false):
+    var y:=Crypt.HEIGHT if stairs else .0
+    add("gateway",0,z,y,1.,PI)
     wall(.0,z,1.77,.17)
-    var e:=item("escape","Вернуться на улицу" if s.kind in [0,5] or lease.get("room","") else "Подняться на поверхность",0,z-.196)
+    var e:=item("escape","Вернуться на улицу" if s.kind in [0,5] or lease.get("room","") else "Подняться на поверхность",0,z-.196,"",1.,y)
     e.gate=0;e.cell=Vector2i.ZERO;e.out=Vector2.UP
     if lease:e.room=lease.room;e.trade=lease.trade
     plan.exits.append(e)
+    if stairs:Crypt.flight(self,e)
     plan.landing=Vector2(.0,z-2.33)
     for sign in [-1,1]:
-        add("lantern",sign*1.59,z-.46,1.79,.78)
-        light(sign*1.59,z-.81,2.11,4.31)
+        add("lantern",sign*1.59,z-.46,y+1.79,.78)
+        light(sign*1.59,z-.81,y+2.11,4.31)
 
 func tavern():
     var d:=7.+dice(3)
@@ -701,7 +741,7 @@ func crypt():
     var stairs:=Crypt.stairs(self,doors_idx,distance,first,end)
     plan.depth=distance[end];plan.goal=end-first
     plan.rooms=[[-12*first.x-6,-12*first.y-6,12*(w-first.x)-6,6]]
-    exit_door(5.67)
+    exit_door(5.67,true)
     var hue:int=[30,3,29,2,30,3,13,3,3,3,29][s.kind]
     var high:=6.75+dice(4)
     for c:Vector2i in doors_idx:
@@ -753,8 +793,9 @@ func crypt():
             add(relic,x,z-4.83,-5.48 if s.kind==4 else .0,size)
             if s.kind==6:add("falcon",x,z-5.37,.0,1.08)
             for j in [-1,1]:
-                add("votive",x+1.71*j,z-2.74,.0,.774)
-                add("votive",x+1.61*j,z-3.57,.0,.59)
+                box(3,x+1.71*j,z-3.46,-.24,.827,1.09,.851)
+                rail(x+1.71*j,z-3.46,.42,.431,.89)
+                add("votive",x+1.71*j,z-3.46,.85,.791)
                 if s.kind!=4:add("standard"+str(dress%3),x+j*3.49,z-3.79,1.52,.769)
                 else:add("wagon",x+j*3.29,z-3.97,.0,.576,.29*j)
             light(x,z-2.77,3.11,-12.21)
@@ -794,7 +835,6 @@ func crypt():
             for i in range(8):box(26,x,z-5.35+i*1.5,.004,2.,.036,.18)
         elif s.kind==6:
             for j in [-1,1]:
-                add("votive",x-3.16,z+3.17*j,.0,.937)
                 add("trellis",x-4.03,z+3.92*j,4.46,1.28)
         elif s.kind==10 and c!=end:add("lancets",x,z,high-2.33,.341)
 

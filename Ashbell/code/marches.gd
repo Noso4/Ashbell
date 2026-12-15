@@ -15,17 +15,9 @@ const BOLE:=[.562,.562,.335,.335,.562,.562,.0,.0,.0,.284,.415,.492,.487,.606,.43
 # (x,z,radius,top) of the exposed stones in carving.hedges, in the
 # unscaled and unrotated model. Small buried chips share a bigger support.
 const BOULDERS:=[
-    [Vector4(0.,0.,.646,.95), Vector4(-.381,-.81,.383,.524), Vector4(.091,-.612,.36,.646)],
-    [Vector4(0.,0.,.549,.95), Vector4(-.76,-.229,.274,.44), Vector4(.098,-.952,.457,.63), Vector4(-.664,.238,.342,.556)]]
+    [Vector4(.0,.0,.8162,.95)],
+    [Vector4(.0,.0,.6357,.95), Vector4(.7678,.0629,.2969,.4653), Vector4(-.3459,-.4296,.3901,.5235), Vector4(-.1905,.4803,.2858,.3889)]]
 const FLOWERS:=["grass0","grass1","grass2","grass3","bloom0","bloom1","bloom2","bloom3","bloom4","wheat","bulrush","pondleaf","frond","clary","roseherb","lace"]
-const PIGMENTS:=[
-    [1,0,4,0,1,8,0,1], [0,8,11,3,2,9,0,2], [4,1,5,13,14,5,1,13],
-    [1,0,14,1,4,8,0,1], [11,1,3,8,0,2,0,4], [1,0,15,4,8,1,0,12],
-    [0,8,0,1,11,0,1,8], [8,0,11,0,10,12,1,8], [14,1,8,1,4,0,11,1], [1,1,4,14,5,1,0,4]]
-const WOODS:=[
-    [0,1,0,1,12,2,9,1,10], [0,11,1,0,10,1,12,9,10], [2,3,2,3,9,12,3,9,1],
-    [11,0,10,1,9,11,0,11,9], [0,1,10,12,9,1,10,12,4], [1,12,10,0,11,9,11,1,0],
-    [1,0,9,0,1,10,9,1,10], [0,10,1,11,0,10,9,10,10], [11,1,9,9,0,10,11,1,12], [2,3,12,12,9,2,3,1,0]]
 var chart
 var origin:=Vector2i.ZERO
 var chunks:Dictionary={}
@@ -55,7 +47,7 @@ func create(book,word:String):
     _lens()
     var belt:=Vector3(chart.noise(0,0,6875),float((chart.key>>16)&3),chart.noise(0,0,37813))
     atmosphere.set_shader_parameter("march",belt)
-    plateau=Image.create_empty(241,241,false,Image.FORMAT_RGH)
+    plateau=Image.create_empty(241,241,false,Image.FORMAT_RGBAH)
     floor_plate=ImageTexture.create_from_image(plateau)
     # Share mesh buffers, never the materials or lighting state of Veyra.
     for key in book.carvings:
@@ -83,7 +75,7 @@ func create(book,word:String):
     set_zone(0)
 
 func _base_ground(p:Vector2) -> float:
-    if zone!=0:return .0
+    if zone!=0:return Joiner.Crypt.step_at(hall,p)
     var off:=Chart.offset(p)
     var chunk:Dictionary=chunks.get(origin+off,{})
     return Chart.sample(chunk.field,p-Vector2(off)*96.) if chunk else -1.5
@@ -156,6 +148,7 @@ func _root(lot:Dictionary):
     var parent:=Node3D.new()
     levels[lot.area].add_child(parent)
     lot.root=parent
+    if lot.has("fittings"):Joiner.Quays.rig(self,lot,parent)
     lot.rotors=[]
     for key:String in lot.parts:
         var parts:Array=lot.parts[key]
@@ -176,21 +169,22 @@ func _root(lot:Dictionary):
         parent.add_child(blades_node)
         blades_node.position=p
         lot.rotors.append(blades_node)
-        for j in range(4):
-            var hub:=Node3D.new()
-            blades_node.add_child(hub);hub.rotation.z=PI*.5*j
-            for timber in [true,false]:
-                var bar:=MeshInstance3D.new()
-                var spec:Dictionary=carvings["ashlar24" if timber else "ashlar4"]
-                bar.mesh=spec.mesh;bar.material_override=spec.material
-                bar.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-                bar.position=Vector3(.0,2.84,.0) if timber else Vector3(.467,3.55,-.04)
-                bar.scale=Vector3(.22,5.91,.21) if timber else Vector3(.86,4.11,.116)
-                hub.add_child(bar)
+        # Four stocks pass through a common iron collar. Scale the
+        # whole assembly on low towers; no sail can cut the ground.
+        var size:=clampf((p.y-lot.site.h-.436)/6.22,.43,1.)
+        for j in range(5):
+            var obj:=MeshInstance3D.new()
+            var hub:Dictionary=carvings["millwing" if j<4 else "windshaft"]
+            obj.mesh=hub.mesh;obj.material_override=hub.material
+            obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            obj.rotation.z=j*PI*.5
+            obj.scale=Vector3(size,size,size if j<4 else 1.247)
+            obj.visibility_range_end=222.
+            blades_node.add_child(obj)
     lot.parts.clear()
 
 func _edge(d:Vector2i) -> int:return maxi(absi(d.x),absi(d.y))
-func _square(c:Vector2i):
+func _square(c:Vector2i,waiting:=false):
     var site:Dictionary=chart.site(c)
     var t:Dictionary=chart.terrain(site)
     var joiner:=Joiner.new(chart,site)
@@ -214,8 +208,13 @@ func _square(c:Vector2i):
     lot.soil=ground_node
     lot.nearby=_terrain(t,terrain_idx)
     lot.horizon=lot.nearby if t.shapes else _terrain(t,dist_idx)
-    _sharpen(lot,_edge(c-origin))
-    chunks[c]=lot
+    if waiting:
+        lot.root.hide()
+        _sharpen(lot,_edge(c-destination))
+        far_bank[c]=lot
+    else:
+        _sharpen(lot,_edge(c-origin))
+        chunks[c]=lot
     erected+=1
 
 func _sharpen(lot:Dictionary,edge:int):
@@ -228,7 +227,15 @@ func _sharpen(lot:Dictionary,edge:int):
 # stair. Paint alone cannot reserve a viaduct's end posts or the apron of
 # a non-central court. Leave space for a body to turn around the entrance.
 func _reserved(lot:Dictionary,p:Vector2,r:float) -> bool:
+    if lot.has('port') and not Joiner.Quays.clear(lot.port,p,r):return true
+    for row in lot.get("plots",[]):
+        if p.distance_squared_to(row.p)<pow(r+5.237*row.size,2.):return true
+    if lot.get("fair",0):
+        var d:Vector2=p-lot.site.p
+        var ahead:Vector2=chart.ward.direction(lot.site)
+        if absf(d.cross(ahead))<11.3+r and absf(d.dot(ahead)-28.66)<10.1+r:return true
     for e in lot.items:
+        if e.k=='guild' and p.distance_squared_to(Vector2(e.spot.x,e.spot.z))<pow(r+1.568,2.):return true
         if e.k!="entry":continue
         if p.distance_squared_to(e.landing)<r*r:return true
     if Cascade.wet(lot.field,p,r):return true
@@ -356,13 +363,12 @@ func _woods(lot:Dictionary):
             if family>.414+.49*thicket+.416*bank+.32*verge:continue
             if j%4==0 or drifts.is_empty():drifts.append(p)
         var id:int=7+r.randi()%2 if stone else 6
-        var pigment:int=PIGMENTS[b][r.randi()%8]
+        var pigment:int=Chart.DYE[b]
         var angle:=r.randf_range(.0,TAU)
         var shape:=Vector3.ONE
         if stone:size*=r.randf_range(.278,1.174)
         elif shrub:
             size=r.randf_range(.043,.117)+.013*thicket
-            if r.randf()<.73:pigment=8 if soil.y>.45 else 0
             shape=Vector3(1.37,.88,1.012)
         var tr:=Transform3D(Basis(Vector3.UP,angle).scaled(shape*size),Vector3(p.x,h-.073,p.y))
         lot.grove.append([FOREST[id],tr,Color(pigment/16.,r.randf(),0.,1.),size])
@@ -541,6 +547,7 @@ func _survey():
     for a in thickets.values():
         a.pos.clear();a.bases.clear();a.data.clear();a.radius.clear()
     for a in beds.values():a.cells.clear()
+    angles.clear()
     _buckets[0].clear();_emitters[0].clear();data.zones[0].decks.clear()
     patches.clear();homes.clear();rotors.clear();lintels[0].clear()
     for c:Vector2i in chunks:
@@ -552,6 +559,7 @@ func _survey():
         if _edge(d)>2:continue
         var shift:=Vector4(p.x,p.y,0.,0.)
         for obs:Vector4 in lot.walls:_collide(_buckets[0],obs+shift)
+        for obs:Vector4 in lot.axes:angles[obs+shift]=lot.axes[obs]
         for obs:Vector4 in lot.tops:lintels[0][obs+shift]=lot.tops[obs]
         for lamp:Vector4 in lot.lamps:_emitters[0].append(lamp+Vector4(p.x,.0,p.y,.0))
         for row in lot.get("decks",[]):data.zones[0].decks.append([row[0]+p.x,row[1]+p.y,row[2],row[3],row[4],row[5]])
@@ -574,6 +582,23 @@ func _survey():
     floor_plate.update(plateau)
     _ink_frame()
 
+# Another shore may be kilometres away. Assemble its normal terrain in
+# the background, one hidden lot at a time. Never move a live actor,
+# borrow the active collision indices or switch the camera to do this.
+var destination:=Vector2i.ZERO
+var far_bank:Dictionary={}
+func forget_bank():
+    for lot in far_bank.values():lot.root.queue_free();erased+=1
+    far_bank.clear()
+
+func soundings(c:Vector2i) -> bool:
+    if c==origin:return true
+    if c!=destination:
+        forget_bank();destination=c
+    var n:=far_bank.size()
+    if n<25:_square(c+Vector2i(n%5-2,n/5-2),true)
+    return far_bank.size()==25
+
 # Spread the initial 25 playable lots over five frames. centre() reuses
 # them, assembles the collision map and queues the horizon as in a slide.
 func first_row(at:Vector2i,index:int):
@@ -584,6 +609,13 @@ func first_row(at:Vector2i,index:int):
 # strip of distant lots is prefetched over the following frames. All
 # playable ground is resident before this method returns, even on a jump.
 func centre(c:Vector2i,immediate:=false):
+    if c==destination and far_bank:
+        for key in far_bank:
+            if not chunks.has(key):
+                chunks[key]=far_bank[key];far_bank[key].root.show()
+            else:far_bank[key].root.queue_free();erased+=1
+        far_bank.clear()
+    else:forget_bank()
     origin=c;pending.clear();planting.clear()
     for old:Vector2i in chunks.keys():
         var distance:=_edge(old-c)
@@ -630,6 +662,7 @@ func interior(c:Vector2i,flat:="",select:=true):
 
 func clear_hall():
     if not hall:return
+    forget_bank()
     hall.root.hide();hall.root.queue_free();hall={}
     _buckets[1].clear();_emitters[1].clear();lintels[1].clear()
     levels[1].transform=Transform3D.IDENTITY

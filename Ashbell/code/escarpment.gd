@@ -96,15 +96,15 @@ static func hedges(w,a:Dictionary):
         var soil:Vector3=f.eco[i]
         if r.randf()<.088 and soil.y<.522:
             var size:=r.randf_range(.43,.87)
-            var family:int=9 if soil.x>.52 else 10
+            var family:int=Chart.STOCK[a.site.bio]
             var tr:=Transform3D(Basis(Vector3.UP,r.randf()*TAU).scaled(Vector3.ONE*size),v-Vector3.UP*.19)
-            a.grove.append([w.FOREST[family],tr,Color((11. if family==9 else 8.)/16.,.46,.0,1.),size])
+            a.grove.append([w.FOREST[family],tr,Color(Chart.DYE[a.site.bio]/16.,.46,.0,1.),size])
             a.walls.append(Vector4(v.x,v.z,size*w.BOLE[family],.0))
             w._dapple(f,p,size)
         else:
             var size:=r.randf_range(.076,.149)
             var basis:=Basis(Vector3.UP,r.randf()*TAU).scaled(Vector3(1.437,1.02,1.433)*size)
-            var hue:=1. if soil.x>.391 else 8.
+            var hue:int=Chart.DYE[a.site.bio]
             a.grove.append(["bramble",Transform3D(basis,v-Vector3.UP*.084),Color(hue/16.,r.randf(),.0,1.),size])
 
 # An approximate light-space height field, built per loaded plot, not a
@@ -118,13 +118,16 @@ static func stamp(t:PackedFloat32Array,p:Vector3,r:float,y:float):
         for i in range(maxi(1,ceili(x-wide)),mini(48,floori(x+wide)+1)):
             var d:=((x-i)*(x-i)+(z-j)*(z-j))*inv
             if d>=1.:continue
-            var k:=2*(j*49+i)+1
+            var k:=4*(j*49+i)+1
             t[k]=maxf(t[k],p.y+y*(1.-d*.238))
 
 static func plate(a:Dictionary) -> Image:
-    var height:=PackedFloat32Array();height.resize(4802)
+    var height:=PackedFloat32Array();height.resize(9604)
     for i in range(2401):
-        height[i*2]=a.field.v[i].y;height[i*2+1]=height[i*2]
+        # BA carries the ground pigment to every grass and shrub instance,
+        # including clumps in a neighbouring lot. Floats avoid a seam at zero.
+        height[i*4]=a.field.v[i].y;height[i*4+1]=height[i*4]
+        height[i*4+2]=a.field.hue[i].x;height[i*4+3]=a.field.hue[i].y
     for tree in a.grove:
         if tree[0] in ["bramble","rock0","rock1"]:continue
         var tr:Transform3D=tree[1]
@@ -142,6 +145,6 @@ static func plate(a:Dictionary) -> Image:
         elif key=="rick":size=Vector2(1.57,3.18)
         else:continue
         for tr:Transform3D in a.parts[key]:stamp(height,tr.origin,size.x*tr.basis.x.length(),size.y*tr.basis.y.length())
-    var im:=Image.create_from_data(49,49,false,Image.FORMAT_RGF,height.to_byte_array())
-    im.convert(Image.FORMAT_RGH)
+    var im:=Image.create_from_data(49,49,false,Image.FORMAT_RGBAF,height.to_byte_array())
+    im.convert(Image.FORMAT_RGBAH)
     return im

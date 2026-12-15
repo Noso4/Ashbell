@@ -20,9 +20,10 @@ static func connect_rooms(h,e:Dictionary,restoring:=false) -> bool:
                 inner=f;break
     if not inner or not outer:return false
     var frame:=Basis(Vector3.UP,wrapf(outer.bearing-inner.bearing+PI,-PI,PI)).orthonormalized()
-    # Integer quarter-turns: no cumulative heading or height error even on
-    # repeated sidesteps over the sill. Do not scale interior measurements.
-    frame=Basis(frame.x.round(),Vector3.UP,frame.z.round())
+    # Preserve the full orthonormal survey for an oblique entrance.
+    # Only snap vanishing residues on an actual quarter turn.
+    if absf(outer.out.x*outer.out.y)<.00001 and absf(inner.out.x*inner.out.y)<.00001:
+        frame=Basis(frame.x.round(),Vector3.UP,frame.z.round())
     var anchor:=Transform3D(frame,outer.spot-frame*inner.spot)
     var wide:=.5*minf(outer.door[0],inner.door[0])
     var high:=minf(outer.door[1],inner.door[1])
@@ -159,6 +160,7 @@ static func borrow(g,id:int) -> Array:
     if w.zone==id:return []
     var old:=[w.zone,w.movable,w.caps,w.cargo,w.shutters,w.occupied,g.life.nearby,g.life.last_noise,g.watch.local]
     w.chart_for(id)
+    old.append(w.hinges);w.hinges={}
     w.movable={};w.caps={};w.cargo=[];w.shutters=[]
     var actors:Array[Vector2]=[]
     if not w.frontier:
@@ -176,7 +178,7 @@ static func release(g,old:Array):
     if not old:return
     var w=g.land
     w.chart_for(old[0])
-    w.movable=old[1];w.caps=old[2];w.cargo=old[3];w.shutters=old[4];w.occupied=old[5]
+    w.hinges=old[9];w.movable=old[1];w.caps=old[2];w.cargo=old[3];w.shutters=old[4];w.occupied=old[5]
     g.life.bound=w.zone;g.life.nearby=old[6];g.life.last_noise=old[7];g.watch.local=old[8]
 
 # Return a change of frame only if the swept segment actually pierces the

@@ -4,7 +4,7 @@ extends RefCounted
 ## Entity IDs use the permanent district number; map IDs use physical cells.
 ## Only the old coordinates and ID permutation are needed, never old terrain.
 const Chart=preload("res://code/strata.gd")
-const VERSION:=9
+const VERSION:=11
 var book
 var six:bool
 var physical:bool
@@ -115,6 +115,9 @@ func migrate(original:Dictionary) -> Dictionary:
     # Eighth-survey coordinates are already physical, even in unnamed
     # country. Expanding them again would triple every distance, invent
     # visits and lose an open lease across the floating-origin boundary.
+    # Former side shafts belonged to the local hall. Do not join the old
+    # latch to a now distant town; leave the traveller on the recorded side.
+    if 'stairs/' in a.get('ajar',''):a.ajar=''
     if physical:
         for row in a.get("tents",{}).values():
             if row.size()==4:row.append(true)

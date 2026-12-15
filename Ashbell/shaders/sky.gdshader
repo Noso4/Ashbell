@@ -183,6 +183,47 @@ void sky(){
     color=mix(color,wet,weather.w*(.61+.29*rain_cloud));
     color=mix(color,eclipse,veil);
     float look=low_mask(ray.y);
+    // The sun never burns through this lid. Fold the cloud brush into
+    // midnight blue, wine and a narrow seam of molten copper. Mountains
+    // have four distinct inks under the lid, even in heavy weather.
+    float tint=clamp(.566*c+.244*silk+.241*high_cloud.r,.0,1.);
+    float lid=stair(smoothstep(.216,.836,tint),8.);
+    vec3 low=mix(vec3(.266,.152,.283),vec3(.087,.226,.326),march.z);
+    low=mix(low,vec3(.418,.121,.177),sunset);
+    vec3 deep=mix(low,vec3(.019,.026,.101),smoothstep(.018,.914,v));
+    vec3 cloud=mix(vec3(.043,.048,.139),vec3(.233,.191,.358),lid);
+    cloud=mix(cloud,vec3(.536,.231,.16),smoothstep(.76,.96,lid)*(.62+.31*sunset));
+    vec3 umbra=mix(deep,cloud,smoothstep(.051,.287,c));
+    umbra=mix(umbra,umbra*vec3(.43,.489,.767),night);
+    umbra+=color*vec3(.091,.122,.163);
+    umbra+=vec3(.44,.114,.052)*smoothstep(.73,.95,tint)*(1.-night);
+    umbra+=vec3(.465,.541,.779)*stars*(.233+.669*night)*(1.-smoothstep(.035,.32,c))*smoothstep(.124,.461,v);
+    umbra+=mix(vec3(.592,.163,.021),vec3(.471,.052,.093),night)*(1.-smoothstep(.04,.297,r));
+    if(r<disc)umbra=color*vec3(.734,.533,.526);
+    umbra=mix(umbra,eclipse*vec3(.634,.357,.61),veil*.897);
+    float highest=max(max(distant,mid),max(line.b,near_line));
+    if(v<highest){
+        vec4 vein=texture(zenith,vec2(fract(u*11.+v*.7),fract(.899-v*3.87)));
+        vec4 vein2=texture(ridges,vec2(u+.711*slide+v*.139+.017*vein.r,.5));
+        float ledge=.51*vein.r+.437*vein.g+.237*vein2.g;
+        float facet=step(.469,ledge)+step(.619,ledge)+step(.72,ledge);
+        vec3 cobalt=mix(vec3(.159,.181,.419),vec3(.369,.213,.348),sunset);
+        vec3 base=cobalt;
+        if(v<mid)base=vec3(.093,.194,.357);
+        if(v<line.b)base=vec3(.038,.162,.241);
+        if(v<near_line)base=vec3(.026,.081,.161);
+        float light=smoothstep(.479,.736,ledge+.157*vein2.r);
+        base+=vec3(.129,.054,.062)*light;
+        base*=.63+.173*facet+.244*light;
+        float cut=highest-v;
+        if(v>mid && cut<.042*(.62+vein.g) && ledge>.562)base+=vec3(.098,.143,.179);
+        if(vein.b>.62 && cut>.019)base*=vec3(.641,.761,.833);
+        umbra=base*mix(vec3(1.),vec3(.479,.476,.68),night);
+        umbra+=color*vec3(.163,.16,.172);
+        umbra=mix(umbra,umbra.bgr*vec3(.577,.34,.882)+.041,veil*.69);
+        if(cut<.006 && ledge>.518)umbra+=vec3(.083,.066,.112);
+    }
+    color=umbra;
     if(look>.0)color=mix(color,low_ranges(ray,night,sunset,weather.w,veil),look);
     if(cycle.w>.5)color=vec3(.024,.016,.057);
     COLOR=color;

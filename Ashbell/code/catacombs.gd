@@ -73,6 +73,46 @@ static func stairs(b,graph:Dictionary,dist:Dictionary,start:Vector2i,goal:Vector
         result[choice]=[direction,row.gate]
     return result
 
+# A common stone stair below every threshold. The doorway lives on the
+# upper landing. Physics, NPC feet, props and the camera use the same
+# risers as the mesh. There is no elevator or use-key teleport.
+const RISE:=.148
+const TREAD:=.342
+const COUNT:=11
+const HEAD:=.641
+const HEIGHT:=RISE*COUNT
+static func flight(b,e:Dictionary):
+    var front:Vector2=e.out;var side:=Vector2(front.y,-front.x)
+    var mid:=Vector2(e.spot.x,e.spot.z)
+    var horizontal:=absf(front.x)>.5
+    var bearing:=atan2(front.x,front.y)
+    b.plan.get_or_add('risers',[]).append([mid,front])
+    var town:Dictionary=b.chart.passage(b.s,e.gate)
+    e.bank=town.cell;e.name='Подняться · '+town.name
+    for j in range(-1,COUNT):
+        var run:=HEAD+.58 if j<0 else TREAD
+        var pos:=mid+front*((HEAD-.58)*.5 if j<0 else HEAD+(j+.5)*run)
+        var y:=RISE*(COUNT-maxi(j,0))
+        b.box(3,pos.x,pos.y,-.096,run+.004 if horizontal else 3.08,y+.046,3.08 if horizontal else run+.004)
+        b.box(14 if j%4==0 else 29,pos.x,pos.y,y-.064,run+.014 if horizontal else 3.18,.064,3.18 if horizontal else run+.014)
+        for sign in [-1,1]:
+            var end:Vector2=pos+side*sign*1.547
+            b.box(14,end.x,end.y,y-.07,run if horizontal else .151,.235,.151 if horizontal else run)
+    for sign in [-1,1]:
+        var end:Vector2=mid+front*4.188+side*1.55*sign
+        b.box(3,end.x,end.y,-.03,.31,.75,.31)
+        b.add('lantern',end.x,end.y,.72,.594,bearing)
+        b.light(end.x,end.y,1.1,3.16)
+        b.wall(end.x,end.y,.178)
+
+static func step_at(plan:Dictionary,p:Vector2) -> float:
+    for row in plan.get('risers',[]):
+        var delta:Vector2=p-row[0]
+        var t:float=delta.dot(row[1])
+        if t<-.64 or t>HEAD+TREAD*COUNT or absf(delta.cross(row[1]))>1.58:continue
+        return RISE*(COUNT-maxi(0,floori((t-HEAD)/TREAD)))
+    return .0
+
 static func surface(b):
     for row in b.s.shafts:
         var p:Vector2=row.p-b.centre
@@ -87,7 +127,9 @@ static func surface(b):
         b.wall(face.x,face.y,.21 if d.x else 1.67,1.67 if d.x else .21)
         var pickup:=face+.198*d
         var e:Dictionary=b.item("entry",NAMES[row.gate]+" · Спуститься",pickup.x,pickup.y,"",1.,base,turn,"stairs/"+str(row.gate))
-        e.landing=row.p+3.614*d;e.target=b.PLACES[b.s.kind];e.gate=row.gate;e.out=d
+        var host:Dictionary=b.chart.passage(b.s,row.gate,true)
+        e.landing=row.p+3.614*d;e.target=b.PLACES[host.kind];e.gate=row.gate;e.out=d
+        e.bank=host.cell;e.name="Спуститься · "+host.name
         for j in [-1,1]:
             var lamp:Vector2=face+1.51*j*t+.38*d
             b.add("lantern",lamp.x,lamp.y,base+1.72,.84,turn)
@@ -96,22 +138,52 @@ static func surface(b):
             b.wall(end.x,end.y,.511 if d.x else .721,.721 if d.x else .511)
             if j==1 and b.s.bio!=2:b.add("trellis",end.x,end.y,base+1.89,.82,turn)
 
+# A real guild counter on the SAME terrace as the stair, even when the
+# only available inn is on the other side of the rampart. Stamp it after
+# the turn of the monument so it always faces the street. Entries and
+# guild records have distinct permanent IDs.
+static func lodges(b):
+    var centre:Vector2=b.centre
+    b.centre=Vector2.ZERO
+    for e in b.plan.items.duplicate():
+        if e.k!='entry' or not e.has('bank'):continue
+        var at:=Vector2(e.spot.x,e.spot.z)
+        var out:Vector2=e.out;var hand:=Vector2(out.y,-out.x)
+        var sign:=1. if e.gate else -1.
+        var turn:=atan2(out.x,out.y)
+        var distance:=.934 if e.gate else (2.576 if b.s.kind==3 else (2.364 if b.s.kind==4 else 1.121))
+        var p:=at+out*distance+hand*sign*2.631
+        var banner:=p+hand*sign*.934-out*.22
+        b.add('guilddesk',p.x,p.y,.0,1.,turn)
+        b.turned(p.x,p.y,.858,.497,out)
+        b.add('guildmark',banner.x,banner.y,.0,.931,turn)
+        b.wall(banner.x,banner.y,.168)
+        var scroll:=p+out*.152
+        b.add('parchment',scroll.x,scroll.y,1.028,.613,turn)
+        var face:=p+out*.579
+        var ledger:Dictionary=b.item('guild','Гильдия авантюристов · Пути',face.x,face.y,'',1.,.0,turn,'ledger/'+str(e.gate))
+        ledger.gate=e.gate;ledger.bank=e.bank
+        for room in b.plan.items:
+            if room.get('guild',-1)==e.gate:ledger.inn=room.landing;break
+    b.centre=centre
+
 static func door(b,c:Vector2i,j:int,id:int):
     var n:Vector2=SIDES[j]
     var t:=Vector2(n.y,-n.x)
     var p:=Vector2(c)*12.+5.691*n
     var angle:=atan2(-n.x,-n.y)
-    b.add("gateway",p.x,p.y,0.,1.,angle)
+    b.add("gateway",p.x,p.y,HEIGHT,1.,angle)
     b.wall(p.x,p.y,.152 if n.x else 1.76,1.76 if n.x else .152)
     var grab:=p-n*.196
-    var e:Dictionary=b.item("escape",NAMES[id]+" · Наверх",grab.x,grab.y,"",1.,.0,angle,"climb/"+str(id))
+    var e:Dictionary=b.item("escape",NAMES[id]+" · Наверх",grab.x,grab.y,"",1.,HEIGHT,angle,"climb/"+str(id))
     e.gate=id;e.out=-n;e.cell=c
     b.plan.exits.append(e)
+    flight(b,e)
     for i in [-1,1]:
         var q:Vector2=grab+t*i*1.513
-        b.add("lantern",q.x,q.y,1.91,.822,angle)
-        b.light(q.x-n.x*.311,q.y-n.y*.311,2.27,8.66)
-    b.add("tracery",grab.x,grab.y,4.91,.426,angle)
+        b.add("lantern",q.x,q.y,1.91+HEIGHT,.822,angle)
+        b.light(q.x-n.x*.311,q.y-n.y*.311,2.27+HEIGHT,4.78)
+    b.add("tracery",grab.x,grab.y,4.89+HEIGHT,.426,angle)
 
 static func dress(b,at:Vector2i,mask:int,high:float):
     var v:=Vector2(at)*12.

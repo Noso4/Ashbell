@@ -11,6 +11,7 @@ var message:=""
 
 func blocked() -> String:
     if not g.started:return "Сначала откройте мир или начните путь."
+    if g.sail.rowing:return 'Сначала выйдите из лодки.'
     if g.life.hand:return "Сначала положите предмет из рук."
     if g.life.thrown or not g.landed and not flying:return "Дождитесь приземления."
     if g.combat.danger>.0 or g.watch.hunting:return "Дождитесь конца боя или погони."

@@ -106,6 +106,7 @@ func prompt_text(e:Dictionary) -> String:
             if e.zone==32:return "Открыть · "+e.name
             return "Открыть · В долину"
         if e.has("balcony"):return "Открыть · Палата мер"
+        if e.has('bank'):return e.name
         if e.zone and e.k=="escape" and e.get("gate",0)==0:return "Открыть дверь наружу"
         return "Открыть · "+e.name.trim_prefix("Войти · ").trim_suffix(" · Наверх").trim_suffix(" · Спуститься")
     return e.name
@@ -133,7 +134,7 @@ func _profile(e:Dictionary):
         e.radius=.696*w;e.depth=.442*w;e.height=1.394*w
 
 func rebuild_blocks():
-    world.movable.clear();world.caps.clear()
+    world.movable.clear();world.caps.clear();world.hinges.clear()
     var zone:int=world.zone
     for e in crates:
         if e.zone!=zone or not e.active:continue
@@ -145,14 +146,12 @@ func rebuild_blocks():
             if zone==0:
                 var span:float=e.door[0]*.5
                 var axis:=Vector2(e.out.y,-e.out.x)
-                var wide:bool=absf(e.out.x)>.5
                 for j in [-1,1]:
                     var l:Vector2=e.xy+axis*(span*j)+e.out*span*.5
-                    world.movable_body(Vector4(l.x,l.y,span*.5 if wide else .043,.043 if wide else span*.5))
+                    world.door_body(l,e.out,.043,span*.5)
             continue
         var w:float=e.door[0]*.5
-        var side:bool=absf(e.out.x)>.5
-        world.movable_body(Vector4(e.xy.x,e.xy.y,.117 if side else w,w if side else .117))
+        world.door_body(e.xy,e.out,w,.117)
     for e in grilles:
         if e.zone==zone and (e.active or e.slide<.5) and e.k=="grille":world.movable_body(Vector4(e.xy.x,e.xy.y,.092,e.width*.506))
     for e in chests:

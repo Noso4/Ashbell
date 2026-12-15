@@ -11,14 +11,19 @@ static func bearing(b):
     basis.origin=base-basis*base
     var tr:=Transform3D(Basis(Vector3(axis.x,.0,axis.y),Vector3.UP,Vector3(-axis.y,.0,axis.x)),Vector3(basis.origin.x,.0,basis.origin.y))
     var tops:Dictionary={}
+    var axes:Dictionary={}
     for j in range(b.plan.walls.size()):
         var v:Vector4=b.plan.walls[j]
         var p:=basis*Vector2(v.x,v.y)
         var swap:bool=turn%2 and v.w>.0
         var box:=Vector4(p.x,p.y,v.w if swap else v.z,v.z if swap else v.w)
         if b.plan.tops.has(v):tops[box]=b.plan.tops[v]
+        if b.plan.axes.has(v):
+            var half:Vector4=b.plan.axes[v]
+            var n:=basis.basis_xform(Vector2(half.x,half.y))
+            axes[box]=Vector4(n.x,n.y,half.z,half.w)
         b.plan.walls[j]=box
-    b.plan.tops=tops
+    b.plan.tops=tops;b.plan.axes=axes
     for page in b.plan.parts.values():
         for i in range(page.size()):page[i]=tr*page[i]
     for e in b.plan.items+b.freight+b.plan.wicks:
@@ -38,9 +43,9 @@ static func bearing(b):
 
 static func sapling(b,x:float,z:float,id:=10):
     var size:float=b.detail.randf_range(.638,1.033) if id==10 else b.detail.randf_range(.661,1.318)
-    var paint:int=[10,8,13,11,3,15,2,10,12,6][b.s.bio]
-    if id==10 and b.detail.randi()%3==0:paint=[3,12,15][b.detail.randi()%3]
-    var width:float={9:.284,10:.415,11:.492,12:.487}[id]*size
+    id=b.chart.STOCK[b.s.bio]
+    var paint:int=b.chart.DYE[b.s.bio]
+    var width:float=b.chart.GIRTH[b.s.bio]*size
     b.plan.stands.append([id,b.at(x,z,-.138),size,paint,b.detail.randf_range(0.,TAU)])
     b.wall(x,z,width)
 
@@ -107,7 +112,6 @@ static func street(b):
     b.person(-2.71,3.12,-7.18,3.12,"садовник")
     if not grove:cart(b,9.67*side,13.12,true)
     b.pack(-14.21*side,16.13,.82,.0,"parcel")
-    for j in range(4):b.add("votive",3.02*side,-11.31+4.87*j,.0,.84)
 
 static func hamlet(b):
     var n:int=b.s.kind

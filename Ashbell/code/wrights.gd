@@ -74,7 +74,7 @@ static func stone(b,x:float,z:float,size:float):
     var k:String="stone"+str(pick%3) if pick<4 else "sliver"
     b.add(k,x,z,-.058,size,b.detail.randf_range(-.281,.281))
     b.rail(x,z,(.376 if pick==4 else .347)*size,.207*size,(4.032 if pick==4 else .946)*size)
-    if b.dice(3)==0:b.add("votive",x-.261,z+.454,.0,.62)
+    b.dice(3) # keep the next memorial at its recorded coordinates
 
 static func marker(b,x:float,z:float,n:int):
     b.box(3,x,z,-.19,1.63,.959,.849)

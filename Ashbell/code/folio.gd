@@ -201,17 +201,23 @@ func _below(u):
             var pt:=anchor+Vector2(o.x,o.y)*scale
             var radius:=Vector2(o.z,o.w if o.w>0. else o.z)*scale
             u.draw_rect(Rect2(pt-radius,radius*2.),shade)
+    var register:bool=long and g.flags.has('register/'+hall.site.id)
     for door in hall.exits:
-        if long and door.gate and not g.scout.reveal and not a.halls.get(a.under,{}).has(Chart.address(door.cell)):continue
+        if long and door.gate and not register and not g.scout.reveal and not a.halls.get(a.under,{}).has(Chart.address(door.cell)):continue
         var p:=Vector2(door.spot.x,door.spot.z)+Vector2(door.out)*.54
-        _pin(u,anchor+p*scale,u.GOLD if door.gate==0 else u.HONEY)
+        var pin:=anchor+p*scale
+        _pin(u,pin,u.GOLD if door.gate==0 else u.HONEY)
+        if long:
+            var title:String=g.land.chart.site(door.bank).name
+            var up:float=17. if pin.y<VIEW.position.y+29. else -17.
+            u._text(title,clampf(pin.x,125.,493.),pin.y+up,15,u.PALE,true,u.FACE,3.,105.)
     _arrow(u,anchor+Vector2(g.pos)*scale)
     u._big(hall.title,837,139,41,u.HONEY,true,441.)
     u._text(hall.site.title,837,194,20,u.MUTED,true)
     u._rule(676,228,322)
     if long:
         u._text("Открыты все залы · %d"%hall.links.size() if g.scout.reveal else "Исследовано залов: %d / %d"%[a.halls.get(a.under,{}).size(),hall.links.size()],837,271,22,u.CYAN,true)
-        u._prose(("" if g.scout.reveal else "Карта заполняется по пути. ")+"Точки — арки, золотые ромбы — выходы (%d). Они ведут в разные места наверху. От главной лестницы до памяти — %d залов."%[hall.exits.size(),hall.depth],837,326,379.,20,u.PAPER,true)
+        u._prose(("" if g.scout.reveal else "Карта заполняется по пути. ")+"Золотые ромбы — лестницы (%d). У выхода — гильдия. По боковым лестницам можно уйти в дальние земли. До памяти от главного входа: %d залов."%[hall.exits.size(),hall.depth],837,326,379.,20,u.PAPER,true)
     else:
         var words:="Тёмные силуэты — мебель, золотой ромб — выход. Спросите о заре у посетителей или передохните у огня."
         if hall.has("trade"):
@@ -243,6 +249,15 @@ func draw_map(u):
         if not VIEW.grow(-9.).has_point(at):continue
         if e.get("gate",0)>0:_pin(u,at,u.HONEY)
         elif e.has("room"):u.draw_rect(Rect2(at-Vector2.ONE*2.18,Vector2.ONE*4.36),u.PALE)
+    for p in g.sail.piers:
+        if p.cell!=Vector2i.UP and not g.scout.reveal and not a.opened.has(p.id):continue
+        var at:=_on_page(g.sail.here(p,'at'))
+        if not VIEW.grow(-16.).has_point(at):continue
+        var hover:bool=u._hot(Rect2(at-Vector2(18,32),Vector2(36,51)),'s:port:'+p.id)
+        u.draw_circle(at,16.,u.BRASS if hover else Color('0c1527'))
+        g.sail.Print.flag(u,at,.557)
+        u._text('Причал',at.x,at.y-23.,15,u.CYAN,true,u.FACE,3.)
+    if g.sail.loan and not g.sail.rowing:_pin(u,_on_page(g.sail.waterline()),u.CYAN)
     for row in camps:_pin(u,_on_page(row[3]),u.CYAN)
     if g.has_mark:_pin(u,_on_page(g.waypoint),u.BLOOD)
     if VIEW.grow(-10.).has_point(_on_page(g.pos)):_arrow(u,_on_page(g.pos))

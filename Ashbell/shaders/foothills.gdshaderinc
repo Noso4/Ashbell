@@ -56,6 +56,11 @@ vec3 low_ranges(vec3 ray, float night, float dusk, float cloud, float dark){
         tone+=vec3(.052,.104,.033)*lit*(1.-night)*(1.-dusk);
         tone=mix(tone,pine,.743*low);
     }
-    tone=mix(tone,air,.29*cloud);
-    return mix(tone,vec3(.266,.104,.18),dark*.808);
+    // Counter-running folds carry the canopy all the way down past
+    // the horizon, including on a flight above the playable mountains.
+    vec4 seam=textureLod(ridges,vec2(close+v*.274+lay*.016,.5),.0);
+    float spur=step(.52,.43*seam.r+.37*seam.g+.84*tips+.37*lay);
+    tone=mix(tone,air,.138*cloud);
+    tone=(tone*vec3(.487,.642,.76)+vec3(.026,.028,.081))*(.79+.26*spur+.145*step(.46,seam.g));
+    return mix(tone,vec3(.117,.034,.14)+.277*tone,dark*.81);
 }

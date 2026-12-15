@@ -24,7 +24,14 @@ const LETTER:=[
 # No hidden doorway behind a tower abutment, another building or a pallet.
 static func clear_at(b,p:Vector2,r:float) -> bool:
     for o:Vector4 in b.plan.walls:
-        var v:Vector2=abs(p-Vector2(o.x,o.y))
+        var delta:=p-Vector2(o.x,o.y)
+        if b.plan.axes.has(o):
+            var hull:Vector4=b.plan.axes[o]
+            var n:=Vector2(hull.x,hull.y)
+            var v:=Vector2(absf(delta.cross(n))-hull.z,absf(delta.dot(n))-hull.w)
+            if v.max(Vector2.ZERO).length_squared()<r*r:return false
+            continue
+        var v:=delta.abs()
         if o.w==.0:
             if v.length_squared()<(r+o.z)*(r+o.z):return false
         elif v.x<r+o.z and v.y<r+o.w:return false
@@ -80,7 +87,7 @@ static func entrances(b):
         e.target=SHOPS[trade];e.trade=trade;e.grade=lease.rise;e.room=str(i+1)
         e.out=front;e.landing=b.centre+spot+front*distance
         b.add("porch",spot.x,spot.y,.0,scale,yaw(front))
-        b.wall(spot.x,spot.y,.167 if front.x else 1.*scale,1.*scale if front.x else .167)
+        b.turned(spot.x,spot.y,scale,.167,front)
         var lamp:=spot+front*.481+Vector2(front.y,-front.x)*.984
         b.add("lantern",lamp.x,lamp.y,2.013,.537,yaw(front))
         b.light(lamp.x,lamp.y,2.21,5.14)
@@ -102,7 +109,7 @@ static func furnish(b,lease:Dictionary):
     var masonry:int=b.one([13,2,3]) if tower else b.one([4,4,13,8])
     var cloth:int=(b.dice(3)+job)%3
     var mood:int=b.dice(4)
-    b.plan.title=SHOPS[job];b.plan.trade=job
+    b.plan.title=lease.get("target",SHOPS[job]);b.plan.trade=job
     b.plan.rooms=[[-w,-d,w,d]]
     b.box(floor_tile,0.,0.,-.43,w*2.,.43,d*2.)
     b.box(6,.0,.0,high,w*2.,.246,d*2.)
@@ -168,10 +175,13 @@ static func furnish(b,lease:Dictionary):
     b.rail(x,z,.46,1.697,.91)
     var prop:String=["spice","parchment","cordials","breadboard","spice","parchment","harvest","breadboard","breadboard","tools","parchment","spice","parchment"][job]
     b.add(prop,x,z-.34,.908,.69,PI*.5*side)
-    b.add("votive",x,z-1.313,.907,.72)
+    b.add("votive",x,z-1.209,.907,.543,PI*.5)
     var receipt:Dictionary=b.item("note","Читать записку",x,z+.78,"page",.682,.916,side*PI*.5)
     receipt.letter=LETTER[job]
-    receipt.subject=SHOPS[job]
+    if lease.get('guild',-1)>=0:
+        receipt.letter='Устав гильдии искателей. Наш знак — золотой ромб. Ищи его у лестницы. Главные ступени выходят к хозяевам подземелья, боковые — к дальним дворам. На каждой двери имя земли наверху.'
+        receipt.name='Свод гильдии искателей'
+    receipt.subject=lease.get("target",SHOPS[job])
     if job==2:b.add("loom",x+side*1.654,z,.0,.852,-side*PI*.5);b.rail(x+side*1.654,z,.384,.774,2.16)
     else:b.add("bench",x+side*1.54,z,.0,1.,-side*PI*.5);b.rail(x+side*1.54,z,.299,.951,.572)
     var left:float=-(w-1.321)*side

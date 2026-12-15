@@ -230,8 +230,8 @@ def stronghold():
     ]:
         tower(a, h, c, r, H, 3, m, pinnacles=True)
     battlement(x, h, -119, 42, 2.4, 13)
-    battlement(2, h, -93, 2.2, 40, 10)
-    battlement(44, h, -93, 2.2, 40, 11)
+    battlement(2, h, -96, 2.2, 46, 10)
+    battlement(44, h, -96, 2.2, 46, 11)
     for s in [-1, 1]:
         battlement(x + s * 14, h, -73, 14.4, 2.4, 9)
         tower(x + s * 6, h, -71, 3.26, 16, spire=0.98, pinnacles=True)

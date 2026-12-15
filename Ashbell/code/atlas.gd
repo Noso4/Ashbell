@@ -5,7 +5,7 @@ extends RefCounted
 const March=preload("res://code/marches.gd")
 const Renewal=preload("res://code/renewal.gd")
 const Chart=preload("res://code/strata.gd")
-const KEEP:=["land","entities","entity_by_id","houses","combat","watch","life","names","pact"]
+const KEEP:=["land","entities","entity_by_id","houses","combat","watch","life","names","pact","sail"]
 const START:=Vector2(.0,18.38)
 var g
 var w
@@ -30,6 +30,7 @@ var home:="home"
 var nearest:Dictionary={}
 var camp_serial:=0
 var loss_count:=0
+var unlatch:=""
 
 func prepare(owner):
     g=owner;trail.g=g;desk.g=g
@@ -63,7 +64,8 @@ func assemble():
             var flat:=under.get_slice(":",1) if ":" in under else ""
             var cell:=Chart.parse(under)
             var lot:Dictionary=w.chunks.get(cell,{})
-            if lot and lot.items.any(func(e):return e.k=="entry" and e.get("room","")==flat):
+            var remote:bool=not flat and not w.chart.site(cell).shafts.is_empty()
+            if remote or (lot and lot.items.any(func(e):return e.k=="entry" and e.get("room","")==flat)):
                 w.interior(cell,flat)
             else:
                 # A particular annex no longer exists. Keep the belongings
@@ -90,7 +92,7 @@ func _prepare(data:Dictionary):
     w.set_budget(g.swift)
     g.atelier.bind(g)
     w.camera.current=true;g.sound.world=w
-    present.clear();nearest={};trail.reset();desk.clear()
+    unlatch="";present.clear();nearest={};trail.reset();desk.clear()
     g.entities=[];g.entity_by_id={};g.prompt={}
     g.flags=data.get("flags",{})
     left_behind=data.get("dropped",{})
@@ -119,6 +121,7 @@ func _prepare(data:Dictionary):
     g.watch=preload("res://code/vigil.gd").new();g.watch.prepare(g)
     g.names=preload("res://code/names.gd").new();g.names.g=g
     g.life=preload("res://code/life.gd").new();g.life.prepare(g)
+    g.sail=preload('res://code/voyage.gd').new();g.sail.prepare(g)
     var out:Array=data.get("exit",[.0,.0]);outside=Vector2(out[0],out[1])
 
 func _settle(data:Dictionary):
@@ -133,6 +136,7 @@ func _settle(data:Dictionary):
     var renewal:bool=data.get("renewed",false)
     if renewal:g.pos=_resting(g.pos,.31)
     _arrive(g.pos,spawn[2],spawn[3])
+    g.sail.restore(data.get('sea',{}))
     g.landmark(g.book.headline,"ПЕСОЧНИЦА   ·   "+("ПРОДОЛЖЕНИЕ" if data else "ПОХИЩЕННАЯ ЗАРЯ"))
     g.tip_timer=0. if data else 16.7
     g.dirty=renewal;g.since_save=.0
@@ -177,7 +181,7 @@ func store() -> bool:
     for e in g.life.cargo.values():
         if not g.life.loose(e):continue
         dropped[e.id]=_parcel(e);stock.cargo.erase(e.id)
-    return g.book.write({"survey":Renewal.VERSION,"room_title":w.hall.get("title","") if w.zone else "","ajar":g.houses.held_door(),"dropped":dropped,"address":Chart.address(w.origin),"here":[g.pos.x,g.pos.y,g.yaw,g.pitch],"under":under,"exit":[outside.x,outside.y],"hero":hero,"home":home,"flags":g.flags,"watch":g.watch.state(),"living":stock,"scars":scars,"opened":opened,"walked":walked,"tents":tents,"camp_serial":camp_serial,"places":places,"chapters":chapters,"loss":loss_count,"halls":halls})
+    return g.book.write({"sea":g.sail.state(),"survey":Renewal.VERSION,"room_title":w.hall.get("title","") if w.zone else "","ajar":g.houses.held_door(),"dropped":dropped,"address":Chart.address(w.origin),"here":[g.pos.x,g.pos.y,g.yaw,g.pitch],"under":under,"exit":[outside.x,outside.y],"hero":hero,"home":home,"flags":g.flags,"watch":g.watch.state(),"living":stock,"scars":scars,"opened":opened,"walked":walked,"tents":tents,"camp_serial":camp_serial,"places":places,"chapters":chapters,"loss":loss_count,"halls":halls})
 
 func _shift(c:Vector2i) -> Vector3:
     var d:=Chart.vector(c,w.origin)
@@ -299,7 +303,7 @@ func _join():
             _attach(lot)
     w.chart_for(current)
     g.watch.local=g.watch.people.values().filter(func(a):return a.zone==current and a.alive)
-    sync()
+    g.sail.sync();sync()
 
 func sync():
     g.prompt={}
@@ -376,8 +380,24 @@ func _slide(next:Vector2i):
     g.life.rebuild();_join();_unpack()
     g.dirty=true
 
+# If the hero walks away, abandon their request, not their room. Loading
+# a far hillside never pauses combat, a chase, the door swing or the clock.
+func _anticipate():
+    var focus:Dictionary={};var near:=18.1*18.1
+    for stair in w.hall.exits:
+        var gap:float=g.pos.distance_squared_to(Vector2(stair.spot.x,stair.spot.z))
+        if gap<near:focus=stair;near=gap
+    if not focus or focus.id!=unlatch or near>15.:unlatch=''
+    if not focus or focus.bank==w.origin:return
+    if w.soundings(focus.bank) and unlatch and not g.houses.moving:
+        var door:Dictionary=g.entity_by_id.get(unlatch,{})
+        unlatch=''
+        if door:g.houses.Sill.swing(g.houses,door)
+
 func advance():
-    if w.zone:return
+    if w.zone:
+        if w.hall.links and g.book.staged:_anticipate()
+        return
     if (absf(g.pos.x)>52. or absf(g.pos.y)>52.) and (not w.joint or g.pos.distance_to(w.sill.xy)>9.):
         _slide(w.origin+Chart.offset(g.pos))
     else:w.look_ahead()
@@ -421,7 +441,7 @@ func detect():
         var mask:=int(walked[id][line])
         if (mask&bit)==0:walked[id][line]=mask|bit;g.dirty=true
     var feature:int=plot.get("feature",0)
-    var reach:float=maxf(13.,plot.pad+5.3)
+    var reach:float=maxf(38. if plot.tier>=2 else (26. if plot.tier else 13.),plot.pad+5.3)
     if feature:reach=6.1 if feature==w.chart.relief.TOR else 29.6
     if (plot.kind>=0 or plot.hold or feature) and local.distance_to(plot.p)<reach:
         nearest=plot
@@ -509,23 +529,48 @@ func _discard_ephemera():
     g.life.pools.clear();_unpack()
     g.life.arrive();g.watch.arrive();g.combat.cancel()
 
-# Prepare the adjoining full-size floor *in addition to* the street. An
-# aperture always joins actual nodes, including movable things and residents.
-# The alternate staircases use the same resident hall, not regenerated copies.
+# Exchange the closed outdoor floor while standing in a dungeon. There is
+# still only ONE copy of the underground room. Every wound, object, spell,
+# pursuer, and open latch stays in its own local frame and on its own floor.
+func _other_shore(cell:Vector2i):
+    _pack(0)
+    for p in g.life.pools.duplicate():
+        if p.zone==0:g.life._erase_pool(p);g.life.pools.erase(p)
+    for key in present.keys():
+        if not present[key].area:_drop(key)
+    if g.has_mark:g.waypoint+=Chart.vector(w.origin,cell)
+    g.prompt={};last_site='';last_step='';nearest={}
+    w.centre(cell)
+    w.set_zone(1)
+    _join();g.life.rebuild()
+    g.dirty=true
+
+# Gate numbers belong to a pair of mouths, not to the rendering origin.
+# Down the same stair always leads back to the exact hall and exit cell.
 func opposite(e:Dictionary) -> Array:
     var outer:Dictionary={}
     var inner:Dictionary={}
     var flat:String=e.get("room","") if not e.zone else (under.get_slice(":",1) if ":" in under else "")
     var gate:int=e.get("gate",0)
+    var other:Vector2i=e.get('bank',e.site.cell)
+    var surface:Vector2i=other if e.zone else e.site.cell
+    var chamber:Vector2i=e.site.cell if e.zone else other
     if not w.hall:
         if e.zone:return []
-        w.interior(e.site.cell,flat,false)
+        w.interior(chamber,flat,false)
         _join()
+    if e.zone and w._edge(surface-w.origin)>1:
+        if g.book.staged and (w.destination!=surface or w.far_bank.size()<25):
+            unlatch=e.id
+            g.toast('За створкой · '+w.chart.site(surface).name,1.1)
+            return []
+        _other_shore(surface)
+    unlatch=''
     _unpack(1-w.zone)
     for a in g.houses.doors:
-        if a.get("gate",0)!=gate or a.site.id!=e.site.id:continue
-        if a.k=="escape":inner=a
-        elif a.get("room","")==flat:outer=a
+        if a.get("gate",0)!=gate:continue
+        if a.k=="escape" and a.site.cell==chamber:inner=a
+        elif a.k=="entry" and a.site.cell==surface and a.get("room","")==flat:outer=a
     if not inner or not outer:return []
     return [outer,inner]
 
@@ -549,16 +594,19 @@ func walked_through(entering:bool):
     var door:Dictionary=w.joint.outer
     if entering:
         var flat:String=door.get("room","")
-        under=door.site.id+(":"+flat if flat else "")
+        under=w.hall.site.id+(":"+flat if flat else "")
         outside=door.landing+Chart.vector(door.site.cell,w.origin)
         _match_plan()
         g.flags["entered_"+under]=true
-    else:under=""
+    else:
+        under="";outside=door.landing+Chart.vector(door.site.cell,w.origin)
+        if door.has('bank'):opened[door.site.id]=true;g.flags["seen_"+door.site.id]=true
+    unlatch=""
     g.toast(door.target if entering else door.site.title,1.48)
     _unpack()
 
 func action_allowed() -> bool:
-    return g.combat.danger<=.0 and not g.watch.hunting and g.landed and not g.life.thrown
+    return not g.sail.rowing and g.combat.danger<=.0 and not g.watch.hunting and g.landed and not g.life.thrown
 
 func interact(e:Dictionary):
     if not e:return
@@ -567,7 +615,7 @@ func interact(e:Dictionary):
     match e.k:
         "entry","escape":g.houses.cross(e)
         "crate":g.houses.smash(e)
-        "verse","note","haven","camp","relic":trail.read(e)
+        "verse","note","haven","camp","relic","guild":trail.read(e)
         "chest":
             if g.flags.has(e.id):return
             g.flags[e.id]=true;g.ash+=3;g.dirty=true
@@ -629,7 +677,19 @@ func bind(e:Dictionary):
     places[home]=[e.site.id,p.x,p.y,label]
     g.flags["rest_"+home]=true;g.dirty=true
 
+# A fare is not fast travel to a haven. Preserve the chosen camp, health,
+# flask and inventory, along with any loose things on the departing quay.
+func landfall(port:Dictionary,yaw:float):
+    _pack(0);_empty();w.clear_hall();under='';unlatch=''
+    g.waypoint+=Chart.vector(w.origin,port.cell)
+    w.centre(port.cell);g.pos=port.arrival
+    _join();_discard_ephemera()
+    _arrive(_resting(g.pos,.31),yaw,-.055)
+
 func travel(id:String,fallen:=false):
+    if g.sail.rowing:
+        if not fallen:g.toast('Сначала сойдите на берег.');g.menu('play');return
+        g.sail._give_back()
     if not fallen and (not action_allowed() or w.zone or not places.has(id)):
         g.toast("Переходы доступны на поверхности вне боя.");g.menu("play");return
     var row:Array=places.get(id,["0.0",START.x,START.y,"Начало дороги"])

@@ -120,7 +120,7 @@ func _road(book,start:Vector2i,end:Vector2i,grade:int) -> Dictionary:
         # plank bridge. A small variation in the book seed moves both banks.
         var bank:float=book.bridge_x()
         var side:float=signf(bank)
-        pts=PackedVector2Array([a.p,a.p+SOUTH*(a.pad+2.),Vector2(bank-19.*side,51.),Vector2(bank,77.),Vector2(bank,85.),Vector2(bank,107.),Vector2(bank,116.),Vector2(bank+9.*side,134.),Vector2(-4.6*side,158.),Vector2(0.,173.),jump])
+        pts=PackedVector2Array([a.p,a.p+SOUTH*(a.pad+2.),Vector2(-.39*side,51.) if a.kind==1 else Vector2(bank-19.*side,51.),Vector2(bank,77.),Vector2(bank,85.),Vector2(bank,107.),Vector2(bank,116.),Vector2(bank+9.*side,134.),Vector2(-4.6*side,158.),Vector2(0.,173.),jump])
     else:
         var arc:=_seek(book,a.cell,head[head.size()-1],tail[tail.size()-1]+jump,r,grade)
         pts.append_array(head)

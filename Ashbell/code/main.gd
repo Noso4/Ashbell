@@ -16,6 +16,7 @@ const TIPS=["W A S D   идти      ·      Мышь   осмотреться  
 var land:=LAND.new()
 var sound:=SOUND.new()
 var book:=preload("res://code/worlds.gd").new()
+var sail:=preload('res://code/voyage.gd').new()
 var atlas:=preload("res://code/atlas.gd").new()
 var story:=TALES.new()
 var houses:=preload("res://code/dwellings.gd").new()
@@ -154,6 +155,7 @@ func _ready():
     life.prepare(self)
     bag.prepare(self)
     echoes.prepare(self)
+    sail.prepare(self)
     add_child(ui)
     ui.prepare(self)
     save_exists=not testing and FileAccess.file_exists(SAVE)
@@ -315,16 +317,16 @@ func sync_entities():
 func animate_entities():
     if mode=="talk" and story.portrait=="citizen" and pact.speaker:
         var a:Dictionary=pact.speaker
-        if a.alive:land.gesture(a.node,"speak",floori(real_time*4.))
+        if a.alive:land.gesture(a.node,"speak",0)
     if land.frontier:return
     for e in entities:
         if e.zone!=land.zone or not e.visible or not e.node:continue
         match e.k:
             "npc":
                 var speaking:bool=mode=="talk" and story.portrait==e.id
-                var t:float=real_time if speaking else clock+absf(e.xy.x)*.61
                 if e.ache>0.:land.gesture(e.node,"hurt",int(e.ache<.1),19)
-                else:land.gesture(e.node,"speak" if speaking else "wait",floori(t*(4. if speaking else 1.)))
+                elif speaking:land.gesture(e.node,"speak",0)
+                else:land.gesture(e.node,"wait",floori(clock+absf(e.xy.x)*.61))
 
 func forward() -> Vector2:return Vector2(-sin(yaw),-cos(yaw))
 func max_hp() -> float:return 100.+relics*12.+bag.ranks[0]*10.
@@ -345,7 +347,7 @@ func landmark(location:String,region:String="ДОЛИНА ВЕЙРА"):
     place_time=4.22
 
 func _detect():
-    if land.frontier:atlas.detect();return
+    if land.frontier:atlas.detect();sail.offer();return
     prompt={}
     var best:=999.
     var facing:=forward()
@@ -376,6 +378,7 @@ func _detect():
             best=cost
             prompt=e
     prompt=names.offer(life.offer(prompt))
+    sail.offer()
     if land.zone==0:
         for pin in land.data.pins:
             var key:String="seen_"+str(pin.id)
@@ -448,6 +451,9 @@ func _relocate(zone:int,spawn:Vector2,angle:float,look:=.057,restore:=false,ajar
     _detect()
 
 func transport(id:String,from_death:=false):
+    if sail.rowing:
+        if not from_death:toast('Сначала сойдите на берег.');return
+        sail._give_back();sail.sync()
     if land.frontier:atlas.travel(atlas.home,from_death);return
     if not from_death:
         if combat.danger>.01 or watch.hunting or land.zone!=0:
@@ -535,7 +541,7 @@ func save_game(announced:=false) -> bool:
         dirty=false;since_save=.0;save_flash=1.55 if announced else .9
         if announced:toast("Мир сохранён: "+book.headline,1.85)
         return true
-    var record={"v":1,"ajar":houses.held_door(),"fates":names.state(),"satchel":bag.state(),"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark,"living":life.state(),"watch":watch.state(),"low":low}
+    var record={"v":1,"sea":sail.state(),"ajar":houses.held_door(),"fates":names.state(),"satchel":bag.state(),"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark,"living":life.state(),"watch":watch.state(),"low":low}
     if not testing:
         var handle:=FileAccess.open(SAVE,FileAccess.WRITE)
         if not handle:
@@ -586,10 +592,12 @@ func _read_game() -> bool:
     names.restore(info.get("fates",{}))
     life.load_state(info.get("living",{}))
     _relocate(info.zone,Vector2(info.pos[0],info.pos[1]),info.yaw,info.pitch,true,info.get("ajar",""))
+    sail.restore(info.get('sea',{}))
     if not land.valid(pos,.31,false,feet,true):transport(checkpoint,true)
     return true
 
 func begin(load_saved:=false):
+    sail.reset()
     flags={}
     checkpoint=""
     elapsed=0.
@@ -636,7 +644,7 @@ func menu(next:String):
     var previous:=mode
     if previous=="map" and land.frontier:atlas.desk.cuttings.clear()
     if mode=="debug" and next!="debug":lab.leave()
-    if next=="title":scout.flying=false
+    if next=="title":scout.flying=false;sail.reset()
     if land.frontier and next=="title":atlas.leave()
     if land.frontier and next=="map":atlas.desk.open()
     pad.reset()
@@ -654,13 +662,13 @@ func menu(next:String):
         web_drag=false
         if not testing:
             # Request capture on the actual click, not from a later frame.
-            Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if next=="passage" and not pointer_free else Input.MOUSE_MODE_VISIBLE
+            Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if next in ["passage","crossing"] and not pointer_free else Input.MOUSE_MODE_VISIBLE
     elif not testing and not pointer_free:
         Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
     mouse_delta=Vector2.ZERO
     capture_frames=3 if next=="play" and mode!="play" and not pointer_free else 0
     mode=next
-    screen.render_target_update_mode=SubViewport.UPDATE_ONCE if started and mode in ["pause","map","journal","settings","help","fallen","bag","worlds","genesis","shelve","depart"] else SubViewport.UPDATE_ALWAYS
+    screen.render_target_update_mode=SubViewport.UPDATE_ONCE if started and mode in ["pause","map","journal","settings","help","fallen","bag","worlds","genesis","shelve","depart","tickets"] else SubViewport.UPDATE_ALWAYS
     if mode=="debug":screen.render_target_update_mode=SubViewport.UPDATE_ONCE
     if mode=="passage":screen.render_target_update_mode=SubViewport.UPDATE_DISABLED
     plate.render_target_update_mode=screen.render_target_update_mode
@@ -693,7 +701,10 @@ func menu(next:String):
 func back():
     match mode:
         "debug":lab.back()
-        "title","fallen","passage":pass
+        "title","fallen","passage","crossing":pass
+        "tickets":
+            if sail.selection>=0:sail.order('s:back')
+            else:menu('play')
         "worlds":menu(book.source)
         "depart":menu("pause")
         "genesis","shelve":
@@ -714,9 +725,10 @@ func back():
         _:menu("play")
 
 func command(id:String):
-    if id=="" or mode=="passage":return
+    if id=="" or mode in ["passage","crossing"]:return
     sound.start()
     if id!="quit":sound.play("hint",.16,1.1 if id!="resume" else .84)
+    if id.begins_with('s:'):sail.order(id);return
     if id.begins_with("d:") and mode=="debug":lab.action(id);return
     if mode=="map" and scout.warp:
         var key:=id.get_slice(":",1)
@@ -843,7 +855,7 @@ func _mouse_look(motion:Vector2):
     mouse_delta+=motion
 
 func _input(event):
-    if not initialized or mode=="passage":return
+    if not initialized or mode in ["passage","crossing"]:return
     if event is InputEventScreenTouch or event is InputEventScreenDrag:
         pad.consume(event)
         return
@@ -872,7 +884,7 @@ func _input(event):
             if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED and not testing and not pointer_free:
                 capture_frames=3
                 Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-            if scout.flying and event.button_index!=MOUSE_BUTTON_MIDDLE:return
+            if (scout.flying or sail.rowing) and event.button_index!=MOUSE_BUTTON_MIDDLE:return
             match event.button_index:
                 MOUSE_BUTTON_LEFT:combat.cast_spell()
                 MOUSE_BUTTON_RIGHT:combat.start_ward()
@@ -940,6 +952,7 @@ func _input(event):
     play_action(key)
 
 func play_action(key:int):
+    if sail.rowing and key not in [KEY_E,KEY_H,KEY_F,KEY_F5,KEY_Q]:return
     if scout.flying and key not in [KEY_H,KEY_F]:return
     match key:
         KEY_E:
@@ -948,6 +961,8 @@ func play_action(key:int):
                 if prompt:
                     interact_cool=.17
                     tip_timer=0.
+                    if prompt.k in ['ticket','oars','moor']:
+                        sail.use(prompt);return
                     var movable:bool=prompt.k in ["portal","return","tool","lever","grille","chest","glyph","crate","herb","seal"]
                     if land.frontier:
                         atlas.interact(prompt)
@@ -1086,6 +1101,7 @@ func _camera(dt:float):
     avatar_shift=lerpf(avatar_shift,clampf(-mouse_delta.x*.023,-1.,1.),minf(dt*5.,1.))
     var shake:=Vector2(sin(clock*137.),sin(clock*87.))*impulse*head_motion*.04
     land.camera.position=Vector3(pos.x,cam_floor+eye_height()+bob,pos.y)
+    if sail.rowing:sail.look()
     _bearing(yaw+shake.y,pitch+shake.x,field_of_view)
     impulse=maxf(0.,impulse-dt*.76)
 
@@ -1112,12 +1128,12 @@ func adventure(dt:float):
     vel=vel.lerp(_move_dir()*max_speed,1.-exp(-dt*(4.86 if swimming else (13.87 if landed else 5.8))))
     var step:=vel*dt
     if combat.roll>0.:step=combat.roll_vector*dt*11.27
-    var covered:=walk(step,dt)
+    var covered:=sail.steer(dt) if sail.rowing else walk(step,dt)
     if land.frontier:atlas.advance()
     var rate:=covered/maxf(.001,dt)
     pace=lerpf(pace,minf(1.,rate/3.6),minf(1.,dt*9.))
     stride+=covered*3.94
-    if landed and not swimming:step_time+=covered
+    if landed and not swimming and not sail.rowing:step_time+=covered
     if step_time>=1.51:
         step_time-=1.51
         life.footstep(rate)
@@ -1156,11 +1172,13 @@ func _process(delta:float):
     if mode=="play" or not started:clock+=dt
     if not started:_title_view()
     elif mode=="play":adventure(dt)
+    elif mode=="crossing":sail.sail(dt)
     elif mode in ["talk","epilogue"]:clock+=dt*.33
     # Finish hinge motion (including a possible detach) BEFORE synchronising
     # the depth masks and lighting tables for this frame. A stale aperture
     # used to discard the fully shut door for exactly one rendered frame.
     if not scout.flying:houses.tick(dt)
+    sail.tide()
     animate_entities()
     land.world_beat(clock)
     var cool:=.83 if combat.ward else .0

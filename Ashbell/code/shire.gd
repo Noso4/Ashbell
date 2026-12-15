@@ -35,7 +35,7 @@ static func holding(book,c:Vector2i) -> int:
         if c==Vector2i(other,0):return 2+(a>>7)%3
         if c==Vector2i(-other,-2):return 5+(a>>9)%4
         return 0
-    if a%100>11 or book.roll(c,9191)%15==2:return 0
+    if a%100>29 or book.roll(c,9191)%15==2:return 0
     for d in book.CARDINAL:
         if book.roll(c+d,7284)%100<a%100:return 0
     if book.relief.candidate(book,c):return 0
@@ -66,7 +66,7 @@ func holding_fields(book,c:Vector2i) -> Array:
     var extra:int=site.hold
     var pioneer:=c==Vector2i.ZERO
     var profile:int=(book.key>>16)&3
-    var crops:bool=extra in [2,3,4] or site.kind in [0,9,11,15,16]
+    var crops:bool=extra in [1,2,3,4] or site.kind in [0,9,11,15,16]
     var mild:bool=site.bio in [0,1,6,7,8,9]
     if crops or (mild and site.kind in [2,5,12,17]):
         var r:RandomNumberGenerator=book.random(c,8612)

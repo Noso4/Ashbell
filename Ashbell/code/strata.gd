@@ -11,6 +11,11 @@ const CARDINAL:=[Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]
 const TYPES:=["Слобода","Цитадель","Аббатство","Обсерватория","Копи","Пристань","Некрополь","Виадук","Перевал","Мельницы","Звёздный разлом","Пасека","Ночной торг","Купальни","Башни дозора","Зимний сад","Хутор","Старая застава"]
 const BIOMES:=["ЧЕРНОЛЕСЬЕ","МЕДНЫЕ ХОЛМЫ","СНЕЖНЫЕ ЗУБЦЫ","СОЛЯНЫЕ БОЛОТА","ОХРИСТЫЙ РАЗЛОМ","ЛИЛОВАЯ ПУСТОШЬ","МЕДОВЫЕ ЛУГА","СЛИВОВЫЕ САДЫ","МЕЛОВЫЕ БЕРЕГА","ПИХТОВОРЬЕ"]
 const CLIMATE:=[Vector2(.03,.95),Vector2(.693,.86),Vector2(.012,.044),Vector2(.316,.436),Vector2(.974,.047),Vector2(.506,.024),Vector2(.41,.956),Vector2(.845,.519),Vector2(.078,.411),Vector2(.027,.693)]
+# One canopy species and one dye per catchment, from the field hedge
+# to the garden and the cliff edge. The mature oak/fir uses its own mesh.
+const STOCK:=[0,9,2,11,12,1,1,10,9,3]
+const DYE:=[1,2,13,1,9,15,0,10,11,4]
+const GIRTH:=[.562,.284,.335,.492,.487,.562,.562,.415,.284,.335]
 const DISTRICT:=[0,1,2,3,4,5,6,7,8,9,10,0,7,8,10,8]
 const STEM:=["Вер","Соль","Элль","Остер","Фьор","Тир","Норд","Серп","Керн","Зир","Шан","Айн","Каль","Цир","Аль","Риз","Грим","Яр","Мор","Вель","Даг","Ним","Скар","Тень","Орм","Ир","Бран","Дор","Клин","Иль","Лан","Дар"]
 const END:=["хольм","гард","вик","вальд","рейн","дор","мир","бург","ен","гар","вейн","а","гор","шаль","ендаль","вин","фель","бор","марк","хейм","скол","бург","мар","ис","таль","ель","стон","тор","фир","вей","мор","рос"]
@@ -20,6 +25,7 @@ const NORTH:=Vector2i(0,-2)
 var shire:=preload("res://code/shire.gd").new()
 var relief:=preload("res://code/highlands.gd").new()
 var roads:=preload("res://code/lanes.gd").new()
+var ward:=preload("res://code/borough.gd").new()
 var _places:={}
 var _anchors:={}
 var _samples:={}
@@ -221,6 +227,26 @@ func _level(c:Vector2i,x:int,z:int) -> float:
 func nearby(c:Vector2i,p:Vector2) -> float:
     return _level(c,roundi(p.x*.125),roundi(p.y*.125))
 
+# Each depth follows its own line through the infinite address space.
+# Consecutive eligible districts on that line are joined by a two-way
+# stair. Inverse search runs in the opposite direction, without depending
+# on which map pages have been streamed, visited or saved. Stride >= 3
+# town addresses along one axis guarantees separation even with jitter.
+const PASS:=[Vector2i.ZERO,Vector2i(3,1),Vector2i(-1,3),Vector2i(-3,-1),Vector2i(1,-3)]
+func passage(s:Dictionary,gate:int,down:=false) -> Dictionary:
+    if gate==0:return s
+    var q:Vector2i=s.source
+    var hop:Vector2i=-PASS[gate] if down else PASS[gate]
+    while true:
+        q+=hop
+        if inscription(q) not in [1,2,3,4,6,10]:continue
+        if gate>2:
+            var layout:=random(q,4471)
+            layout.randi() # orientation precedes the number of landings
+            if 2+layout.randi()%3<gate:continue
+        return site(anchor(q))
+    return s
+
 func site(c:Vector2i) -> Dictionary:
     if _places.has(c):return _places[c]
     var n:=kind(c)
@@ -261,9 +287,9 @@ func site(c:Vector2i) -> Dictionary:
             if n==1:v.x=34.2*sign_pair.x
             if c==NORTH and sign_pair.y>0.:v.y=34.6
             var dir:=Vector2(-sign_pair.x,.0) if stairs.randi()%2 else Vector2(.0,-sign_pair.y)
-            var gap:Vector2=abs(v-p)
-            var rise:=maxf(.0,maxf(gap.x,gap.y)-reach-10.14)*.113
-            var top:=clampf(nearby(c,v),maxf(1.03,h-rise*.34),h+rise*.34)
+            # The guild's landing and the converging roads share a bench.
+            # The climb itself starts through the arch, not on its sill.
+            var top:=h
             stairs.randf()
             shafts.append({"gate":j+1,"p":v,"dir":dir,"h":top})
     var coves:=[]
@@ -281,7 +307,10 @@ func site(c:Vector2i) -> Dictionary:
     var uid:=address(q) if n>=0 else "w"+address(c)
     var title:String=TYPES[n]+" «"+name+"»" if n>=0 else BIOMES[b].capitalize()
     if hold:title=shire.HOUSES[hold]+" «"+name+"»"
-    var s:={"hold":hold,"county":shire.canton(self,region(c)),"source":q,"uid":uid,"central":q in [Vector2i.ZERO,Vector2i.UP] and n>=0,"shafts":shafts,"coves":coves,"layout":layout,"turn":int((soil>>11)%4),"cell":c,"id":address(c),"name":name,"title":title,"kind":n,"bio":b,"pad":reach,"p":p,"h":h,"style":roll(q,44)%5}
+    var rank:=ward.tier(self,c,n,hold)
+    if rank==ward.CAPITAL:title="Город-крепость «"+name+"»"
+    if rank==ward.BOROUGH:title=("Порт" if n==5 else ("Провинция" if n==0 else TYPES[n]))+" «"+name+"»"
+    var s:={"tier":rank,"hold":hold,"county":shire.canton(self,region(c)),"source":q,"uid":uid,"central":q in [Vector2i.ZERO,Vector2i.UP] and n>=0,"shafts":shafts,"coves":coves,"layout":layout,"turn":int((soil>>11)%4),"cell":c,"id":address(c),"name":name,"title":title,"kind":n,"bio":b,"pad":reach,"p":p,"h":h,"style":roll(q,44)%5}
     if _places.size()>576:_places.clear()
     _places[c]=s
     return s
@@ -312,10 +341,10 @@ func _knots(s:Dictionary) -> Array:
     for j in range(-1,2):
         for i in range(-1,2):tint.append(CLIMATE[biome(c+Vector2i(i,j))])
     for j in range(13):
-        var t:=smoothstep(.0,12.,float(j+(6 if j<6 else -6)))
+        var t:=smoothstep(3.1,8.9,float(j+(6 if j<6 else -6)))
         for i in range(13):
             var x:=c.x*12+i-6;var z:=c.y*12+j-6
-            var u:=smoothstep(.0,12.,float(i+(6 if i<6 else -6)))
+            var u:=smoothstep(3.1,8.9,float(i+(6 if i<6 else -6)))
             var a:=(3 if j>=6 else 0)+(1 if i>=6 else 0)
             var climate:=tint[a].lerp(tint[a+1],u).lerp(tint[a+3].lerp(tint[a+4],u),t)
             var y:=_level(c,i-6,j-6)
@@ -349,6 +378,10 @@ func _earthworks(s:Dictionary) -> Array:
                 var extent:=126. if town.kind==5 else (30. if town.hold else 51.)
                 if maxf(absf(point.x),absf(point.y))<=48.+span+extent:
                     terraces.append([point,Vector2(span,span),town.h,extent])
+                if town.tier>=2 and c.distance_squared_to(s.cell)<=2:
+                    var width:=34.61 if town.tier==3 else 29.36
+                    var pt:=shift+Vector2(.0,-12.) if town.kind==5 else shift
+                    terraces.append([pt,Vector2(width,21.9 if town.kind==5 else width),town.h,29.8])
                 if town.kind==7 and c.distance_squared_to(s.cell)<=2:terraces.append([point,Vector2(30.6,6.24),town.h,39.])
             for door in town.shafts+town.coves:
                 var p:Vector2=door.p+shift
@@ -365,6 +398,7 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
     var c:Vector2i=s.cell
     var profile:=PackedVector2Array()
     var tracks:PackedVector4Array=roads.trace(self,s,step,profile)
+    var beds:=ward.stamp(s,ward.survey(self,s),tracks,step)
     var shapes:=relief.near(self,c)
     var path:=relief.trails(self,c,shapes,step)
     var side:=1+SIZE/step
@@ -434,9 +468,17 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
             # feather out on either side of a dry ford.
             if ford>.0:bed=maxf(bed,minf(ford*2.02-1.39,ford*10.-5.97))
             var dx:float=x-s.p.x;var dz:float=z-s.p.y
+            var platform:=beds[n] if not beds.is_empty() else .0
+            if platform>.0:bed=lerpf(bed,s.h,platform)
             if quay:
-                var harbour:=smoothstep(-23.,-15.,dx)*(1.-smoothstep(-3.,.12,dx))*smoothstep(13.56,18.77,dz)*(1.-smoothstep(29.,37.9,dz))
-                bed=lerpf(bed,-2.31,harbour);lane*=1.-harbour
+                # Cut a sheltered roadstead for the bowsprit and a reach
+                # for the skiff. Its irregular headlands preserve all seam
+                # knots, even when the anchorage sits near the district edge.
+                var rim:=1.-smoothstep(40.,48.,maxf(absf(x),absf(z)))
+                var head:=dx+14.+3.811*sin(dz*.129+.594)
+                var mouth:=1.-smoothstep(15.46,23.34,absf(head))
+                var harbour:=mouth*rim*smoothstep(14.76,17.73,dz)*(1.-smoothstep(36.31,47.12,dz))
+                bed=lerpf(bed,-2.71,harbour);lane*=1.-harbour
             # The northern bridge spans open water; its walkable deck is
             # separate from the river bottom (also while swimming underneath).
             if main:
@@ -445,6 +487,17 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
                 var inward:=absf(z)
                 var bank:=smoothstep(4.2,11.76,inward)
                 if inward<22.:bed=lerpf(bed,lerpf(-1.68,.621,bank),pier*(1.-smoothstep(12.,22.,inward)))
+                # The first public ferry belongs to the starting province.
+                # Keep the bridge legs and the river under them untouched.
+                var span_x:float=(x-bridge_x())*-signf(bridge_x())
+                var inlet:=smoothstep(5.3,12.14,span_x)*(1.-smoothstep(29.,40.1,span_x))
+                if inlet>.0:
+                    var shore:=1.-smoothstep(-23.73,-15.11,z+2.2*sin(span_x*.39))
+                    var basin:=inlet*(1.-shore)*(1.-smoothstep(10.584,15.8,z))
+                    bed=lerpf(bed,-2.47,basin);lane*=1.-basin
+                var landing:=smoothstep(1.93,6.5,span_x)*(1.-smoothstep(21.6,27.,span_x))*(1.-smoothstep(4.64,11.39,absf(z-16.69)))
+                if landing>.0:
+                    bed=lerpf(bed,1.085,landing);lane=maxf(lane,landing*.947)
             verts[n]=Vector3(x,bed,z)
             var distance:=maxf(absf(dx),absf(dz))
             var road:=lane
@@ -461,9 +514,10 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
                 if urban:
                     core=1.-smoothstep(pad*.51,pad+.21,distance)
                     if s.kind==0 and s.layout==5:core*=smoothstep(.26,.886,lane)*.57
+            if platform>.0 and s.tier>=2:core=maxf(core,lane*platform*(.981 if s.tier==3 else .816))
             var ears:=.0
             var track:=Vector2(clampf(.5+tracks[n].z/12.,.0,1.),tracks[n].w)
-            if plots and road<.182 and bed>.76 and bed<23.71 and incline<.218 and (not town or distance>pad+1.07):
+            if plots and platform<.082 and v.y+v.z>.445 and road<.182 and bed>.76 and bed<23.71 and incline<.218 and (not town or distance>pad+1.07):
                 var crop:=shire.wheat(plots,p,seedbed,r)
                 if crop.x<.0:balk[n]=1
                 elif crop.x>.0:

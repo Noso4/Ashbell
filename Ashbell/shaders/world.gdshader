@@ -131,6 +131,20 @@ vec3 articulate(vec3 p,float joint,vec4 pose){
     return p;
 }
 
+// The soil has a NW/SE diagonal; the linear hardware filter would
+// otherwise pull a long taproot loose at a rock face. On the campaign
+// grid samples are 1.5 m apart; on the travelling page they are 2 m.
+float root_height(vec2 point){
+    float pitch=domain.z>.5?2.:1.5;
+    float width=domain.z>.5?241.:289.;
+    vec2 v=point/pitch+floor(width*.5);
+    vec2 f=fract(v); vec2 k=floor(v)+.5;
+    float a=textureLod(floor_plate,k/width,.0).r;
+    float b=textureLod(floor_plate,(k+(f.x>f.y?vec2(1.,.0):vec2(.0,1.)))/width,.0).r;
+    float c=textureLod(floor_plate,(k+1.)/width,.0).r;
+    return a*(1.-max(f.x,f.y))+b*abs(f.x-f.y)+c*min(f.x,f.y);
+}
+
 void vertex(){
     vec3 p=VERTEX;
     spread=0.;
@@ -173,6 +187,10 @@ void vertex(){
         spread=seed(floor(anchor.xz*9.));
         center=UV.y;
         meta=vec2(INSTANCE_CUSTOM.g,floor(variety/8.));
+        // No extra instance stream: the exact same two dyes as UV2
+        // of the ground mesh are already registered on the height page.
+        if(domain.z>.5)normal_plane=textureLod(floor_plate,root.xz/482.+.5,.0).ba;
+        else normal_plane=textureLod(field,root.xz/span+.5,.0).bg;
         // Taper whole clumps at a slightly different range per root. This
         // avoids a screen-door band across distant slopes. Fully retired
         // clumps collapse to one vertex and cost no fragment work.
@@ -206,10 +224,17 @@ void vertex(){
     if(mode==16){
         if(cycle.w<.5){
             if(INSTANCE_CUSTOM.a>.8){
+                float height=max(.01,MODEL_MATRIX[1].y);
+                float up=(p.y-root.y)/height;
+                if(up<1.61 && UV2.x<.5){
+                    float low=root_height(p.xz)-root.y-.052;
+                    // Carry a buttress down the bank but leave the trunk vertical.
+                    p.y+=low*(1.-smoothstep(.19,1.61,up));
+                }
                 // Raise the low forks of saplings along with their attached
                 // foliage. Buttress roots do not move. Includes both LODs.
                 float lift=max(.0,1.74-1.96*MODEL_MATRIX[1].y);
-                p.y+=lift*smoothstep(.04,2.31,p.y-root.y);
+                p.y+=lift*smoothstep(.46,2.31,up*height);
                 VERTEX.y=p.y;
             }
             float dist=tier_scale*distance(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
@@ -242,6 +267,10 @@ void vertex(){
     }
     if(mode==5||mode==6){
         float rise=max(0.,p.y-root.y);
+        if(mode==6 && cycle.w<.5){
+            if(domain.z>.5)normal_plane=textureLod(floor_plate,root.xz/482.+.5,.0).ba;
+            else normal_plane=textureLod(field,root.xz/span+.5,.0).bg;
+        }
         float slow=sin(cycle.x*(mode==5?1.71:.76)+spread*4.+anchor.z*.35);
         float stepper=floor(slow*2.5+.5);
         if(mode==5){
@@ -311,12 +340,34 @@ vec3 stone_face(vec3 p,vec3 n,float warm,float chalk){
     return rock;
 }
 
+float frost(vec2 climate,float bed){
+    float line=1.-smoothstep(.272,.459,climate.x+climate.y);
+    return max(line,smoothstep(29.5,48.,bed));
+}
+
+// One set of climatic pigments. A blade reads the land at its foot,
+// never a random "green" variant from another district.
+vec3 herbage(vec2 c,float t){
+    float rust=smoothstep(.36,.68,c.x)*smoothstep(.31,.65,c.y);
+    float salt=smoothstep(.63,.89,c.x-c.y*.41);
+    vec3 leaf=mix(vec3(.049,.304,.173),vec3(.381,.741,.236),t);
+    leaf=mix(leaf,mix(vec3(.361,.214,.101),vec3(.869,.553,.174),t),rust);
+    leaf=mix(leaf,mix(vec3(.064,.308,.243),vec3(.269,.667,.367),t),1.-smoothstep(.05,.303,distance(c,vec2(.31,.426))));
+    leaf=mix(leaf,mix(vec3(.226,.143,.305),vec3(.696,.358,.614),t),1.-smoothstep(.07,.322,distance(c,vec2(.516,.063))));
+    leaf=mix(leaf,mix(vec3(.371,.212,.12),vec3(.873,.481,.137),t),salt);
+    leaf=mix(leaf,mix(vec3(.043,.213,.167),vec3(.167,.566,.288),t),1.-smoothstep(.064,.221,distance(c,vec2(.027,.693))));
+    leaf=mix(leaf,mix(vec3(.211,.33,.152),vec3(.748,.687,.287),t),1.-smoothstep(.049,.221,distance(c,vec2(.845,.519))));
+    leaf=mix(leaf,mix(vec3(.169,.358,.264),vec3(.567,.771,.484),t),1.-smoothstep(.065,.197,distance(c,vec2(.078,.411))));
+    return mix(leaf,mix(vec3(.127,.377,.156),vec3(.664,.797,.192),t),1.-smoothstep(.069,.284,distance(c,vec2(.41,.956))));
+}
+
 // A roof, a tree and the next slope can each interrupt a beam. The
 // registered height page moves by EXACTLY 48 texels at an origin change.
 // A smooth comparison keeps grazing paths from lighting in steps.
 float lee(vec3 p,float r){
     vec2 tap=p.xz+vec2(-.561,-.827)*r;
-    float cap=textureLod(floor_plate,tap/482.+.5,.0).g;
+    vec2 ridge=textureLod(floor_plate,tap/482.+.5,.0).rg;
+    float cap=press==1?mix(ridge.r,ridge.g,.73):ridge.g;
     return smoothstep(-.714,1.331,cap-p.y-.673*r);
 }
 float banks(vec3 p,vec3 d,float r){
@@ -371,9 +422,8 @@ void fragment(){
         vec2 climate=meta+.137*(pool.gr-.5);
         float west=climate.x;
         float green=climate.y;
-        float snow=max(1.-smoothstep(.18,.425,west+green),smoothstep(37.,64.,world.y+16.*stroke));
+        float snow=frost(meta,world.y);
         float salt=smoothstep(.63,.89,west-green*.41);
-        float rust=smoothstep(.36,.68,west)*smoothstep(.31,.65,green);
         float bog=(1.-smoothstep(.06,.33,distance(climate,vec2(.31,.426))));
         float dusk=1.-smoothstep(.076,.36,distance(climate,vec2(.516,.063)));
         // The base of the sward stays green in a cut hayfield. It is the
@@ -382,20 +432,8 @@ void fragment(){
         float blade=textureLod(wash,leaf_uv,.0).g;
         float turf_mark=stroke+.17*(mark.g-.48)+.14*(blade-.5);
         float light=smoothstep(.29,.692,turf_mark);
-        vec3 turf=mix(vec3(.065,.334,.191),vec3(.475,.748,.196),light);
-        float dry=smoothstep(.522,.716,turf_mark);
-        turf=mix(turf,mix(vec3(.223,.495,.187),vec3(.793,.517,.129),dry),rust);
-        turf=mix(turf,mix(vec3(.062,.315,.225),vec3(.354,.703,.269),light),bog);
-        turf=mix(turf,mix(vec3(.223,.407,.325),vec3(.642,.271,.467),dry),dusk);
-        turf=mix(turf,mix(vec3(.431,.362,.128),vec3(.817,.467,.179),light),salt);
-        float fir=1.-smoothstep(.064,.221,distance(climate,vec2(.027,.693)));
-        float orchard=1.-smoothstep(.049,.221,distance(climate,vec2(.845,.519)));
+        vec3 turf=herbage(climate,light);
         float chalk=1.-smoothstep(.065,.197,distance(climate,vec2(.078,.411)));
-        float honey=1.-smoothstep(.069,.284,distance(climate,vec2(.41,.956)));
-        turf=mix(turf,mix(vec3(.026,.213,.183),vec3(.18,.537,.26),light),fir);
-        turf=mix(turf,mix(vec3(.173,.403,.178),vec3(.543,.694,.242),light),orchard);
-        turf=mix(turf,mix(vec3(.211,.466,.268),vec3(.591,.756,.362),light),chalk);
-        turf=mix(turf,mix(vec3(.106,.407,.168),vec3(.622,.794,.203),light),honey);
         if(blade>.637)turf+=vec3(.113,.097,.026);
         if(blade<.338)turf*=vec3(.638,.731,.782);
         if(spread>.03){
@@ -408,7 +446,7 @@ void fragment(){
             grain*=1.-.191*step(.638,mark.b)*step(.417,broad.g);
             turf=mix(turf,grain,smoothstep(.117,.383,spread+.106*mark.g-.057));
         }
-        turf=mix(turf,vec3(.722,.843,.878),snow*(1.-smoothstep(.071,.431,spread)));
+        turf=mix(turf,mix(vec3(.536,.683,.842),vec3(.917,.969,.994),light),snow);
         vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
         normal*=dot(normal,-d)<0.?-1.:1.;
         if(normal.y<.0)normal=-normal;
@@ -461,7 +499,7 @@ void fragment(){
             turf=mix(turf,stones,gravel*(.739+.188*step(.36,broad.r)));
         }
         base.rgb=mix(turf,cliff,crest);
-        if(spread>.076)base.rgb=mix(base.rgb,vec3(.856,.676,.247)*(.884+stroke*.29),.179*spread);
+        if(spread>.076)base.rgb=mix(base.rgb,vec3(.856,.676,.247)*(.884+stroke*.29),.179*spread*(1.-snow));
         lightness=mix(UV.y*(.624+shade*.604),.69+shade*.43,crest);
         // Snow lies on the horizontal shoulders, not the vertical cuts.
         if(snow>.8 && slope>.68 && world.y>24.)base.rgb*=1.176;
@@ -530,6 +568,17 @@ void fragment(){
         base.rgb*=.842+.255*spread;
         if(high>.918)base.rgb+=vec3(.199,.141,.023)*smoothstep(.906,1.117,high);
         if(high>1.064 && meta.y>5.5)base.rgb+=vec3(.14,.19,.221);
+        if(domain.z>.5){
+            float growth=smoothstep(.06,.93,high);
+            if(meta.y<5.5)base.rgb=herbage(normal_plane,clamp(.21*spread+.806*growth,.0,1.))*(.69+.38*growth);
+            float ice=smoothstep(.048,.681,frost(normal_plane,world.y));
+            vec3 white=mix(vec3(.472,.621,.784),vec3(1.04,1.074,1.098),growth);
+            base.rgb=mix(base.rgb,white*(.877+.213*spread),ice);
+        }else if(meta.y<5.5){
+            float dry=smoothstep(.315,.444,normal_plane.x);
+            vec3 straw=mix(vec3(.259,.166,.082),vec3(.897,.574,.173),smoothstep(.071,.96,high));
+            base.rgb=mix(base.rgb,straw*(.787+.247*spread),dry);
+        }
         lightness=.801+.329*smoothstep(.489,.885,meta.x);
     }else if(mode==1||mode==25){
         float k=floor(meta.x+.1);
@@ -730,7 +779,17 @@ void fragment(){
             base.rgb=mix(base.rgb*.66,vec3(.82,.802,.741),center);
             lightness=.914+.188*center;
         }
-        if(mode==6)lightness=spread<.38?.865:1.061;
+        if(mode==6){
+            lightness=spread<.38?.865:1.061;
+            if(domain.z>.5){
+                float light=clamp(base.g*.91+.18*spread,.04,.99);
+                if(base.g>base.b && base.g>base.r)base.rgb=herbage(normal_plane,light);
+                base.rgb=mix(base.rgb,vec3(.693,.804,.966)*(.589+.59*light),smoothstep(.061,.733,frost(normal_plane,world.y)));
+            }else if(room<.5 && base.g>base.r && base.g>base.b){
+                float warm=smoothstep(.315,.444,normal_plane.x);
+                base.rgb=mix(base.rgb,vec3(.941,.634,.284)*(.167+.971*base.g),warm);
+            }
+        }
         if(mode==5||mode==12){emit=1.;}
         if(mode==11){base.rgb+=vec3(.056,.168,.16);emit=.98;}
         if(mode==19){base.rgb=mix(base.rgb,vec3(1.,.95,.76),.8);emit=.93;}
@@ -804,12 +863,17 @@ void fragment(){
             shade=max(lee(world,2.63),max(lee(world,5.96),lee(world,10.51)));
             shade=max(shade,max(.936*lee(world,16.9),.811*lee(world,26.129)));
         }
-        float cloud=textureLod(wash,dyed.xz*.00787-vec2(.00071,.00043)*floor(t),2.347).r;
-        float shadow=max(.51*smoothstep(.368,.746,cloud),shade);
+        // Curl the penumbra continuously in metres. A thresholded nearest
+        // mip here used to print large square texels on an empty meadow.
+        vec2 wind=dyed.xz-vec2(.09,.055)*floor(t);
+        float curl=sin(.133*wind.x-.187*wind.y)+.396*cos(.463*wind.x+.119*wind.y);
+        float cloud=sin(.176*wind.y+.071*wind.x+curl)+.76*cos(.083*wind.x+.081*wind.y-.53*curl);
+        float bank_shade=.371*smoothstep(-.616,1.158,cloud);
+        float shadow=max(bank_shade,shade);
         if(mode==24 && hill_face.y<.8)shadow*=.481;
         if(mode==27)shadow*=.548;
         if(press==1){
-            shadow=mix(shadow,step(.41,shadow),dials.y*.93);
+            shadow=max(bank_shade,mix(shade,smoothstep(.217,.766,shade),dials.y*.79));
             if(shelter>.0 && mode!=3 && mode!=26){
                 shadow=max(shadow,shelter*blocker_sun(world+face*.112));
             }
@@ -848,6 +912,14 @@ void fragment(){
         amb*=mix(vec3(1.,.99,1.),vec3(.382,.434,.84),midnight);
         amb+=vec3(.12,.172,.339)*bounce_key*dials.z*(.83+midnight);
         amb*=.64+.68*dials.z;
+    }
+    if(room<.5){
+        float sunless=(1.-night)*(1.-gloom);
+        amb*=mix(vec3(.79,.774,.838),vec3(.53,.562,.651),sunless);
+        amb*=mix(vec3(1.),vec3(.61,.59,.789),gloom);
+        // Narrow, low gold light on the crown of a bank. Dark blue lee.
+        float rim_light=max(.0,dot(face,vec3(.774,.192,-.57)));
+        amb+=vec3(.176,.088,.036)*rim_light*rim_light*sunless;
     }
     vec3 bounce=vec3(0.);
     bool reflect_floor=((mode==0||mode==24)&&night>.03&&dist<50.) || (room>.5 && world.y<.04 && mode==1 && (meta.x==30.||meta.x==29.||meta.x==25.));
@@ -1032,7 +1104,28 @@ void fragment(){
         color=mix(color,vec3(.246,.411,.854)*(.98-.61*night),dials.z*layer_key*.379);
     }
     amount*=mix(.24,1.76,finish.z);
-    amount=min(.977,amount);
+    if(room<.5){
+        // Saturated, nested layers. Cap extinction so crenellations and
+        // valleys remain separate even with the mist dial at its last stop.
+        float distant=smoothstep(54.,252.,dist);
+        vec3 fore=mix(vec3(.037,.232,.264),vec3(.052,.117,.226),night);
+        vec3 far=mix(vec3(.23,.289,.564),vec3(.119,.131,.35),night);
+        float plume=textureLod(wash,dyed.xz*.0083+world.y*.0042,2.38).g;
+        float height=smoothstep(.0,47.,world.y+13.*plume);
+        vec3 veil=mix(fore,far,.14+.644*distant+.183*height);
+        veil=mix(veil,vec3(.429,.196,.248),.67*shine.w);
+        veil=mix(veil,vec3(.194,.043,.186),gloom*.69);
+        haze=mix(haze*vec3(.443,.537,.676),veil,.669);
+        float shelf=smoothstep(.395,.607,plume+.134*height);
+        haze*=.809+.353*shelf;
+        amount=min(amount,.46+.21*distant+.071*cover);
+        float sunless=(1.-night)*(1.-gloom);
+        // A cool toe and a compressive shoulder, not a grey screen veil.
+        vec3 rich=color*vec3(.981,1.037,1.097);
+        rich=mix(rich,rich/(.94+rich*.48),.68*sunless);
+        color=mix(rich,color,clamp(emit+.714*value_of(lux),.0,1.));
+    }
+    amount=min(.961,amount);
     float local_glow=emit*(1.-smoothstep(69.,182.,dist));
     color=mix(color,haze,amount*(1.-.78*local_glow));
     if(dist>.78&&room!=2.&&room<5.){
@@ -1046,7 +1139,7 @@ void fragment(){
         // Daylight burns holes in the banks. Keep the first wisps close
         // without turning every dry noon by a stream into white weather.
         if(room<.5 && domain.z>.5)fog*=(.267+.331*night+.288*cover)*(.36+.64*outlook);
-        color=mix(color,haze+vec3(.124,.17,.167),fog*(.12+1.2*finish.z)*(1.-.72*emit));
+        color=mix(color,haze+vec3(.065,.089,.139),fog*(.12+1.2*finish.z)*(1.-.72*emit));
     }
     color=min(color,vec3(.831))+.185*(1.-exp(-max(color-.831,vec3(0.))*5.37));
     if(room<.5 && domain.z>.5 && dist>134. && range_eye.z>11.){

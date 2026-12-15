@@ -76,8 +76,8 @@ func _standard(w,lot:Dictionary):
             if w.chart.roll(c+d,121181)%997<lot_no:return
     var field:Dictionary=lot.field
     var rng:RandomNumberGenerator=w.chart.random(c,12914)
-    var fir:bool=s.bio in [2,9] or (not first and rng.randf()<.239)
-    var id:=14 if fir else 13
+    var fir:bool=s.bio in [2,9]
+    var id:int=14 if fir else (13 if Chart.STOCK[s.bio]<=1 else Chart.STOCK[s.bio])
     var size:=rng.randf_range(2.273,3.182)
     var r:float=w.BOLE[id]*size
     var top:=-INF;var ground:=.0
@@ -112,9 +112,7 @@ func _standard(w,lot:Dictionary):
         if score>top:oak=point;ground=h;top=score
     if top== -INF:return
     reach=size*(2.16 if fir else 4.17)
-    var pigment:=4 if fir else (8 if rng.randf()>.43 else 0)
-    if s.bio in [1,4,5]:pigment=2 if rng.randf()<.47 else 3
-    if s.bio==2:pigment=13
+    var pigment:int=Chart.DYE[s.bio]
     _stem(w,lot,oak,ground,id,size,size*rng.randf_range(.947,1.113),rng.randf()*TAU,pigment,.87)
 
 # Silhouette the two shoulders above the spray with small, ragged firs.
@@ -136,9 +134,10 @@ func _lip(w,lot:Dictionary):
                 var h:=Chart.sample(t,p)
                 if h<.891*f.top or Chart.incline(t,ix)>1.04:continue
                 var size:=r.randf_range(.361,.82)
-                var radius:=size*.335
+                var id:int=Chart.STOCK[lot.site.bio]
+                var radius:float=size*w.BOLE[id]
                 if _crowded(p,radius) or not _legal(w,lot,p,ix,radius):continue
-                _stem(w,lot,p,h,2+r.randi()%2,size,size*r.randf_range(1.01,1.51),r.randf()*TAU,1 if n%2 else 4,r.randf())
+                _stem(w,lot,p,h,id,size,size*r.randf_range(1.01,1.43),r.randf()*TAU,Chart.DYE[lot.site.bio],r.randf())
                 planted+=1
                 if planted==count:break
 
@@ -164,15 +163,13 @@ func plant(w,lot:Dictionary):
             var centre:=Vector2(i*32.+cluster.randf_range(-14.7,14.7),j*32.+cluster.randf_range(-14.7,14.7))
             var chance:=cluster.randf()
             if chance>.944:continue
-            var length:=cluster.randf_range(10.4,21.37)
+            var length:=cluster.randf_range(9.1,19.63)
             var width:=cluster.randf_range(5.1,11.67)
             var direction:=Vector2.from_angle(cluster.randf()*PI)
             var side:=direction.orthogonal()
             var bend:=cluster.randf_range(-.73,.73)*width
-            var family:int=w.WOODS[bio][cluster.randi()%9]
-            var tint:int=w.PIGMENTS[bio][cluster.randi()%8]
             var mass:=cluster.randf_range(.739,1.272)
-            var count:=cluster.randi_range(23,49)
+            var count:=cluster.randi_range(44,86)
             for n in range(count):
                 var u:=cluster.randf_range(-1.,1.)
                 var v:=cluster.randf_range(-1.,1.)
@@ -193,21 +190,10 @@ func plant(w,lot:Dictionary):
                 if h>33. and age>1.-smoothstep(32.,49.,h):continue
                 var edge:=maxf(absf(u),absf(v))
                 var size:=mass*lerpf(.638,1.273,age)*(1.-.497*smoothstep(.672,1.,edge))
-                var id:int=family if dice.randf()<.782 else w.WOODS[bio][dice.randi()%9]
-                var pigment:int=tint if dice.randf()<.669 else w.PIGMENTS[bio][dice.randi()%8]
-                if bank>.38 and bio!=2:
-                    id=11 if soil.y<.64 and age>.35 else 9
-                    pigment=1 if soil.z>.49 else 8
-                elif id==11 and h>7.:id=1
-                if h>18. and age+smoothstep(19.,38.,h)>.951:
-                    id=2 if age<.57 else 3
-                    size*=1.171-.462*smoothstep(29.,46.,h)
-                if id==10:
-                    size=minf(size,.976)
-                    if soil.y>.591:pigment=10 if bio in [7,5] else (12 if bio==2 else 8)
-                if id==9 and pigment not in [2,11,13,14]:pigment=11 if bio!=2 else 13
-                if id in [2,3,12]:pigment=13 if bio==2 and age<.64 else (1 if soil.z>.45 else 4)
-                if id in [0,1] and bio in [6,7,8,0]:pigment=0 if soil.z>.391 else 1
+                var id:int=Chart.STOCK[bio]
+                var pigment:int=Chart.DYE[bio]
+                if h>18.:size*=1.128-.446*smoothstep(26.,45.,h)
+                if id==10:size=minf(size,.986)
                 var r:float=w.BOLE[id]*size
                 if _crowded(p,r) or not _legal(w,lot,p,ix,r):continue
                 _stem(w,lot,p,h,id,size,size*dice.randf_range(.871,1.268),dice.randf()*TAU,pigment,dice.randf())

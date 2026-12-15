@@ -59,14 +59,35 @@ func _record(plot:Dictionary):
     if fresh:text+="\n\n"+bonus
     _say(LORE[k][0],text,actions,"relic")
 
+# Guild testimony identifies the exit towns, not the hidden roads and
+# encounters between them. That part of the map is still drawn on foot.
+func _register(e:Dictionary):
+    var chart=g.land.chart
+    var s:Dictionary=chart.site(e.bank)
+    var seen:Dictionary=g.flags
+    seen['register/'+s.id]=true;g.dirty=true
+    var roll:=PackedStringArray()
+    for j in range(s.shafts.size()+1):
+        if j==e.gate:continue
+        var town:Dictionary=chart.passage(s,j)
+        var distance:=roundi(Chart.vector(town.cell,e.site.cell).length())
+        var text:=('%d м'%distance if distance<1000 else ('%.1f км'%(distance/1000.)).replace('.',','))
+        roll.append(town.name+'  ·  '+text)
+    var body:='За соседней дверью — спуск. Внизу ищи парные фонари: они горят у лестниц в другие края. Имена выходов отмечены на плане.'
+    body+='\n\n'+'     /     '.join(roll)
+    var opts:=[BYE]
+    if e.has('inn'):opts.push_front(['m:lodging','Показать таверну гильдии'])
+    _say('Гильдия авантюристов',body,opts,'relic')
+
 func read(e:Dictionary):
     focus=e
     match e.k:
+        "guild":_register(e)
         "note":
             if e.has("letter"):
                 g.flags[e.id]=true;g.dirty=true
                 _say(e.subject,e.letter,[BYE],"note");return
-            _say("Метки землемера","Один светильник над головой отмечает перекрёсток. Два у стены — подъём на поверхность. Выходы ведут к разным склонам. Память отзывается в самом дальнем зале, если считать от главного входа.\n\nПоднимите фонарь. На карте видны открытые проходы.",[["map","Заглянуть в карту"],BYE],"relic")
+            _say("Метки землемера","Один светильник над головой отмечает перекрёсток. Два у стены — подъём на поверхность. Боковые лестницы выходят в другие города за много вёрст отсюда. Память отзывается в самом дальнем зале, если считать от главного входа.\n\nПоднимите фонарь. На карте видны открытые проходы.",[["map","Заглянуть в карту"],BYE],"relic")
         "relic":
             var a:Dictionary=g.names.cast[e.who]
             if not g.names.known(a.id):
@@ -96,7 +117,7 @@ func talk(a:Dictionary):
     rumour=_next_kind(a.verse)
     var intro:String=Orders.LOCAL.get(a.trade,WORDS[a.verse])
     if a.trade=="летописец" and a.site.cell==Vector2i.ZERO:
-        intro="Когда-то здесь продавали лишние часы дня. Теперь утро приходит пустым. Найди следы зари в любых трёх разных местах. На севере лежит %s. Дальше выбирай сам."%g.land.chart.site(Chart.NORTH).title
+        intro="Когда-то здесь продавали лишние часы дня. Теперь утро приходит пустым. Найди следы зари в любых трёх разных местах. На севере лежит %s. У моста есть причал. Билеты на палубе, а лодка свободна."%g.land.chart.site(Chart.NORTH).title
     elif a.trade=="летописец":intro="Говорят, у каждого города есть своё утро. Если найти три разных предания, можно решить судьбу зари. Я знаю одно из них."
     elif a.get("host",false):intro="Мне платят искрами. Прячу их в печи. До утра хватает. Стол свободен, путник. А вот сосед по лавке, кажется, умер ещё прошлой весной."
     elif a.trade=="меняла":intro="Я покупаю рассказы, а расплачиваюсь тем, что нахожу на дороге. Сейчас у меня есть настои, вода и синяя соль."
@@ -142,6 +163,9 @@ func action(cmd:String):
     var a=g.atlas
     if g.mode=="talk" and not g.story.actions.any(func(row):return row[0]==cmd):return
     match k:
+        "lodging":
+            if g.mode=='talk' and focus.has('inn') and focus.get('k')=='guild':
+                a.mark(Chart.vector(focus.site.cell,g.land.origin)+focus.inn,'Таверна гильдии')
         "clue":
             var ix:=int(option)
             if not LORE.has(ix):return

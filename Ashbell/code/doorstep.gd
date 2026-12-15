@@ -105,7 +105,6 @@ func _wards():
         var size:=r.randf_range(.74,1.21)
         b.add('rowanward',x,z,.0,size,(.0 if z<0. else PI)+r.randf_range(-.31,.31))
         b.wall(x,z,.161*size)
-        b.add('votive',x-.191,z+.26,.0,.73)
         return
 
 func _lindens():
@@ -122,11 +121,10 @@ func _lindens():
             var p:=Vector2(flank*hand,distance*ranked) if j<12 else Vector2(distance*hand,flank*ranked)
             if j%3==1:ranked=-ranked
             if not _available(p,Vector2(1.22,1.22)):continue
-            var id:=12 if grave else (9 if r.randi()%3 else 10)
-            var scale:=r.randf_range(.533,.827) if id==10 else r.randf_range(.601,1.024)
-            var tint:int=4 if grave else ([1,8,11][r.randi()%3] if id==9 else [10,8,3][r.randi()%3])
-            b.plan.stands.append([id,b.at(p.x,p.y,-.12),scale,tint,r.randf()*TAU])
-            b.wall(p.x,p.y,scale*{9:.284,10:.415,12:.487}[id])
+            var id:int=b.chart.STOCK[b.s.bio]
+            var scale:=r.randf_range(.578,.822)
+            b.plan.stands.append([id,b.at(p.x,p.y,-.12),scale,b.chart.DYE[b.s.bio],r.randf()*TAU])
+            b.wall(p.x,p.y,scale*b.chart.GIRTH[b.s.bio])
             planted+=1
             if planted>=1 and not grave or planted==2:break
 
