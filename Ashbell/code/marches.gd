@@ -13,9 +13,15 @@ const BOLE:=[.562,.562,.335,.335,.562,.562,.0,.0,.0,.284,.415,.492,.487]
 const BOULDERS:=[
     [Vector4(0.,0.,.646,.95), Vector4(-.381,-.81,.383,.524), Vector4(.091,-.612,.36,.646)],
     [Vector4(0.,0.,.549,.95), Vector4(-.76,-.229,.274,.44), Vector4(.098,-.952,.457,.63), Vector4(-.664,.238,.342,.556)]]
-const FLOWERS:=["grass0","grass1","grass2","grass3","bloom0","bloom1","bloom2","bloom3","bloom4","wheat"]
-const PIGMENTS:=[[0,1,2,3],[4,5,6,7],[1,2,6,7],[0,1,2,8],[3,4,6,7],[5,7,8,9],[2,6,8,11],[3,10,12,15],[1,6,9,13],[1,2,6,14]]
-const WOODS:=[[0,1,10,12,2,3,9,10],[0,11,4,11,1,12],[2,3,2,3,9,12,4],[4,5,10,1,9,12,10],[4,5,4,12,9],[1,4,5,0,4,9,11],[10,9,9,0,1,10,12],[10,10,10,11,0,10,9],[11,11,9,5,4,10],[2,3,12,12,9,2,3,11]]
+const FLOWERS:=["grass0","grass1","grass2","grass3","bloom0","bloom1","bloom2","bloom3","bloom4","wheat","bulrush","pondleaf","frond","clary","roseherb","lace"]
+const PIGMENTS:=[
+    [1,0,4,0,1,8,0,1], [0,8,11,3,2,9,0,2], [4,1,5,13,14,5,1,13],
+    [1,0,14,1,4,8,0,1], [11,1,3,8,0,2,0,4], [1,0,15,4,8,1,0,12],
+    [0,8,0,1,11,0,1,8], [8,0,11,0,10,12,1,8], [14,1,8,1,4,0,11,1], [1,1,4,14,5,1,0,4]]
+const WOODS:=[
+    [0,1,0,1,12,2,9,1,10], [0,11,1,0,10,1,12,9,10], [2,3,2,3,9,12,3,9,1],
+    [11,0,10,1,9,11,0,11,9], [0,1,10,12,9,1,10,12,4], [1,12,10,0,11,9,11,1,0],
+    [1,0,9,0,1,10,9,1,10], [0,10,1,11,0,10,9,10,10], [11,1,9,9,0,10,11,1,12], [2,3,12,12,9,2,3,1,0]]
 var chart
 var origin:=Vector2i.ZERO
 var chunks:Dictionary={}
@@ -32,8 +38,8 @@ var homes:=[]
 var bright_sky:=false
 var ebon_sky:=false
 
-func create(book,word:String,old:=false):
-    chart=Chart.new(word,old)
+func create(book,word:String):
+    chart=Chart.new(word)
     frontier=true
     is_locked=false
     livery=book.livery
@@ -88,6 +94,7 @@ func tone_at(p:Vector2) -> Color:
 func surface_at(p:Vector2) -> String:
     if zone!=0:return "step" if hall.links else "floor"
     if ground(p)<.21:return "water"
+    if ground(p)>_base_ground(p)+.046:return "floor"
     return "step" if tone_at(p).r>.52 else "earth"
 
 func water_edge(p:Vector2) -> float:
@@ -147,8 +154,8 @@ func _root(lot:Dictionary):
 func _edge(d:Vector2i) -> int:return maxi(absi(d.x),absi(d.y))
 func _square(c:Vector2i):
     var site:Dictionary=chart.site(c)
-    var lot:=Joiner.new(chart,site).build()
     var t:Dictionary=chart.terrain(site)
+    var lot:=Joiner.new(chart,site).build()
     lot.field=t
     var height:=PackedFloat32Array();height.resize(2401)
     for i in range(2401):height[i]=t.v[i].y
@@ -163,10 +170,11 @@ func _square(c:Vector2i):
     ground_node.material_override=material(24)
     ground_node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     lot.soil=ground_node
+    lot.grove=[];lot.beds=[]
+    _absence(lot)
+    _woods(lot)
     lot.nearby=_terrain(t,terrain_idx)
     lot.horizon=_terrain(t,dist_idx)
-    lot.grove=[];lot.beds=[]
-    _woods(lot)
     _sharpen(lot,_edge(c-origin))
     chunks[c]=lot
     erected+=1
@@ -194,25 +202,25 @@ func _reserved(lot:Dictionary,p:Vector2,r:float) -> bool:
 # none permitted on a trail, in a town, in a harbour or on the tile join.
 func _spurs(lot:Dictionary,t:Dictionary):
     var site:Dictionary=lot.site
-    if site.kind==5:return
+    if site.kind>=0 or site.cell==Vector2i.UP:return
     var r:RandomNumberGenerator=chart.random(site.cell,1454)
     var key:String=["scree","mesa","serac","scree","mesa","scree","scree","mesa","serac","scree"][site.bio]
     for x in [-1,1]:
         for z in [-1,1]:
             if r.randi()%7> (4 if site.bio in [2,4,5,8,9] else 2):continue
-            var best:=10. if site.bio in [2,4,5] else 19.
+            var best:=15. if site.bio in [2,4,5] else 21.
             var point:=Vector2.ZERO
             for pick in range(4):
                 var p:=Vector2(x*r.randf_range(24.,39.5),z*r.randf_range(26.,39.5))
                 var gap:Vector2=abs(p-site.p)
-                if maxf(gap.x,gap.y)<site.pad+7.5 or Chart.tone(t,p).x>.02:continue
+                if maxf(gap.x,gap.y)<site.pad+7.5 or _on_track(t,p,8.):continue
                 var h:=Chart.sample(t,p)
                 if h<=best:continue
                 best=h;point=p
             if point==Vector2.ZERO:continue
-            var bulk:=r.randf_range(.71,1.42)
+            var bulk:=r.randf_range(.51,1.13)
             if _reserved(lot,point,1.78+4.52*bulk):continue
-            var h:=r.randf_range(.57,1.35)
+            var h:=r.randf_range(.32,.82)
             var tr:=Transform3D(Basis(Vector3.UP,r.randf_range(.0,TAU)).scaled(Vector3(bulk,h,bulk)),Vector3(point.x,best-1.61,point.y))
             lot.parts.get_or_add(key,[]).append(tr)
             # Fit each stone lobe separately. One cylinder on the centre
@@ -223,113 +231,233 @@ func _spurs(lot:Dictionary,t:Dictionary):
                 var ridge:=Vector4(point.x+delta.x,point.y+delta.z,sizes[j]*bulk*(1.031 if key=="serac" else .94),.0)
                 lot.walls.append(ridge)
 
+func _on_track(t:Dictionary,p:Vector2,d:float) -> bool:
+    for k in range(8):
+        if Chart.tone(t,p+Vector2.from_angle(k*PI*.25)*d).x>.11:return true
+    return Chart.tone(t,p).x>.02
+
+# Variation is attached to the roots, not the viewer. Neighbouring trunks
+# cast a shared pool of broken shade in the actual terrain vertex colours.
+func _dapple(field:Dictionary,p:Vector2,size:float):
+    var cells:PackedVector2Array=field.ink
+    var at:=p+Vector2(1.82,-.79)*size
+    var x:=roundi((at.x+48.)*.5);var z:=roundi((at.y+48.)*.5)
+    var radius:=2.71+2.39*size
+    var end:=ceili(radius*.5)
+    for j in range(maxi(1,z-end),mini(48,z+end+1)):
+        for i in range(maxi(1,x-end),mini(48,x+end+1)):
+            var u:=i*2.-48.-at.x
+            var v:=j*2.-48.-at.y
+            var k:=j*49+i
+            var d:=(u*u+.32*u*v+v*v*1.27)/(radius*radius)
+            if d>=1.:continue
+            cells[k].y=minf(cells[k].y,.513+.391*d)
+
 func _woods(lot:Dictionary):
     var site:Dictionary=lot.site
-    var r:RandomNumberGenerator=chart.random(site.cell,181)
+    var c:Vector2i=site.cell
+    var field:Dictionary=lot.field
+    var r:RandomNumberGenerator=chart.random(c,181)
     var b:int=site.bio
-    var tries:int=[162,99,117,84,46,71,113,153,85,196][b]
-    if not chart.heritage:tries=roundi(tries*r.randf_range(.69,1.38))
-    for row in lot.get("stands",[]):
+    var seeds:int=[441,368,364,349,249,339,328,386,352,461][b]
+    for row in lot.stands:
         var basis:=Basis(Vector3.UP,row[4]).scaled(Vector3.ONE*row[2])
         lot.grove.append([FOREST[row[0]],Transform3D(basis,row[1]),Color(row[3]/16.,.54,0.,1.),row[2]])
-    for j in range(tries+68):
-        var p:=Vector2(r.randf_range(-46.8,46.8),r.randf_range(-46.8,46.8))
-        var a:=p-Vector2(site.p)
-        if maxf(absf(a.x),absf(a.y))<site.pad+1.6 or Chart.tone(lot.field,p).x>.05:continue
-        if site.cell==Vector2i.ZERO and absf(p.x)<10.7:continue
-        if site.cell==Vector2i.UP and p.y>13. and absf(p.x-site.p.x*.63)<9.4:continue
-        if site.kind==5 and a.y>12. and a.x> -16. and a.x< -1.:continue
+        _dapple(field,Vector2(row[1].x,row[1].z),row[2])
+    var occupied_cells:={}
+    var plots:=seeds+278
+    var ridges:=seeds+229
+    var drifts:=PackedVector2Array()
+    for j in range(plots):
+        var p:=Vector2(r.randf_range(-47.64,47.64),r.randf_range(-47.64,47.64))
+        var stone:=j>=ridges
+        var shrub:=j>=seeds and not stone
+        var tree:=not shrub and not stone
+        # Cut inwards from both lines of the road. A hedge often consists
+        # of several low, differently sized crowns from the same root.
+        if shrub and (j-seeds)%4 and not drifts.is_empty():
+            p=drifts[drifts.size()-1]+Vector2.from_angle(r.randf_range(0.,TAU))*r.randf_range(.42,1.94)
+            if maxf(absf(p.x),absf(p.y))>47.64:continue
+        var a:Vector2=p-site.p
+        var dist:=maxf(absf(a.x),absf(a.y))
+        if site.kind>=0 and dist<site.pad+(.6 if shrub else 1.92):continue
+        if site.kind==5 and a.y>11. and a.x> -18. and a.x<.42:continue
         if site.kind==7 and absf(a.y)<6.74 and absf(a.x)<32.:continue
-        if _reserved(lot,p,2.197):continue
-        var h:=Chart.sample(lot.field,p)
-        var stone:=j>=tries+37
-        var shrub:=j>=tries and not stone
-        if h<(.04 if not stone else -.62) or h>39.1 and not stone:continue
-        if not shrub and not stone:
-            var slope:=absf(Chart.sample(lot.field,p+Vector2.RIGHT)-h)+absf(Chart.sample(lot.field,p+Vector2.DOWN)-h)
-            if slope>1.66:continue
-        var id:int=(7+r.randi()%2) if stone else (6 if shrub else WOODS[b][r.randi()%WOODS[b].size()])
-        var size:=r.randf_range(.721,1.51)
-        if stone:size*=1.87
-        elif shrub:size*=.125
-        elif p.y<.0 and site.cell==Vector2i.ZERO:size*=.83
-        var pigment:float=PIGMENTS[b][r.randi()%PIGMENTS[b].size()]
-        if id==6 and r.randf()<.34:pigment=8.+r.randi()%2
+        if c==Vector2i.UP and absf(p.x-chart.bridge_x())<4.87 and absf(p.y)<16.8:continue
+        var cell:=roundi((p.y+48.)*.5)*49+roundi((p.x+48.)*.5)
+        var edge:float=field.ink[cell].x
+        if edge>(.282 if shrub else .062):continue
+        var h:=Chart.sample(field,p)
+        if h<(-.31 if stone else (.04 if shrub else .135)):continue
+        if _reserved(lot,p,1.86 if shrub else 2.48):continue
+        var soil:Vector3=field.eco[cell]
+        var thicket:=smoothstep(.338,.659,soil.x)
+        var bank:=1.-smoothstep(.084,1.82,h)
+        var verge:=smoothstep(.001,.21,edge)
+        var family:=r.randf()
+        var size:=r.randf_range(.69,1.255)
+        if tree:
+            if family>.187+thicket*.814+.31*bank+.118*verge:continue
+            if c==Vector2i.ZERO and absf(p.x)<3.78 and absf(p.y)<28.:continue
+            if _on_track(field,p,.91):continue
+            # An opening between two trunks remains large enough to cross.
+            var tile:=Vector2i(floori(p.x*.361),floori(p.y*.361))
+            if occupied_cells.has(tile):continue
+            occupied_cells[tile]=true
+        if stone and (_on_track(field,p,1.32) or _reserved(lot,p,size*1.79+.47)):continue
+        if shrub:
+            if family>.414+.49*thicket+.416*bank+.32*verge:continue
+            if (j-seeds)%4==0 or drifts.is_empty():drifts.append(p)
+        var id:int=7+r.randi()%2 if stone else (6 if shrub else WOODS[b][r.randi()%9])
+        var pigment:int=PIGMENTS[b][r.randi()%8]
         var angle:=r.randf_range(.0,TAU)
-        var age:=fposmod(angle*.618,.9999)
-        if not stone and not shrub:
-            if age<.39:size*=.478+.761*age
+        var shape:=Vector3.ONE
+        if stone:size*=r.randf_range(.278,1.174)
+        elif shrub:
+            size=r.randf_range(.043,.117)+.013*thicket
+            if r.randf()<.73:pigment=8 if soil.y>.45 else 0
+            shape=Vector3(1.37,.88,1.012)
+        else:
+            var age:=r.randf()
+            # Coppice, hedgerow saplings and emergent canopy share a soil
+            # signature. Willow drapes belong to a wet bank, not a summit.
+            if age<.34:size*=.43+age*.974
+            elif age>.89:size*=1.26
+            if bank>.2 and b!=2:
+                id=11 if soil.y<.611 and age>.318 else 9
+                pigment=1 if soil.x>.492 else 11
+            elif id==11 and h>5.:id=1
             if id==10:
-                size=minf(size,1.014)
-                pigment=[8,10,12,10,3,15,8,10,12,2][b] if age<.54 else [2,8,11,2,11,1,11,15,13,6][b]
-            if id==9:pigment=[11,13,13,2,2,15,2,10,13,14][b]
-            if id==11:pigment=[1,11,13,2,2,15,11,10,6,6][b]
-            if id==12:pigment=[1,1,14,3,3,15,11,12,13,1][b]
-            if b==2 and id in [2,3] and age<.42:pigment=13
-        var aspect:=Vector3.ONE if stone or shrub else Vector3(1.,1.029+.207*sin(p.x*.521),1.)
-        var tr:=Transform3D(Basis(Vector3.UP,angle).scaled(aspect*size),Vector3(p.x,h-(.11 if stone or shrub else .24),p.y))
-        var tone:=Color(pigment/16.,r.randf(),0.,1.)
-        # Consume the same draws even if an outer lobe would fill a doorway.
-        # Keep these out of the approach instead of planting a hollow stone.
-        if stone and _reserved(lot,p,size*1.54+.464):continue
-        lot.grove.append([FOREST[id],tr,tone,size])
-        if not stone and not shrub:lot.walls.append(Vector4(p.x,p.y,BOLE[id]*size,.0))
+                size=minf(size,.974)
+                if soil.y>.59:pigment=10 if b in [7,5] else (12 if b==2 else 8)
+            if id==9 and pigment not in [2,11,13,14]:pigment=11 if b!=2 else 13
+            if id in [2,3,12]:pigment=13 if b==2 and age<.49 else (1 if soil.z>.45 else 4)
+            if id in [0,1] and b in [6,7,8,0]:pigment=0 if soil.z>.479 else 1
+            shape.y=r.randf_range(.867,1.149)
+            _dapple(field,p,size*(.54 if id in [2,3,9] else 1.01))
+        var tr:=Transform3D(Basis(Vector3.UP,angle).scaled(shape*size),Vector3(p.x,h-(.176 if tree else .073),p.y))
+        lot.grove.append([FOREST[id],tr,Color(pigment/16.,r.randf(),0.,1.),size])
+        if tree:lot.walls.append(Vector4(p.x,p.y,BOLE[id]*size,.0))
         elif stone:
             for tip:Vector4 in BOULDERS[id-7]:
                 var pt:=tr*Vector3(tip.x,tip.w,tip.y)
                 var ridge:=Vector4(pt.x,pt.z,tip.z*size,.0)
                 lot.walls.append(ridge);lot.tops[ridge]=pt.y
 
+const FLORA:=[
+    [0,1,12,12,13,15,6,0], [0,3,5,8,0,12,4,15], [0,1,0,13,7,13,1,6],
+    [1,0,12,12,14,13,15,7], [0,3,0,4,12,3,5,14], [1,13,14,8,7,13,1,6],
+    [0,1,5,6,13,15,7,4], [0,1,6,12,14,8,15,4], [0,1,15,6,12,13,14,7], [0,1,0,12,13,15,12,6]]
+
+# Collect exclusions once, before the first strip. The bridge, a stone
+# apron or the floor of a house must not sprout reeds from the riverbed.
+func _absence(lot:Dictionary):
+    var table:=PackedByteArray();table.resize(2401)
+    for shape:Vector4 in lot.walls:
+        var a:=shape.z+1.39
+        var b:=(shape.w if shape.w>.0 else shape.z)+1.39
+        for j in range(maxi(0,ceili((shape.y+48.-b)*.5)),mini(49,floori((shape.y+48.+b)*.5)+1)):
+            for i in range(maxi(0,ceili((shape.x+48.-a)*.5)),mini(49,floori((shape.x+48.+a)*.5)+1)):
+                table[j*49+i]=1
+    for deck in lot.get("decks",[]):
+        for i in range(2401):
+            if absf(i%49*2.-48.-deck[0])<deck[2]+1.65 and absf(i/49*2.-48.-deck[1])<deck[3]+1.65:table[i]=1
+    lot.bare=table
+
+func _sow_banks(lot:Dictionary,x:int,z:int,r:RandomNumberGenerator):
+    var t:Dictionary=lot.field
+    var b:int=lot.site.bio
+    var village:bool=lot.site.kind>=0
+    # An umbel or a spike occurs in drifts, not a uniform lottery per stalk.
+    for n in range(14):
+        var root:=Vector2(x+r.randf_range(1.,15.),z+r.randf_range(1.,15.))
+        var code:int=FLORA[b][r.randi()%8]
+        var h:=Chart.sample(t,root)
+        if h< -1.08:continue
+        if h<.12:code=11 if h<-.31 or r.randf()<.22 else 10
+        elif h<.81 and r.randf()<.71:code=10
+        var amount:=r.randi_range(4,9)
+        var scale:=r.randf_range(.47,.927)
+        if code==10:scale*=1.214
+        if b==2 and code!=10 and n>7:continue
+        for i in range(amount):
+            var p:=root+Vector2(r.randf_range(-1.8,1.8),r.randf_range(-1.08,1.08))
+            if absf(p.x)>47.98 or absf(p.y)>47.98:continue
+            var cell:=roundi((p.y+48.)*.5)*49+roundi((p.x+48.)*.5)
+            var shade:Vector2=t.ink[cell]
+            if shade.x>.41 or lot.bare[cell]:continue
+            var gap:Vector2=abs(p-lot.site.p)
+            var garden:bool=village and maxf(gap.x,gap.y)<lot.site.pad
+            if garden and (shade.x>.301 or gap.x<3.4 or _reserved(lot,p,1.67)):continue
+            var y:=Chart.sample(t,p)
+            var flower:=code
+            if code==11:
+                if y>-.181:continue
+                y=.016
+            elif code==10:
+                if y<-.342 or y>1.14:continue
+            elif y<.023:continue
+            elif lot.site.kind==9 and gap.x>9. and gap.x<27.:flower=9
+            elif shade.y<.675 and b not in [2,4]:flower=12 if n%2 else 1
+            elif shade.x>.08 and n%2:flower=13 if b!=7 else 14
+            var size:=scale*r.randf_range(.746,1.118)*(.72 if garden else 1.)
+            var basis:=Basis(Vector3.UP,r.randf_range(.0,TAU)).scaled(Vector3.ONE*size)
+            lot.beds.append([FLOWERS[flower],Transform3D(basis,Vector3(p.x,y,p.y))])
+
 func _meadow(lot:Dictionary,strip:=-1):
     if lot.sod==null:
-        lot.sod=Node3D.new()
-        lot.root.add_child(lot.sod)
-        lot.progress=0
+        lot.sod=Node3D.new();lot.root.add_child(lot.sod);lot.progress=0
     var root:Node3D=lot.sod
     var bio:int=lot.site.bio
     var field:Dictionary=lot.field
-    var scale_factor:float=[1.,.86,.31,.93,.47,.74,1.16,.98,.67,.81][bio]
-    # Sixteen-metre frustum bins; no grass impostors at any distance.
+    var rate:float=[1.,.935,.531,1.125,.828,1.,1.148,1.033,.961,1.027][bio]
+    var crop:int=[1,0,2,1,3,2,0,0,1,2][bio]
+    # Six strips load ahead of the walker. The roots keep their seed across
+    # a slide, even if the budget switches between coarse and fine ink.
     for j in range(6):
         if (strip>=0 and j!=strip) or j<lot.progress:continue
         var r:RandomNumberGenerator=chart.random(lot.site.cell,833+j)
         for i in range(6):
-            var sprouts:=[]
             var x0:=i*16-48;var z0:=j*16-48
-            var count:=int(246*scale_factor)
-            for k in range(count):
-                var p:=Vector2(x0+r.randf()*16.,z0+r.randf()*16.)
-                var grime:=Chart.tone(field,p)
-                if grime.x>.28:continue
-                var d:Vector2=p-lot.site.p
-                if maxf(absf(d.x),absf(d.y))<lot.site.pad+.71:continue
-                var y:=Chart.sample(field,p)
-                if y<.071 or y>31.6:continue
-                var a:=r.randf_range(.0,TAU)
-                var pt:=Vector3(p.x,y,p.y)
-                if k<48:
-                    var n:int=[0,3,1,1,2,2,3,0,1,2][bio]
-                    if r.randf()<(.54 if bio in [6,7] else .278):n=4+r.randi()%5
-                    if lot.site.kind==9 and absf(d.x)>9.:n=9
-                    var v:=r.randf_range(.19,.59) if n<9 else r.randf_range(.7,1.13)
-                    lot.beds.append([FLOWERS[n],Transform3D(Basis(Vector3.UP,a).scaled(Vector3.ONE*v),pt)])
-                else:
-                    var sx:=Chart.sample(field,p+Vector2(.5,0))-Chart.sample(field,p-Vector2(.5,0))
-                    var sz:=Chart.sample(field,p+Vector2(0,.5))-Chart.sample(field,p-Vector2(0,.5))
-                    if absf(sx)+absf(sz)>1.28:continue
-                    var width:=r.randf_range(.29,.917)
-                    var h:=r.randf_range(.28,.582)
-                    var variant:float=[1,3,2,5,4,4,3,4,5,2][bio]
-                    pt.y-=.068
-                    sprouts.append([Transform3D(Basis(Vector3.UP,a).scaled(Vector3(width,h,width)),pt),Color((variant*8.+r.randi()%8)/64.,grime.y,sx+.5,sz+.5)])
-            if not sprouts:continue
+            _sow_banks(lot,x0,z0,r)
+            var count:=int(397*rate)
             var patch:=MultiMesh.new()
             patch.transform_format=MultiMesh.TRANSFORM_3D;patch.use_custom_data=true
-            patch.mesh=meadow_mesh;patch.instance_count=sprouts.size()
-            for k in range(sprouts.size()):
-                patch.set_instance_transform(k,sprouts[k][0]);patch.set_instance_custom_data(k,sprouts[k][1])
+            patch.mesh=meadow_mesh;patch.instance_count=count
+            var k:=0
+            for line in range(count):
+                var p:=Vector2(x0+r.randf()*16.,z0+r.randf()*16.)
+                var c:=roundi((p.y+48.)*.5)*49+roundi((p.x+48.)*.5)
+                var grime:Vector2=field.ink[c]
+                if grime.x>.392 or lot.bare[c]:continue
+                var gap:Vector2=abs(p-lot.site.p)
+                var garden:bool=lot.site.kind>=0 and maxf(gap.x,gap.y)<lot.site.pad
+                if garden and (gap.x<3.54 or grime.x>.294):continue
+                var y:=Chart.sample(field,p)
+                if y<-.073:continue
+                var ci:=clampi(c,49,2351)
+                var di:=clampi(c%49,1,47)
+                ci=ci/49*49+di
+                var sx:float=(field.v[ci+1].y-field.v[ci-1].y)*.25
+                var sz:float=(field.v[ci+49].y-field.v[ci-49].y)*.25
+                if absf(sx)+absf(sz)>.727:continue
+                var wet:Vector3=field.eco[c]
+                var ripe:=smoothstep(.27,.683,wet.y)
+                var verge:=smoothstep(.001,.182,grime.x)
+                var variant:=crop
+                if grime.y<.681:variant=1
+                elif ripe>.718 and bio in [6,1]:variant=3
+                elif y<.49:variant=5
+                var width:=r.randf_range(.839,1.69)
+                var height:=r.randf_range(.34,.712)*(.77+.525*ripe+.33*verge)
+                if garden:height*=.593
+                var basis:=Basis(Vector3.UP,r.randf_range(.0,TAU)).scaled(Vector3(width,height,width))
+                patch.set_instance_transform(k,Transform3D(basis,Vector3(p.x,y-.058,p.y)))
+                patch.set_instance_custom_data(k,Color((variant*8.+r.randi()%8)/64.,grime.y,sx+.5,sz+.5));k+=1
+            if k==0:continue
+            patch.visible_instance_count=k
             var obj:=MultiMeshInstance3D.new();obj.multimesh=patch
-            obj.material_override=material(22);obj.visibility_range_end=49.
+            obj.material_override=material(22);obj.visibility_range_end=55.
             obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             root.add_child(obj)
     if strip<0:lot.progress=6
@@ -404,6 +532,7 @@ func centre(c:Vector2i,immediate:=false):
     for cell:Vector2i in chunks:
         if _edge(cell-origin)==2 and (chunks[cell].sod==null or chunks[cell].progress<6):planting.append(cell)
     _survey();set_zone(0)
+    fauna.habitat(self)
 
 func look_ahead():
     if zone!=0:return

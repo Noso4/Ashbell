@@ -108,7 +108,7 @@ void vertex(){
     meta=UV2;
     normal_plane=vec2(0.);
     stipple=1.;
-    if(mode==24)center=1.-COLOR.r;
+    if(mode==24){center=1.-COLOR.r;normal_plane=COLOR.gb;}
     if(mode==22){
         float variety=floor(INSTANCE_CUSTOM.r*64.+.49);
         spread=seed(floor(anchor.xz*9.));
@@ -295,6 +295,16 @@ void fragment(){
             if(road<.942)pack=mix(pack,turf,.67);
             if(mark.b>.73)pack*=1.29;
             if(pool.g<.21)pack*=.75;
+            // At carriage width two broken ruts follow the signed road
+            // coordinate through bends. A pack trail has only one groove.
+            float bank=abs(12.*(normal_plane.x-.5)+.071*(speckle-.5));
+            float groove=normal_plane.y>.72?abs(bank-.769):bank;
+            float lane=(1.-smoothstep(.077,.281,groove))*(1.-smoothstep(13.,43.,dist));
+            float rut=lane*smoothstep(.037,.538,stroke)*(1.-center);
+            pack=mix(pack,pack*vec3(.584,.586,.628)+vec3(.041,.036,.058),rut);
+            float chips=seed(floor(pt*vec2(6.62,8.82)+broad.r));
+            if(chips>.82 && speckle>.41)pack=mix(pack,chips>.938?vec3(.846,.776,.595):vec3(.389,.314,.351),.46);
+            if(normal_plane.y>.77 && bank<.386 && stroke>.542)pack=mix(pack,turf,.46);
             turf=pack;
         }
         turf*=stroke<.378?.74:stroke>.609?1.144:1.;
@@ -662,9 +672,9 @@ void fragment(){
     float cover=weather.w*(1.-gloom*.74);
     haze=mix(haze,mix(vec3(.571,.655,.76),vec3(.147,.187,.291),night),.54*cover);
     haze=mix(haze,mix(vec3(.984,.641,.37),vec3(.316,.176,.239),night),weather.z*.91);
-    amount+=smoothstep(3.,71.,dist)*(.224*cover+.291*weather.z+.157*weather.y);
+    amount+=smoothstep(3.,71.,dist)*(.154*cover+.291*weather.z+.157*weather.y);
     if(room<.5&&domain.z>.5){
-        float mist=clamp(.36*cover+.274*weather.x+.41*weather.y+.52*weather.z,0.,.82);
+        float mist=clamp(.235*cover+.343*weather.x+.41*weather.y+.52*weather.z,0.,.82);
         amount+=mist*smoothstep(1.85,42.,dist);
         haze=mix(haze,mix(vec3(.863,.86,.737),vec3(.27,.29,.418),night),.33);
     }
@@ -677,7 +687,10 @@ void fragment(){
         float fog=layer(eye+d*extent*.92,beat,room,night)*.52;
         fog+=layer(eye+d*extent*.621,beat,room,night)*.29;
         fog+=layer(eye+d*extent*.329,beat,room,night)*.19;
-        fog*=smoothstep(.78,10.31,dist);
+        fog*=smoothstep(.68,9.36,dist);
+        // Daylight burns holes in the banks. Keep the first wisps close
+        // without turning every dry noon by a stream into white weather.
+        if(room<.5 && domain.z>.5)fog*=.348+.378*night+.331*cover;
         color=mix(color,haze+vec3(.124,.17,.167),fog*.72*(1.-.72*emit));
     }
     color=min(color,vec3(.831))+.185*(1.-exp(-max(color-.831,vec3(0.))*5.37));

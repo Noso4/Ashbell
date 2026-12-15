@@ -159,7 +159,7 @@ func journey():
     check(g.ash==3 and g.bag.quantity(18)==2 and g.mode=='play','trade')
     key(KEY_J)
     await button('m:clue:1')
-    check(a.trail.location.cell==Vector2i.UP and a.trail.location.title in g.story.body and 'север' in g.story.body,'rumour names real site')
+    check(a.trail.location.cell==Chart.NORTH and a.trail.location.title in g.story.body and 'север' in g.story.body,'rumour names real site')
     action('resume');key(KEY_M)
     check(g.mode=='map' and a.desk.sites.size()==1 and a.desk.paper.get_width()==160,'map opens')
     await process_frame;tap(Vector2(189,406))
@@ -238,7 +238,7 @@ func journey():
     use(find('escape'));check(g.life.hand.get('zone',-1)==0,'carry back out')
     g.bag.stash();check(not g.life.hand,'return jar to bag')
     await process_frame
-    settle(Vector2i.UP);use(find('entry','0.-1'))
+    settle(Chart.NORTH);use(find('entry','0.-2'))
     check(not g.combat.units.any(func(a):return a.area==w.zone and a.alive),'cleared dungeon remains clear')
     g.bag.item=1;g.bag.use();g.hp=57.;g.ash=58;g.lamp=true;g.low=true
     g.bag.train(0);g.hp=57.;g.yaw=.375;g.pitch=.087
@@ -256,7 +256,7 @@ func journey():
     rest();g.ash=77;check(g.save_game(),'night save')
     g.command('w:list');check(g.mode=='worlds' and b.rows.size()==2,'list active and parked')
     await button('w:open:1');w=g.land
-    check(b.current==1 and a.under=='0.-1' and g.hp==57. and g.bag.xp==xp1 and g.low and g.lamp,'hot switch')
+    check(b.current==1 and a.under=='0.-2' and g.hp==57. and g.bag.xp==xp1 and g.low and g.lamp,'hot switch')
     check(g.ash==58 and w.bright_sky and not w.ebon_sky and g.bag.slots[0]==1 and g.bag.ranks[0]==1,'personal progress')
     g.command('title')
     check(not g.started and g.land.levels.size()==33 and g.names.cast.size()==31 and g.land.camera.current,'campaign restored')
@@ -269,10 +269,28 @@ func verify_village():
     check(w.wick_index.size()==w.lamps[0].size()+w.lamps[1].size() and not w.wick_index['wicks0.0~0'].lit,'lamp remains off')
     check(a.tents.size()==1 and find('camp').id=='camp1','persistent camp')
 
+func towpath(stop:float,active:=false):
+    var segments:Array=w.chart.roads.leaving(w.chart,Vector2i.UP)[0].segments.duplicate()
+    segments.reverse()
+    for lane in segments:
+        var coord:Vector2=g.pos+Vector2(w.origin)*96.
+        var from:Vector2=lane[1]+Vector2.UP*192.
+        var to:Vector2=lane[0]+Vector2.UP*192.
+        if to.y>=coord.y-.0004:continue
+        if to.y<stop:to=from.lerp(to,inverse_lerp(from.y,to.y,stop))
+        var budget:=ceili((coord.distance_to(to)+2.3)/.194)
+        while budget>0 and coord.distance_to(to)>.001:
+            budget-=1
+            g.walk((to-coord).limit_length(.197),.044)
+            if active:g._process(.041)
+            else:a.advance()
+            coord=g.pos+Vector2(w.origin)*96.
+        if not budget:print('Stopped ',coord,' target ',to);break
+        if coord.y<=stop+.001:break
+
 func slide():
     g.yaw=.0;g.pitch=.0;locate(Vector2(0.,4.))
-    for i in range(280):
-        g.walk(Vector2(.0,-.197),.05);a.advance()
+    towpath(-51.16)
     check(w.origin==Vector2i.ZERO and absf(g.pos.y+51.16)<.12,'north road on foot')
     g.play_action(KEY_T);g.combat.cast_spell();g.combat.held=false
     var drop:Dictionary=g.life._pool('water',Vector3(.0,g.feet,g.pos.y),11.)
@@ -288,7 +306,7 @@ func slide():
     var to:Vector2=Vector2.DOWN*96.
     var high:Vector3=Vector3(0.,.0,96.)
     a.mark(Vector2(16.,-93.),'Холм')
-    for i in range(5):g.walk(Vector2(.0,-.21),.05);a.advance()
+    towpath(-52.21)
     check(w.origin==Vector2i.UP and absf(g.pos.y-43.79)<.11,'origin slides')
     check(g.has_mark and g.waypoint==Vector2(16.,3.),'marker translated')
     check(g.names.stones[LOST].xy.is_equal_approx(old_stone+to),'stone translated')
@@ -296,8 +314,13 @@ func slide():
     check(resident.day[0].is_equal_approx(old_path+to) and resident.path[0].is_equal_approx(old_path+to),'resident route translated once')
     check(w.wick_index['wicks0.0~0'].spot.is_equal_approx(old_light+high),'wick translated')
     check(drop.spot.is_equal_approx(old_water+high) and g.life.thrown[0].p.is_equal_approx(rock+high) and g.combat.orbs[0].at.is_equal_approx(orb+high),'in-flight motion preserved')
-    for i in range(85):g.walk(Vector2(.0,-.203),.044);g._process(.04)
+    towpath(-84.,true)
     check(g.life.thrown.is_empty() and w.origin==Vector2i.UP and g.pos.y<28.,'move on without a threshold')
+    check(not g.swimming and absf(g.feet-.713)<.14,'enter timber bridge')
+    towpath(-96.,true)
+    check(not g.swimming and absf(g.feet-.713)<.16 and w._base_ground(g.pos)<-.89,'cross above water')
+    towpath(-116.,true)
+    check(not g.swimming and g.pos.y< -19.9,'leave on the far bank')
     drain();a.clear_marker()
 
 func clear_spirits():
@@ -388,7 +411,7 @@ func reload():
     g.command('w:list');check(b.rows.size()==2,'two worlds after restart')
     await button('w:open:1');w=g.land
     check(g.started and w.frontier and b.word==SEED and b.headline==LABEL and b.current==1,'load first world')
-    check(w.zone==1 and a.under=='0.-1' and w.origin==Vector2i.UP and not g.combat.units.any(func(a):return a.area==w.zone and a.alive),'dungeon after restart')
+    check(w.zone==1 and a.under=='0.-2' and w.origin==Chart.NORTH and not g.combat.units.any(func(a):return a.area==w.zone and a.alive),'dungeon after restart')
     check(absf(g.yaw-.375)<.0001 and absf(g.pitch-.087)<.0001 and g.low and g.lamp,'camera after restart')
     check(a.chapters.size()==7 and a.trail.ended() and w.bright_sky and not w.ebon_sky and g.ash==58,'day resides in its own record')
     check(g.hp==57. and g.bag.worn(1) and g.bag.ranks[0]==1 and g.max_hp()==146.,'equipment after restart')

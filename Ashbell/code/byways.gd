@@ -4,7 +4,7 @@ extends RefCounted
 const KEYS:=[Vector2.RIGHT,Vector2.UP,Vector2.LEFT,Vector2.DOWN]
 static func bearing(b):
     var turn:int=b.s.turn
-    if not turn or b.s.heritage or b.plan.spins or b.s.kind in [5,7,9] or b.s.cell in [Vector2i.ZERO,Vector2i.UP]:return
+    if not turn or b.plan.spins or b.s.kind in [5,7,9] or b.s.central or b.s.kind<0:return
     var axis:Vector2=KEYS[turn]
     var basis:=Transform2D(axis,axis.orthogonal()*-1.,Vector2.ZERO)
     var base:Vector2=b.centre
@@ -284,7 +284,7 @@ static func greens(b):
                 b.add("trellis",t*4.52,z,6.09,1.314,PI*.5)
             b.add("standard"+str(b.dress%3),4.71*t,.91,2.24,.874)
     # Beds sit in the soil; no collision is attached to a blossom.
-    var r=b.chart.random(b.s.cell,7602453)
+    var r=b.chart.random(b.s.source,7602453)
     for j in range(115 if fruit else 72):
         var t:=1 if r.randi()%2 else -1
         var z:float=.0 if t*side<0 else 13.47
@@ -297,3 +297,24 @@ static func greens(b):
     b.person(-1.341*side,-5.62,-1.72*side,2.61,"дозор",true)
     b.person(1.88*side,11.82,1.25*side,2.64,"летописец",false,"lecturer")
     b.item("herb","Собрать звездоцвет",-3.92*side,-12.86,"balsam",.967)
+
+
+# A low, open-sided timber span on real piles. Deck and guardrails are
+# included in walking and projectile collision, not painted into the water.
+static func towpath(b):
+    var x:float=b.chart.bridge_x()
+    b.base=.0
+    b.plan.decks=[[x,0.,1.996,12.4,.713,.0]]
+    for j in range(-20,21):
+        var z:=j*.602
+        b.box(25,x,z,.503,4.12+sin(j*4.23)*.16,.21,.599)
+    for sign_pair in [-1,1]:
+        var side:float=x+1.974*sign_pair
+        b.rail(side,.0,.084,12.21,1.62)
+        for t in [.341,1.03,1.54]:b.box(26,side,.0,t,.123,.156,24.46)
+        for j in range(-4,5):
+            b.box(26,side,j*3.02,-2.81,.231,4.56,.233)
+            b.box(25,side,j*3.02,1.756,.302,.102,.306)
+            if absi(j)==4:
+                b.add("lantern",side,j*3.02,1.813,.716)
+                b.light(side,j*3.02,2.33,6.02)

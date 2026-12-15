@@ -31,7 +31,7 @@ func run():
     var t:=Time.get_ticks_msec()
     for word in KEYS:
         chart=Chart.new(word)
-        expect(chart.kind(Vector2i.ZERO)==0 and chart.kind(Vector2i.UP)==chart.skyline(),'skyline '+word)
+        expect(chart.kind(Vector2i.ZERO)==0 and chart.kind(Vector2i.UP)==Chart.WILD and chart.kind(Chart.NORTH)==chart.skyline(),'skyline '+word)
         for district in DISTRICTS:district_plan(district)
         for here in [Vector2i.ZERO,Vector2i(-1,-1),Vector2i(0,1),Vector2i(-143140207,177442308)]:
             borders(here)
@@ -50,10 +50,11 @@ func district_plan(district:Vector2i):
     var unique:=true
     for j in range(4):
         for i in range(4):
-            var c:=district*4+Vector2i(i,j)
+            var q:=district*4+Vector2i(i,j)
+            var c:Vector2i=chart.anchor(q)
             var site:Dictionary=chart.site(c)
             var title:String=site.title+' '+site.id
-            expect(Chart.parse(site.id)==c and Chart.offset(Chart.vector(c,district*4))==c-district*4,'address '+title)
+            expect(Chart.parse(site.id)==c and Chart.region(c)==q and site.source==q and Chart.offset(Chart.vector(c,district*12))==c-district*12,'address '+title)
             coverage[site.kind]=true;climates[site.bio]=true;variety.append(site.kind)
             var lot:=Architect.new(chart,site).build()
             var duplicate:=Architect.new(chart,chart.site(c)).build()
@@ -145,15 +146,18 @@ func borders(at:Vector2i):
     for i in range(4):
         var delta:Vector2i=Chart.CARDINAL[i]
         var neighbour:Dictionary=chart.terrain(chart.site(at+delta))
-        var ok:=true;var pigments:=true;var passable:=false
+        var ok:=true;var pigments:=true;var passable:=true
         for j in range(49):
             var a:int=[j,48+49*j,2352+j,49*j][i]
             var b:int=[2352+j,49*j,j,48+49*j][i]
-            if center.ink[a].x>[.14,.54,.86][chart.trail(at,i)] and center.v[a].y>.51:passable=true
+            # There need not be a route on every edge. Where one crosses,
+            # both map and gait must find a continuous dry bed under it.
+            if center.ink[a].x>.43 and center.v[a].y<.11:passable=false
             var err:=absf(center.v[a].y-neighbour.v[b].y)
             knot_error=maxf(err,knot_error);seams+=1
             if err>.00012:ok=false
-            if center.hue[a].distance_to(neighbour.hue[b])>.00012 or center.ink[a].distance_to(neighbour.ink[b])>.00012:pigments=false
+            if center.paving[a]!=neighbour.paving[b]:pigments=false
+            if center.eco[a].distance_to(neighbour.eco[b])>.00012 or center.hue[a].distance_to(neighbour.hue[b])>.00012 or center.ink[a].distance_to(neighbour.ink[b])>.00012:pigments=false
         expect(ok,'crack '+str(at)+' '+str(delta))
         expect(pigments,'paint mismatch '+str(at)+' '+str(delta))
         expect(passable,'dry pass '+str(at)+' '+str(delta))

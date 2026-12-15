@@ -27,7 +27,7 @@ func glancing():
     var q:Vector2=room.move(Vector2(-5.,0.),Vector2(15.73,0.))
     expect(q.x<-.459 and q.x>-.465,'no tunnelling or early invisible stop '+str(q))
     expect(room.valid(Vector2(-.385,3.33)) and not room.valid(Vector2(-.35,3.3)),'round a convex corner')
-    room.camera.free()
+    room.camera.free();room.tripod.free()
     room.free()
 
 func outside():

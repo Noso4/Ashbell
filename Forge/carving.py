@@ -651,6 +651,8 @@ def create_library():
     wares()
     import mesh, figures
     figures.make(mesh.people)
+    import wayside
+    wayside.make()
     import hinter
     hinter.make()
     for key in list(models):

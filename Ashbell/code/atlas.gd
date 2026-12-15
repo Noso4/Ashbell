@@ -71,7 +71,7 @@ func _prepare(data:Dictionary):
     parked.land.hide()
     w=March.new();g.land=w
     g.screen.add_child(w)
-    w.create(parked.land,g.book.word,not data.is_empty() and data.get("survey",6)==6)
+    w.create(parked.land,g.book.word)
     w.set_budget(g.swift)
     w.camera.current=true;g.sound.world=w
     present.clear();nearest={};trail.reset();desk.clear()
@@ -150,7 +150,7 @@ func _remember(a:Dictionary):
 func store() -> bool:
     for a in g.names.cast.values():_remember(a)
     var hero:={"clock":g.clock,"hp":g.hp,"mana":g.mana,"lamp":g.lamp,"vials":g.vials,"elapsed":g.elapsed,"time":w.time_of_day,"bag":g.bag.state(),"power":g.power,"relics":g.relics,"ash":g.ash,"low":g.low,"waypoint":[g.waypoint.x,g.waypoint.y],"tracking":g.tracking if g.has_mark else ""}
-    return g.book.write({"survey":6 if w.chart.heritage else 7,"room_title":w.hall.get("title","") if w.zone else "","ajar":g.houses.held_door(),"dropped":left_behind,"address":Chart.address(w.origin),"here":[g.pos.x,g.pos.y,g.yaw,g.pitch],"under":under,"exit":[outside.x,outside.y],"hero":hero,"home":home,"flags":g.flags,"watch":g.watch.state(),"living":g.life.state(),"scars":scars,"opened":opened,"walked":walked,"tents":tents,"camp_serial":camp_serial,"places":places,"chapters":chapters,"loss":loss_count,"halls":halls})
+    return g.book.write({"survey":8,"room_title":w.hall.get("title","") if w.zone else "","ajar":g.houses.held_door(),"dropped":left_behind,"address":Chart.address(w.origin),"here":[g.pos.x,g.pos.y,g.yaw,g.pitch],"under":under,"exit":[outside.x,outside.y],"hero":hero,"home":home,"flags":g.flags,"watch":g.watch.state(),"living":g.life.state(),"scars":scars,"opened":opened,"walked":walked,"tents":tents,"camp_serial":camp_serial,"places":places,"chapters":chapters,"loss":loss_count,"halls":halls})
 
 func _shift(c:Vector2i) -> Vector3:
     var d:=Chart.vector(c,w.origin)
@@ -378,7 +378,7 @@ func detect():
     if last_step!=id:
         last_step=id
         if not walked.has(id):walked[id]=true;g.dirty=true
-    if local.distance_to(plot.p)<maxf(13.,plot.pad+5.3):
+    if plot.kind>=0 and local.distance_to(plot.p)<maxf(13.,plot.pad+5.3):
         nearest=plot
         if not opened.has(id):
             opened[id]=true;g.flags["seen_"+id]=true
@@ -450,7 +450,7 @@ func shut():
     if not w.hall or w.zone:return
     for e in g.life.cargo.values():
         if e.zone!=1 or not g.life.loose(e):continue
-        left_behind[e.id]=[1,w.hall.id.trim_prefix("d").trim_suffix("~"),e.spot.x,e.spot.y,e.spot.z]
+        left_behind[e.id]=[1,w.hall.site.id+(":"+w.hall.id.get_slice(":",1).trim_suffix("~") if ":" in w.hall.id else ""),e.spot.x,e.spot.y,e.spot.z]
         e.spent=true;g.life._show(e,false)
     for p in g.life.pools.duplicate():
         if p.zone==1:g.life._erase_pool(p);g.life.pools.erase(p)

@@ -17,39 +17,31 @@ static func branches(graph:Dictionary) -> int:
         if mask in [7,11,13,14,15]:count+=1
     return count
 
-static func carve(b,w:int,h:int,first:Vector2i,old:bool) -> Dictionary:
+static func carve(b,w:int,h:int,first:Vector2i) -> Dictionary:
     var stack:=[first]
     var graph:Dictionary={first:0}
     # Shear off stepped corners and hollow out an interior rock shaft.
     # DFS visits only the connected component containing the main door.
     var shear:=[]
     var fissure:=Vector2i(-1,-1)
-    if not old:
-        for i in range(4):shear.append(b.dice(3))
-        if w*h<=30:
-            for i in range(4):shear[i]=mini(shear[i],1)
-        if w>5 and h>5 and b.dice(4):fissure=Vector2i(2+b.dice(w-4),2+b.dice(h-4))
+    for i in range(4):shear.append(b.dice(3))
+    if w*h<=30:
+        for i in range(4):shear[i]=mini(shear[i],1)
+    if w>5 and h>5 and b.dice(4):fissure=Vector2i(2+b.dice(w-4),2+b.dice(h-4))
     while stack:
         var c:Vector2i=stack.back()
         var choices:=[]
         for j in range(4):
             var n:Vector2i=c+STEPS[j]
             if n.x<0 or n.y<0 or n.x>=w or n.y>=h or graph.has(n):continue
-            if not old:
-                if n==fissure:continue
-                if n.x+n.y<shear[0] or w-1-n.x+n.y<shear[1]:continue
-                if n.x+h-1-n.y<shear[2] or w+h-2-n.x-n.y<shear[3]:continue
+            if n==fissure:continue
+            if n.x+n.y<shear[0] or w-1-n.x+n.y<shear[1]:continue
+            if n.x+h-1-n.y<shear[2] or w+h-2-n.x-n.y<shear[3]:continue
             choices.append(j)
         if not choices:stack.pop_back();continue
         var pick:int=b.one(choices)
         var visit:Vector2i=c+STEPS[pick]
         graph[visit]=0;_join(graph,c,pick);stack.append(visit)
-    if old:
-        for c:Vector2i in graph:
-            for j in [0,1]:
-                if b.dice(6) or not graph.has(c+STEPS[j]):continue
-                _join(graph,c,j)
-        return graph
     var spare:=[]
     for c:Vector2i in graph:
         for j in [0,1]:

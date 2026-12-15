@@ -967,6 +967,31 @@ def wilderness():
             continue
         detail(t, x, h - size * 0.173, z, size, flip=R(0, 1) == 0)
         n += 1
+    # Scalloped drifts at the road verge and fern brakes below the canopy.
+    # A drift belongs to one species. Preserve every authored approach,
+    # avoiding the old habit of one specimen of each colour per square.
+    import carving
+    botany = random.Random(869112)
+    bank = botany.uniform
+    for j in range(3010):
+        x, z = bank(-202, 202), bank(-202, 202)
+        height = y(x, z)
+        if height < -.47 or radius(x, z) < .56 or forbid(x, z):
+            continue
+        label = botany.choice(['frond', 'frond', 'clary', 'lace', 'lace', 'roseherb'])
+        if height < .72:
+            label='bulrush'
+        for k in range(7 + j % 4):
+            u, v = x + bank(-2.21, 2.21), z + bank(-1.23, 1.23)
+            h = y(u, v)
+            if h < -.32 or radius(u, v) < .34 or forbid(u, v):
+                continue
+            if h < .061 and label != 'bulrush':
+                continue
+            if label=='bulrush' and h>.77:
+                continue
+            carving.place(0, label, u, h-.021, v, bank(.46,.941), bank(-3.14,3.14))
+            n += 1
     print("understorey", n)
 
 

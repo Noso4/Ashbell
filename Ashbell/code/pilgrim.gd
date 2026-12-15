@@ -96,7 +96,7 @@ func talk(a:Dictionary):
     rumour=_next_kind(a.verse)
     var intro:String=Orders.LOCAL.get(a.trade,WORDS[a.verse])
     if a.trade=="летописец" and a.site.cell==Vector2i.ZERO:
-        intro="Когда-то здесь продавали лишние часы дня. Теперь утро приходит пустым. Найди следы зари в любых трёх разных местах. На севере лежит %s. Дальше выбирай сам."%g.land.chart.site(Vector2i.UP).title
+        intro="Когда-то здесь продавали лишние часы дня. Теперь утро приходит пустым. Найди следы зари в любых трёх разных местах. На севере лежит %s. Дальше выбирай сам."%g.land.chart.site(Chart.NORTH).title
     elif a.trade=="летописец":intro="Говорят, у каждого города есть своё утро. Если найти три разных предания, можно решить судьбу зари. Я знаю одно из них."
     elif a.get("host",false):intro="Мне платят искрами. Прячу их в печи. До утра хватает. Стол свободен, путник. А вот сосед по лавке, кажется, умер ещё прошлой весной."
     elif a.trade=="меняла":intro="Я покупаю рассказы, а расплачиваюсь тем, что нахожу на дороге. Сейчас у меня есть настои, вода и синяя соль."
@@ -120,9 +120,10 @@ func clue(k:int) -> String:
     var best:=INF
     var vector:=Vector2.ZERO
     location={}
+    var region:=Chart.region(at)
     for j in range(-5,6):
         for i in range(-5,6):
-            var c:=at+Vector2i(i,j)
+            var c:Vector2i=g.land.chart.anchor(region+Vector2i(i,j))
             if g.land.chart.kind(c)!=k:continue
             var s:Dictionary=g.land.chart.site(c)
             var route:Vector2=Chart.vector(c,at)+s.p-here
@@ -130,7 +131,7 @@ func clue(k:int) -> String:
                 best=route.length_squared();vector=route;location=s
     if not location:return LORE[k][1]
     var compass:String=DIRECTION[posmod(roundi(Vector2.UP.angle_to(vector)*4./PI),8)]
-    var far:="недалеко" if best<153.*153. else ("за двумя хребтами" if best<304.*304. else "в нескольких переходах")
+    var far:="недалеко" if best<334.*334. else ("за двумя хребтами" if best<810.*810. else "в нескольких переходах")
     var lead:String=location.title+" — "+far+" "+compass+"."
     if best<30.*30.:lead=location.title+" — совсем рядом."
     return lead+"\n\n"+LORE[k][1]

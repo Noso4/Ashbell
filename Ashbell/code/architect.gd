@@ -34,11 +34,11 @@ func _init(geography,plot:Dictionary,room:bool=false,door:Dictionary={}):
     base=0. if room else s.h
     var flat:String=door.get("room","")
     var number:=int(flat) if flat else 0
-    code=("d" if room else "s")+s.id+(":"+flat if flat else "")+"~"
-    r=chart.random(s.cell,(706 if room else 507)+number*803)
+    code=("d" if room else "s")+s.uid+(":"+flat if flat else "")+"~"
+    r=chart.random(s.source,(706 if room else 507)+number*803)
     dress=s.style
     # Dressing a facade must not shuffle residents, rewards or passages.
-    detail=chart.random(s.cell,(1491 if room else 1490)+number*942)
+    detail=chart.random(s.source,(1491 if room else 1490)+number*942)
     plan={"site":s,"parts":{},"items":[],"lamps":[],"people":[],"foes":[],"walls":[],"tops":{},"wicks":[],"spins":[],"area":1 if room else 0,"id":code,"stands":[],"rooms":[],"title":PLACES.get(s.kind,s.title),"links":{},"wings":[],"exits":[],"entrance":Vector2.ZERO,"depth":0,"landing":Vector2.ZERO}
 
 func dice(n:int) -> int:return r.randi()%n
@@ -216,7 +216,7 @@ func keep(x:float,z:float,height:float,width:float,tip:=true):
 
 func altar(x:float,z:float):
     wall(x,z,.542)
-    var seal:String=["heron","hart","script","saint","script","hart","heron"][posmod(s.cell.x*37+s.cell.y*67+dress,7)]
+    var seal:String=["heron","hart","script","saint","script","hart","heron"][posmod(s.source.x*37+s.source.y*67+dress,7)]
     item("haven","Отдохнуть у святыни",x,z,seal,3.08)
     for sign in [-1,1]:add("votive",x+.98*sign,z+.52,0.,.562)
     light(x,z+.64,1.58,-7.8)
@@ -546,10 +546,13 @@ func build() -> Dictionary:
         elif s.kind in [0,5]:tavern()
         else:crypt()
         return finish()
+    if s.kind<0:
+        if s.cell==Vector2i.UP:Byways.towpath(self)
+        return finish()
     match int(s.kind):
         0:
             if s.layout>4:Byways.greens(self)
-            elif not s.heritage and s.layout in [1,3,4]:Byways.street(self)
+            elif s.layout in [1,3,4]:Byways.street(self)
             else:settlement()
         1:citadel()
         2:abbey()
@@ -656,33 +659,31 @@ func tavern():
     person(-2.68,4.62,-2.19,.44,"рудокоп")
     item("haven","Передохнуть у огня",-3.71,d-2.19,"",1.)
     if s.kind==5:chest(w-1.53,-.47)
-    if not s.heritage:
-        var style:=detail.randi()%4
-        add("kilim"+str(dress%3),.0,d*.49,.0,1.18)
+    var style:=detail.randi()%4
+    add("kilim"+str(dress%3),.0,d*.49,.0,1.18)
+    for j in [-1,1]:
+        var t:float=j*(w-1.56)
+        if style==0 or (style==1 and j>0):
+            add("cot"+str(dress%3),t,d-2.45,.0,.831,PI)
+            rail(t,d-2.45,.578,1.05,.61)
+        elif style==2:
+            add("loom",t,d-1.16,.0,.939,PI);wall(t,d-1.16,.863,.322)
+        else:
+            add("bench",t,d-1.49,.0,1.,PI);rail(t,d-1.49,.96,.31,.56)
+    if style in [1,2]:
         for j in [-1,1]:
-            var t:float=j*(w-1.56)
-            if style==0 or (style==1 and j>0):
-                add("cot"+str(dress%3),t,d-2.45,.0,.831,PI)
-                rail(t,d-2.45,.578,1.05,.61)
-            elif style==2:
-                add("loom",t,d-1.16,.0,.939,PI);wall(t,d-1.16,.863,.322)
-            else:
-                add("bench",t,d-1.49,.0,1.,PI);rail(t,d-1.49,.96,.31,.56)
-        if style in [1,2]:
-            for j in [-1,1]:
-                add("pillar",j*2.71,.0,.0,1.,.0,Vector3(.817,.984,.817))
-                wall(j*2.71,.0,.363)
-        else:add("festoons",.0,d-2.77,1.81,.841)
+            add("pillar",j*2.71,.0,.0,1.,.0,Vector3(.817,.984,.817))
+            wall(j*2.71,.0,.363)
+    else:add("festoons",.0,d-2.77,1.81,.841)
 
 # A random spanning tree guarantees access. Extra edges make loops. The
 # most distant chamber is found *after* adding those edges, not guessed by
 # geometric distance. Walls and minimap read the same undirected graph.
 func crypt():
-    var old:bool=chart.heritage
-    var w:=(3 if old else 5)+dice(3)
-    var d:=(3 if old else 5)+dice(3)
+    var w:=5+dice(3)
+    var d:=5+dice(3)
     var first:=Vector2i(w/2,d-1)
-    var doors_idx:=Crypt.carve(self,w,d,first,old)
+    var doors_idx:=Crypt.carve(self,w,d,first)
     var queue:=[first]
     var distance:Dictionary={first:0}
     var end:=first
@@ -715,7 +716,7 @@ func crypt():
             if not open:
                 box(hue,p.x,p.y,.0,12.21 if j%2==0 else .44,high,.44 if j%2==0 else 12.21,true)
                 if j==2 and c==first:continue
-                if not old and stairs.has(c) and stairs[c][0]==j:continue
+                if stairs.has(c) and stairs[c][0]==j:continue
                 if dice(4)==0 and s.kind in [1,2,3]:
                     var q:=p-n*.64
                     add("bookcase",q.x,q.y,.0,.96,PI-j*PI*.5)
@@ -739,7 +740,7 @@ func crypt():
                 wall(u,v,.61)
         var cold:bool=(s.kind in [3,4,10])!=(dice(5)==0)
         torch(x+3.74,z-2.66,cold)
-        if not old and stairs.has(c):
+        if stairs.has(c):
             add("kilim1",x,z,.0,1.18)
         elif c==end:
             item("verse","Услышать память места",x,z-1.77,"voice",2.74)
@@ -794,5 +795,5 @@ func crypt():
                 add("trellis",x-4.03,z+3.92*j,4.46,1.28)
         elif s.kind==10 and c!=end:add("lancets",x,z,high-2.33,.341)
 
-        if not old and c!=end and c!=first and not stairs.has(c):Crypt.dress(self,cell,doors_idx[c],high)
+        if c!=end and c!=first and not stairs.has(c):Crypt.dress(self,cell,doors_idx[c],high)
     for c in stairs:Crypt.door(self,c-first,stairs[c][0],stairs[c][1])

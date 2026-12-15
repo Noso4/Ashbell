@@ -193,7 +193,7 @@ func run():
     if 'reload' in OS.get_cmdline_user_args():restart()
     else:
         g.book.create('Дома',SEED);w=g.land
-        var cells:=[Vector2i.ZERO,Vector2i.UP]
+        var cells:=[Vector2i.ZERO,Chart.NORTH]
         for k in [2,3,4,5,6,10]:a.trail.clue(k);cells.append(a.trail.location.cell)
         for c in cells:
             if w.origin!=c:a._slide(c)

@@ -63,6 +63,7 @@ var _last_camera := Vector3(999,999,999)
 var _closest := []
 var tint := Vector4.ZERO
 
+var fauna=preload("res://code/fauna.gd").new()
 var livery:Dictionary
 
 func create_world() -> void:
@@ -103,6 +104,7 @@ func create_world() -> void:
     _sow()
     _hang_lights()
     set_zone(0)
+    fauna.habitat(self)
 
 func _lens():
     flare_sources.resize(3)
@@ -522,9 +524,9 @@ func rye() -> ArrayMesh:
         var n:=s.cross(Vector3.UP)
         var p:Vector3=s*[.015,.17,.29,.36,.132,.278][i]
         var tip:Vector3=p+s*(.073+.016*(i%3))+Vector3.UP*[1.,.92,.79,.67,.86,.714][i]
-        var a:=p-n*.058-s*.025
-        var b:=p+n*.058-s*.025
-        var c:=p+s*.043
+        var a:=p-n*.087-s*.039
+        var b:=p+n*.087-s*.039
+        var c:=p+s*.061
         for point in [a,b,tip,c,b,a,c,tip]:
             corners.append(point)
             uv.append(Vector2((i%4)*.11+(0. if point==c else .115),point.y))
@@ -615,9 +617,11 @@ func _field_cull(eye:Vector3,gaze:Vector3,fov:float,scale_factor:float):
                     var dist:=sqrt(dd)
                     if delta.dot(gaze)<dist*fov-4.:continue
                     if dist*scale_factor<8.2+10.8*plant.basis.y.y:
+                        if n>=high.instance_count:continue
                         high.set_instance_transform(n,plant)
                         n+=1
                     else:
+                        if m>=low.instance_count:continue
                         low.set_instance_transform(m,plant)
                         m+=1
         high.visible_instance_count=n
@@ -670,6 +674,7 @@ func _tree_cull():
             for level in range(start,end+1):
                 var mult:MultiMesh=grove.lod[level]
                 var next:int=counts[level]
+                if next>=mult.instance_count:continue
                 var color:Color=grove.data[j]
                 color.b=level*.25
                 color.a=.5 if shrubs else 1.
@@ -1042,6 +1047,7 @@ func add_details():
         haze.extra_cull_margin=293.
         haze.material_override=dust_mat if i==0 else dust_inside
         levels[i].add_child(haze)
+    if frontier:return
     for i in range(15):crows.append(thing("bird0",Vector3.ZERO,rng.randf_range(.39,.91),8,0))
 
 func shadow_marker(at:Vector3,radius:float=1.,id:int=-1) -> MeshInstance3D:
@@ -1059,6 +1065,7 @@ func world_beat(clock:float):
     dust_mat.set_shader_parameter("cycle",Vector4(exposure(clock),snappedf(night,.015625),snappedf(curse,.015625),zone))
     var t:=exposure(clock)
     if zone!=0 and not joint:return
+    fauna.tick(self,clock)
     for m in rotors:m.rotation.z=t*.32
     for i in range(crows.size()):
         var bird:=crows[i]

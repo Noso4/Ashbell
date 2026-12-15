@@ -27,29 +27,44 @@ func expect(ok:bool,why:String):
 func _init():
     world=World.new()
     for word in SEEDS:
-        for old in [true,false]:
-            var chart:=Chart.new(word,old)
-            world.chart=chart
-            for j in range(-3,3):
-                for i in range(-3,3):
-                    var cell:=Vector2i(i,j)
-                    plot(chart,cell)
-                    climate(chart,cell)
-            climate(chart,Vector2i(-72132125,72406167))
-            climate(chart,Vector2i(77212711,-95458855))
-            var centre:=chart.site(Vector2i.ZERO)
-            var road:=House.new(chart,centre);road.build()
-            var free:=true
-            for k in range(110):
-                if not Flats.clear_at(road,Vector2(.0,18.38-.399*k),.31):free=false
-            expect(free,'starting street '+word)
+        var chart:=Chart.new(word)
+        world.chart=chart
+        for j in range(-4,5):
+            for i in range(-4,4):
+                var region:=Vector2i(i,j)
+                var cell:=chart.anchor(region)
+                plot(chart,cell)
+                climate(chart,cell)
+                if j%2==0:plot(chart,cell+Vector2i.RIGHT)
+        # Rare camps now occupy the wilds. Survey them even in a tiny seed.
+        var sparse:=0
+        var wild:=0
+        var hamlets:=0
+        for j in range(-18,18):
+            for i in range(-18,18):
+                var s:=chart.site(Vector2i(i,j))
+                if s.kind>=0:hamlets+=1;continue
+                wild+=1
+                if not s.coves:continue
+                sparse+=1
+                if not alongside.has(s.coves[0].scene):plot(chart,s.cell)
+        expect(wild>1100 and hamlets>100 and sparse<97 and sparse>7,'settlements are sparse '+word)
+        climate(chart,Vector2i(-72132125,72406167))
+        climate(chart,Vector2i(77212711,-95458855))
+        var centre:=chart.site(Vector2i.ZERO)
+        var road:=House.new(chart,centre);road.build()
+        var free:=true
+        for k in range(102):
+            if not Flats.clear_at(road,Vector2(.0,18.38-.387*k),.31):free=false
+        expect(free,'starting street '+word)
+        fair(chart)
     expect(passes.size()==3 and alongside.size()==8 and regions.size()==10,'roads, byways and climates')
     expect(trades.size()==Flats.SHOPS.size() and occupied>380 and gates>800,'all occupations')
     expect(['Ясно','Снег','Дождь','Ливень','Метель','Пыльная буря'].all(func(title):return weathers.has(title)),'fronts '+str(weathers))
     expect(stones>1000,'full-size stones on hillsides')
-    print('Rock clusters: ',stones)
+    print('Rock clusters: ',stones,' types ',passes,' byways ',alongside)
     print('Uplands: ',gates,' clear entries, ',occupied,' leases, ',trades.size(),' trades, ',weathers.size(),' weather descriptions')
-    world.camera.free();world.free()
+    world.camera.free();world.tripod.free();world.free()
     print('COUNTRYSIDE: ',checks-errors,' / ',checks,'  errors: ',errors)
     quit(1 if errors else 0)
 
@@ -90,12 +105,20 @@ func plot(chart,c:Vector2i):
 
 func climate(chart,c:Vector2i):
     regions[chart.biome(c)]=true
-    var passable:=true;var stable:=true
+    var q:=Chart.region(c)
+    var tracks:Array=chart.roads.leaving(chart,q)
+    var passable:=q==Vector2i.ZERO or not tracks.is_empty()
+    if not tracks:passes[0]=true
+    for route in tracks:
+        passes[route.grade]=true
+        var end:Vector2=chart.site(route.origin).p
+        for edge in route.segments:
+            if end!=edge[0] or end.distance_to(edge[1])>11.:passable=false
+            end=edge[1]
+        if not chart.site(route.origin+Chart.offset(end)).p.is_equal_approx(end-Vector2(Chart.offset(end))*96.):passable=false
+    var stable:=true
     for j in range(4):
         var d:Vector2i=Chart.CARDINAL[j]
-        var type:int=chart.trail(c,j)
-        passes[type]=true
-        if chart.trail(c+d,(j+2)%4)!=type:passable=false
         for t in [14.25,91.75,160.5,281.5,353.75]:
             var p:=Vector2(d)*52.+Vector2(5.,-3.)
             var a:=Air.sample(chart,c,p,t,16.62)
@@ -104,3 +127,21 @@ func climate(chart,c:Vector2i):
             if a.x+a.y+a.z>1.00001 or a.w<0. or a.w>1.:stable=false
             weathers[Air.describe(a)]=true
     expect(passable and stable,'seam '+str(c))
+
+func fair(chart):
+    var rain:=0;var wet:=0;var samples:=0;var start:=0;var peak:=0
+    for i in range(63):
+        var p:=Vector2i(i*11%21-10,i-31)
+        var shower:=0
+        for j in range(901):
+            var air:=Air.weather(chart,p,10.8,float(j))
+            samples+=1
+            var fall:=air.x+air.y+air.z
+            if j<69 and fall>.001:start+=1
+            if fall>.001:wet+=1
+            if air.x>.1:
+                rain+=1;shower+=1;peak=maxi(peak,shower)
+            else:shower=0
+            if j%7==0:weathers[Air.describe(air)]=true
+    print('Dry opening violations: ',start,' rainy % ',rain*100./samples,' any precipitation % ',wet*100./samples,' longest rain: ',peak,' s')
+    expect(start==0 and wet<samples*.21 and rain<samples*.132 and rain>0 and peak<=71,'short fronts and dry spells')

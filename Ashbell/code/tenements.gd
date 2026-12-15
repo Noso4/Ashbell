@@ -43,7 +43,7 @@ static func entrances(b):
         var choices:Array=[]
         var best:=-1
         var anchor:Vector2=lease.p
-        var rank:int=b.chart.roll(b.s.cell,5021+i)
+        var rank:int=b.chart.roll(b.s.source,5021+i)
         var trade:=int(((rank>>6)+i*3)%8)
         if lease.tower:
             trade=8 if b.s.kind==9 or lease.get("mill",false) else 9+(rank>>7)%4
