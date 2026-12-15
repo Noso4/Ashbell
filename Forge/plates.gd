@@ -1,4 +1,4 @@
-# Recreate the same campaign views on 4.0, 5.0 and 6.0, e.g.:
+# Recreate the same campaign views on 4.0, 5.0, 6.0 and 7.0, e.g.:
 # godot --path Ashbell -s ../Forge/plates.gd -- "$PWD/.cache/plates"
 extends SceneTree
 
@@ -73,7 +73,7 @@ func run():
             await RenderingServer.frame_post_draw
         var ink: Image = g.plate.get_texture().get_image()
         var hud: Image = root.get_texture().get_image()
-        if ink.get_size() != Vector2i(384, 216) or g.swift != (key == "fast"): errors += 1
+        if ink.get_size() != (g.screen.size if 'lens' in g else Vector2i(384, 216)) or g.swift != (key == "fast"): errors += 1
         if ink.save_png(folder.path_join(key + ".png")) != OK: errors += 1
         if hud.save_png(folder.path_join(key + "-hud.png")) != OK: errors += 1
         print("camera ", key, ": ", world.camera.position, " turn=", world.camera.rotation,

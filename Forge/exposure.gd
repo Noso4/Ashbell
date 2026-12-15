@@ -46,9 +46,9 @@ func sample(entry:Array):
             var pixels:=data.to_int32_array()
             for j in range(pixels.size()):
                 inks[pixels[j]]=true
-                if j>=384:
+                if j>=frame.get_width():
                     total+=1
-                    if pixels[j]==pixels[j-384]:joined+=1
+                    if pixels[j]==pixels[j-frame.get_width()]:joined+=1
         elif data==previous:hold+=1
         else:
             var a:=previous.to_int32_array()
@@ -57,7 +57,7 @@ func sample(entry:Array):
                 if a[j]!=b[j]:delta+=1
             changes+=1
         previous=data
-    var drift:=100.*delta/((n-2)*384*216)
+    var drift:=100.*delta/((n-2)*frame.get_width()*frame.get_height())
     print('%s: inks=%d, vertical pairs=%.2f%%, same=%d/%d, changed pixels/frame=%.3f%%'%[key,inks.size(),100.*joined/total,hold,n-2,drift])
     if not baseline:
         check(inks.size()<=80 and inks.size()>=12,key+' palette')
@@ -75,7 +75,7 @@ func run():
     g=load('res://valley.tscn').instantiate();g.testing=true
     root.add_child(g);g.set_process(false);w=g.land
     g.begin();g.photo=true;g.fade=0.
-    check(g.plate.size==Vector2i(384,216),'default raster')
+    check(g.plate.size==(Vector2i(384,216) if baseline else Vector2i(768,432)),'default raster')
     for scene in [['day',0,-.74,101.34,-.019,.07,10.6],['road',0,1.2,94.5,0.,-.45,10.8],['night',0,-.64,101.,-.025,.1,22.15],['vault',1,0.,21.,0.,.083,10.1],['pan',0,-.74,101.34,-.019,.07,10.6]]:
         await sample(scene)
     g.free();quit(0 if not failures else 1)

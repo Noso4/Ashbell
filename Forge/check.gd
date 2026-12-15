@@ -307,10 +307,10 @@ func detail_levels():
     var normal:=Vector2i(384,216)
     var fine:=Vector2i(576,324)
     g._bearing(0.,.057,58.)
-    for view in [[true,normal,normal],[false,fine,2*fine],[false,normal,2*normal]]:
+    for view in [[true,normal,normal],[false,2*fine,2*fine],[false,2*normal,2*normal]]:
         g.command('pixels')
         w.atmosphere_update(0.)
-        expect(g.swift==view[0] and w.swift==view[0] and g.plate.size==view[1] and g.screen.size==view[2],'paired buffers '+str(view[2]))
+        expect(g.swift==view[0] and w.swift==view[0] and g.lens.visible!=g.swift and g.plate.size==view[1] and g.screen.size==view[2],'paired buffers '+str(view[2]))
         var ray:=Vector3(1.37,.66,-1.)*tan(deg_to_rad(29.))
         ray.z=-1.
         var expected:=Vector2(576.+1.37*324.,324.-.66*324.)

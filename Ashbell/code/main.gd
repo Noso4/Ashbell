@@ -35,6 +35,7 @@ var ui:=INTERFACE.new()
 var pad:=preload("res://code/touch.gd").new()
 var screen:=SubViewport.new()
 var plate:=SubViewport.new()
+var lens:=MeshInstance3D.new()
 var folio:=ShaderMaterial.new()
 var testing:=false
 var initialized:=false
@@ -117,10 +118,19 @@ func _ready():
     screen.gui_disable_input=true
     screen.render_target_update_mode=SubViewport.UPDATE_ALWAYS
     plate.add_child(screen)
+    var pane:=QuadMesh.new()
+    pane.size=Vector2(2.,2.)
+    var focus:=ShaderMaterial.new()
+    focus.shader=preload("res://shaders/lens.gdshader")
+    focus.render_priority=-125
+    lens.mesh=pane;lens.material_override=focus
+    lens.custom_aabb=AABB(Vector3.ONE*-1500.,Vector3.ONE*3000.)
+    lens.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    screen.add_child(lens)
     var canvas:=TextureRect.new()
     canvas.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
     canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    canvas.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+    canvas.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
     canvas.texture=screen.get_texture()
     folio.shader=preload("res://shaders/folio.gdshader")
     folio.set_shader_parameter("palette",preload("res://art/inks.png"))
@@ -192,9 +202,11 @@ func _close():
     get_tree().quit()
 
 func _render_size():
-    plate.size=Vector2i(384,216) if coarse else Vector2i(576,324)
-    screen.size=plate.size if swift else plate.size*2
-    folio.set_shader_parameter("cell",Vector2.ONE/Vector2(plate.size))
+    var cell_grid:=Vector2i(384,216) if coarse else Vector2i(576,324)
+    screen.size=cell_grid if swift else cell_grid*2
+    plate.size=screen.size
+    lens.visible=not swift
+    folio.set_shader_parameter("cell",Vector2.ONE/Vector2(cell_grid))
     land.set_budget(swift)
     if initialized and mode!="play" and started:
         screen.render_target_update_mode=SubViewport.UPDATE_ONCE
