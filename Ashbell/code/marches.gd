@@ -5,6 +5,7 @@ extends "res://code/land.gd"
 const Chart=preload("res://code/strata.gd")
 const Joiner=preload("res://code/architect.gd")
 const RING:=3
+const Rock=preload("res://code/escarpment.gd")
 const Cascade=preload("res://code/cataract.gd")
 const Fronts=preload("res://code/fronts.gd")
 const FOREST:=["oak0","oak1","pine0","pine1","ash0","ash1","bramble","rock0","rock1","aspen","plum","willow","cypress"]
@@ -51,7 +52,7 @@ func create(book,word:String):
         add_child(stage);levels.append(stage)
         _buckets.append({});_emitters.append([]);lamps.append([])
     _lens()
-    plateau=Image.create_empty(241,241,false,Image.FORMAT_RH)
+    plateau=Image.create_empty(241,241,false,Image.FORMAT_RGH)
     floor_plate=ImageTexture.create_from_image(plateau)
     # Share mesh buffers, never the materials or lighting state of Veyra.
     for key in book.carvings:
@@ -108,6 +109,22 @@ func _terrain(t:Dictionary,order:PackedInt32Array) -> ArrayMesh:
     var arrays:=[]
     arrays.resize(Mesh.ARRAY_MAX)
     arrays[Mesh.ARRAY_VERTEX]=t.v
+    # Geometric lighting uses the centre of the neighbouring slopes. The
+    # contact triangle itself is NOT changed; a sunny half of one quad
+    # should not be a white shard in the middle of a whole cliff of shale.
+    if not t.has("n"):
+        var normals:=PackedVector3Array();normals.resize(t.v.size())
+        var v:PackedVector3Array=t.v
+        for j in range(49):
+            for i in range(49):
+                var k:=i+j*49
+                var west:=v[k-1].y if i else v[k].y
+                var north:=v[k-49].y if j else v[k].y
+                var east:=v[k+1].y if i<48 else v[k].y
+                var south:=v[k+49].y if j<48 else v[k].y
+                normals[k]=Vector3(west-east,4.,north-south).normalized()
+        t.n=normals
+    arrays[Mesh.ARRAY_NORMAL]=t.n
     arrays[Mesh.ARRAY_TEX_UV]=t.ink
     arrays[Mesh.ARRAY_TEX_UV2]=t.hue
     if not t.paving.is_empty():arrays[Mesh.ARRAY_COLOR]=t.paving
@@ -158,11 +175,11 @@ func _square(c:Vector2i):
     var t:Dictionary=chart.terrain(site)
     var lot:=Joiner.new(chart,site).build()
     lot.field=t
-    var height:=PackedFloat32Array();height.resize(2401)
-    for i in range(2401):height[i]=t.v[i].y
-    var im:=Image.create_from_data(49,49,false,Image.FORMAT_RF,height.to_byte_array())
-    im.convert(Image.FORMAT_RH);lot.plate=im
+    lot.grove=[];lot.beds=[]
     _spurs(lot,t)
+    _absence(lot)
+    _woods(lot)
+    lot.plate=Rock.plate(lot)
     _root(lot)
     var f:Dictionary=chart.relief.get_form(chart,c)
     if f and f.kind==chart.relief.FALL:Cascade.new().span(self,lot,f)
@@ -173,9 +190,6 @@ func _square(c:Vector2i):
     ground_node.material_override=material(24)
     ground_node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     lot.soil=ground_node
-    lot.grove=[];lot.beds=[]
-    _absence(lot)
-    _woods(lot)
     lot.nearby=_terrain(t,terrain_idx)
     lot.horizon=lot.nearby if t.shapes else _terrain(t,dist_idx)
     _sharpen(lot,_edge(c-origin))
@@ -196,6 +210,9 @@ func _reserved(lot:Dictionary,p:Vector2,r:float) -> bool:
         if e.k!="entry":continue
         if p.distance_squared_to(e.landing)<r*r:return true
     if Cascade.wet(lot.field,p,r):return true
+    for stone:Vector4 in lot.ledges:
+        if absf(p.x-stone.x)>stone.z+r:continue
+        if p.distance_squared_to(Vector2(stone.x,stone.y))<pow(stone.z+r,2.):return true
     for shelf in lot.site.coves:
         if p.distance_squared_to(shelf.p)<(r+3.54)*(r+3.54):return true
     for shaft in lot.site.shafts:
@@ -206,6 +223,7 @@ func _reserved(lot:Dictionary,p:Vector2,r:float) -> bool:
 # none permitted on a trail, in a town, in a harbour or on the tile join.
 func _spurs(lot:Dictionary,t:Dictionary):
     var site:Dictionary=lot.site
+    Rock.ribs(self,lot)
     if site.kind>=0 or site.hold or site.cell==Vector2i.UP:return
     var r:RandomNumberGenerator=chart.random(site.cell,1454)
     var key:String=["scree","mesa","serac","scree","mesa","scree","scree","mesa","serac","scree"][site.bio]
@@ -234,6 +252,7 @@ func _spurs(lot:Dictionary,t:Dictionary):
                 var delta:=tr.basis*Vector3(sin(j*TAU/3.),.0,cos(j*TAU/3.))*(2.63 if j<3 else .0)
                 var ridge:=Vector4(point.x+delta.x,point.y+delta.z,sizes[j]*bulk*(1.031 if key=="serac" else .94),.0)
                 lot.walls.append(ridge)
+                lot.tops[ridge]=tr.origin.y+h*[8.12,13.7,6.74,17.82][j]
 
 func _on_track(t:Dictionary,p:Vector2,d:float) -> bool:
     for k in range(8):
@@ -263,7 +282,8 @@ func _woods(lot:Dictionary):
     var field:Dictionary=lot.field
     var r:RandomNumberGenerator=chart.random(c,181)
     var b:int=site.bio
-    var seeds:int=[441,368,364,349,249,339,328,386,352,461][b]
+    Rock.hedges(self,lot)
+    var seeds:int=[488,381,434,374,291,378,356,426,381,517][b]
     for row in lot.stands:
         var basis:=Basis(Vector3.UP,row[4]).scaled(Vector3.ONE*row[2])
         lot.grove.append([FOREST[row[0]],Transform3D(basis,row[1]),Color(row[3]/16.,.54,0.,1.),row[2]])
@@ -604,6 +624,7 @@ func world_beat(clock:float):
     # No hidden campaign landmarks or cursed circles in an unrelated world.
     curse=.0
     var view:=camera.global_position
+    atmosphere.set_shader_parameter("parallax",Backdrop.parallax(origin,view))
     weather=Vector4.ZERO if zone and not joint else Fronts.sample(chart,origin,Vector2(view.x,view.z),clock,time_of_day)
     dust_mat.set_shader_parameter("weather",weather)
     dust_mat.set_shader_parameter("elapsed",floorf(clock*16.)/16.)

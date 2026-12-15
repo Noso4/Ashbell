@@ -2,6 +2,7 @@ extends Node3D
 ## Loads native, indexed Godot meshes. Spatial cells keep off-screen flowers out of the draw list.
 const GROUND = preload("res://shaders/world.gdshader")
 const HALO = preload("res://shaders/halo.gdshader")
+const Backdrop=preload("res://code/horizon.gd")
 const HEAVEN = preload("res://shaders/sky.gdshader")
 var floor_plate:ImageTexture
 var frontier:=false
@@ -116,6 +117,7 @@ func _lens():
     camera.far=490.
     var env:=Environment.new()
     atmosphere.shader=HEAVEN
+    atmosphere.set_shader_parameter("ridges",Backdrop.paint(get("chart").key if frontier else 1563228))
     atmosphere.set_shader_parameter("heavens",preload("res://art/heavens.png"))
     atmosphere.set_shader_parameter("storm",preload("res://art/storm.png"))
     atmosphere.set_shader_parameter("zenith",preload("res://art/zenith.png"))
