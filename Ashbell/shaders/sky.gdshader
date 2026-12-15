@@ -8,6 +8,7 @@ uniform sampler2D zenith : filter_nearest,repeat_disable;
 uniform sampler2D storm : source_color,filter_nearest,repeat_disable;
 uniform vec4 cycle;
 uniform float sunset;
+uniform vec4 weather;
 
 float noise2(vec2 p){
     vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -88,6 +89,12 @@ void sky(){
     eclipse=mix(eclipse,canopy,crown);
     if(r<.093)eclipse=r<.085?vec3(.041,.026,.098):vec3(1.,.684,.283);
     eclipse+=max(.0,.214-r)*vec3(.85,.184,.071);
+    float rain_cloud=clamp(.233+.461*c+.23*silk+.232*(1.-roof),.0,1.);
+    vec3 wet=mix(vec3(.193,.246,.36),vec3(.661,.738,.799),rain_cloud);
+    wet+=vec3(.1,.111,.127)*weather.y;
+    wet=mix(wet,mix(vec3(.314,.211,.297),vec3(1.,.677,.32),rain_cloud),weather.z*.931);
+    wet*=mix(vec3(1.),vec3(.25,.29,.44),night);
+    color=mix(color,wet,weather.w*(.61+.29*rain_cloud));
     color=mix(color,eclipse,veil);
     if(cycle.w>.5)color=vec3(.024,.016,.057);
     COLOR=color;

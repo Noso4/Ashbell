@@ -5,11 +5,12 @@ extends "res://code/land.gd"
 const Chart=preload("res://code/strata.gd")
 const Joiner=preload("res://code/architect.gd")
 const RING:=3
+const Fronts=preload("res://code/fronts.gd")
 const FOREST:=["oak0","oak1","pine0","pine1","ash0","ash1","bramble","rock0","rock1","aspen","plum","willow","cypress"]
 const BOLE:=[.562,.562,.335,.335,.562,.562,.0,.0,.0,.284,.415,.492,.487]
 const FLOWERS:=["grass0","grass1","grass2","grass3","bloom0","bloom1","bloom2","bloom3","bloom4","wheat"]
-const PIGMENTS:=[[0,1,2,3],[4,5,6,7],[1,2,6,7],[0,1,2,8],[3,4,6,7],[5,7,8,9]]
-const WOODS:=[[0,1,10,12,2,3,9,10],[0,11,4,11,1,12],[2,3,2,3,9,12,4],[4,5,10,1,9,12,10],[4,5,4,12,9],[1,4,5,0,4,9,11]]
+const PIGMENTS:=[[0,1,2,3],[4,5,6,7],[1,2,6,7],[0,1,2,8],[3,4,6,7],[5,7,8,9],[2,6,8,11],[3,10,12,15],[1,6,9,13],[1,2,6,14]]
+const WOODS:=[[0,1,10,12,2,3,9,10],[0,11,4,11,1,12],[2,3,2,3,9,12,4],[4,5,10,1,9,12,10],[4,5,4,12,9],[1,4,5,0,4,9,11],[10,9,9,0,1,10,12],[10,10,10,11,0,10,9],[11,11,9,5,4,10],[2,3,12,12,9,2,3,11]]
 var chart
 var origin:=Vector2i.ZERO
 var chunks:Dictionary={}
@@ -171,16 +172,29 @@ func _sharpen(lot:Dictionary,edge:int):
     elif edge>2 and lot.sod!=null:
         lot.sod.queue_free();lot.sod=null;lot.progress=0;lot.beds.clear()
 
+# Keep real paths to every lintel and enough dry space behind a corner
+# stair. Paint alone cannot reserve a viaduct's end posts or the apron of
+# a non-central court. Leave space for a body to turn around the entrance.
+func _reserved(lot:Dictionary,p:Vector2,r:float) -> bool:
+    for e in lot.items:
+        if e.k!="entry":continue
+        if p.distance_squared_to(e.landing)<r*r:return true
+    for shelf in lot.site.coves:
+        if p.distance_squared_to(shelf.p)<(r+3.54)*(r+3.54):return true
+    for shaft in lot.site.shafts:
+        if p.distance_squared_to(shaft.p)<(r+3.13)*(r+3.13):return true
+    return false
+
 # Rock shelves in the high country. Four separate attempts per summit;
 # none permitted on a trail, in a town, in a harbour or on the tile join.
 func _spurs(lot:Dictionary,t:Dictionary):
     var site:Dictionary=lot.site
     if site.kind==5:return
     var r:RandomNumberGenerator=chart.random(site.cell,1454)
-    var key:String=["scree","mesa","serac","scree","mesa","scree"][site.bio]
+    var key:String=["scree","mesa","serac","scree","mesa","scree","scree","mesa","serac","scree"][site.bio]
     for x in [-1,1]:
         for z in [-1,1]:
-            if r.randi()%5==0:continue
+            if r.randi()%7> (4 if site.bio in [2,4,5,8,9] else 2):continue
             var best:=10. if site.bio in [2,4,5] else 19.
             var point:=Vector2.ZERO
             for pick in range(4):
@@ -192,16 +206,27 @@ func _spurs(lot:Dictionary,t:Dictionary):
                 best=h;point=p
             if point==Vector2.ZERO:continue
             var bulk:=r.randf_range(.71,1.42)
-            var h:=r.randf_range(.64,1.62)
+            if _reserved(lot,point,1.78+4.52*bulk):continue
+            var h:=r.randf_range(.57,1.35)
             var tr:=Transform3D(Basis(Vector3.UP,r.randf_range(.0,TAU)).scaled(Vector3(bulk,h,bulk)),Vector3(point.x,best-1.61,point.y))
             lot.parts.get_or_add(key,[]).append(tr)
-            lot.walls.append(Vector4(point.x,point.y,3.61*bulk,.0))
+            # Fit each stone lobe separately. One cylinder on the centre
+            # both missed the outcrops and walled off the gaps between them.
+            var sizes:=[1.58,1.72,1.74,3.1]
+            for j in range(4):
+                var delta:=tr.basis*Vector3(sin(j*TAU/3.),.0,cos(j*TAU/3.))*(2.63 if j<3 else .0)
+                var ridge:=Vector4(point.x+delta.x,point.y+delta.z,sizes[j]*bulk*(1.031 if key=="serac" else .94),.0)
+                lot.walls.append(ridge)
 
 func _woods(lot:Dictionary):
     var site:Dictionary=lot.site
     var r:RandomNumberGenerator=chart.random(site.cell,181)
     var b:int=site.bio
-    var tries:int=[152,99,107,76,39,61][b]
+    var tries:int=[162,99,117,84,46,71,113,153,85,196][b]
+    if not chart.heritage:tries=roundi(tries*r.randf_range(.69,1.38))
+    for row in lot.get("stands",[]):
+        var basis:=Basis(Vector3.UP,row[4]).scaled(Vector3.ONE*row[2])
+        lot.grove.append([FOREST[row[0]],Transform3D(basis,row[1]),Color(row[3]/16.,.54,0.,1.),row[2]])
     for j in range(tries+68):
         var p:=Vector2(r.randf_range(-46.8,46.8),r.randf_range(-46.8,46.8))
         var a:=p-Vector2(site.p)
@@ -209,7 +234,8 @@ func _woods(lot:Dictionary):
         if site.cell==Vector2i.ZERO and absf(p.x)<10.7:continue
         if site.cell==Vector2i.UP and p.y>13. and absf(p.x-site.p.x*.63)<9.4:continue
         if site.kind==5 and a.y>12. and a.x> -16. and a.x< -1.:continue
-        if site.kind==7 and absf(a.y)<3.48:continue
+        if site.kind==7 and absf(a.y)<6.74 and absf(a.x)<32.:continue
+        if _reserved(lot,p,2.197):continue
         var h:=Chart.sample(lot.field,p)
         var stone:=j>=tries+37
         var shrub:=j>=tries and not stone
@@ -230,10 +256,10 @@ func _woods(lot:Dictionary):
             if age<.39:size*=.478+.761*age
             if id==10:
                 size=minf(size,1.014)
-                pigment=[8,10,12,10,3,15][b] if age<.54 else [2,8,11,2,11,1][b]
-            if id==9:pigment=[11,13,13,2,2,15][b]
-            if id==11:pigment=[1,11,13,2,2,15][b]
-            if id==12:pigment=[1,1,14,3,3,15][b]
+                pigment=[8,10,12,10,3,15,8,10,12,2][b] if age<.54 else [2,8,11,2,11,1,11,15,13,6][b]
+            if id==9:pigment=[11,13,13,2,2,15,2,10,13,14][b]
+            if id==11:pigment=[1,11,13,2,2,15,11,10,6,6][b]
+            if id==12:pigment=[1,1,14,3,3,15,11,12,13,1][b]
             if b==2 and id in [2,3] and age<.42:pigment=13
         var aspect:=Vector3.ONE if stone or shrub else Vector3(1.,1.029+.207*sin(p.x*.521),1.)
         var tr:=Transform3D(Basis(Vector3.UP,angle).scaled(aspect*size),Vector3(p.x,h-(.11 if stone or shrub else .24),p.y))
@@ -251,7 +277,7 @@ func _meadow(lot:Dictionary,strip:=-1):
     var root:Node3D=lot.sod
     var bio:int=lot.site.bio
     var field:Dictionary=lot.field
-    var scale_factor:float=[1.,.86,.31,.93,.47,.74][bio]
+    var scale_factor:float=[1.,.86,.31,.93,.47,.74,1.16,.98,.67,.81][bio]
     # Sixteen-metre frustum bins; no grass impostors at any distance.
     for j in range(6):
         if (strip>=0 and j!=strip) or j<lot.progress:continue
@@ -271,8 +297,8 @@ func _meadow(lot:Dictionary,strip:=-1):
                 var a:=r.randf_range(.0,TAU)
                 var pt:=Vector3(p.x,y,p.y)
                 if k<48:
-                    var n:int=[0,3,1,1,2,2][bio]
-                    if r.randf()<.28:n=4+r.randi()%5
+                    var n:int=[0,3,1,1,2,2,3,0,1,2][bio]
+                    if r.randf()<(.54 if bio in [6,7] else .278):n=4+r.randi()%5
                     if lot.site.kind==9 and absf(d.x)>9.:n=9
                     var v:=r.randf_range(.19,.59) if n<9 else r.randf_range(.7,1.13)
                     lot.beds.append([FLOWERS[n],Transform3D(Basis(Vector3.UP,a).scaled(Vector3.ONE*v),pt)])
@@ -282,7 +308,7 @@ func _meadow(lot:Dictionary,strip:=-1):
                     if absf(sx)+absf(sz)>1.28:continue
                     var width:=r.randf_range(.29,.917)
                     var h:=r.randf_range(.28,.582)
-                    var variant:float=[1,3,2,5,4,4][bio]
+                    var variant:float=[1,3,2,5,4,4,3,4,5,2][bio]
                     pt.y-=.068
                     sprouts.append([Transform3D(Basis(Vector3.UP,a).scaled(Vector3(width,h,width)),pt),Color((variant*8.+r.randi()%8)/64.,grime.y,sx+.5,sz+.5)])
             if not sprouts:continue
@@ -402,6 +428,9 @@ func clear_hall():
 func world_beat(clock:float):
     # No hidden campaign landmarks or cursed circles in an unrelated world.
     curse=.0
+    weather=Vector4.ZERO if zone else Fronts.sample(chart,origin,Vector2(camera.position.x,camera.position.z),clock,time_of_day)
+    dust_mat.set_shader_parameter("weather",weather)
+    dust_mat.set_shader_parameter("elapsed",floorf(clock*16.)/16.)
     if zone==0 and not bright_sky:
         for lot in homes:
             if lot.site.kind!=6:continue

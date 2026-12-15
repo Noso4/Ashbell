@@ -20,6 +20,7 @@ uniform sampler2D torches : filter_nearest,repeat_disable; // local light lists
 uniform sampler2D wash : filter_nearest_mipmap,repeat_enable;
 uniform vec4 motes[3];
 uniform vec4 wake;
+uniform vec4 weather; // rain, snow, dry wind, clouds
 
 varying vec3 world;
 varying float spread;
@@ -234,7 +235,7 @@ void fragment(){
     float detail=smoothstep(5.,34.,dist);
     float speckle=seed(floor(dyed.xz*vec2(5.,8.)));
     if(mode==24){
-        // Six climate signatures, continuously interpolated across borders.
+        // Ten climate signatures, continuously interpolated across borders.
         // Make the facets of a snowfield, the track and the cuts in a cliff
         // out of the same strokes. Noise belongs to the land, not the eye.
         vec2 pt=(floor(dyed.xz*vec2(8.,11.))+.5)/vec2(8.,11.);
@@ -255,6 +256,15 @@ void fragment(){
         turf=mix(turf,vec3(.13,.399,.355),bog);
         turf=mix(turf,vec3(.443,.224,.389),dusk);
         turf=mix(turf,vec3(.732,.417,.268),salt);
+        // Chalk shelves, plum orchards, honey grass and dark fir duff.
+        float fir=1.-smoothstep(.064,.221,distance(climate,vec2(.027,.693)));
+        float orchard=1.-smoothstep(.049,.221,distance(climate,vec2(.845,.519)));
+        float chalk=1.-smoothstep(.065,.197,distance(climate,vec2(.078,.411)));
+        float honey=1.-smoothstep(.069,.284,distance(climate,vec2(.41,.956)));
+        turf=mix(turf,mix(vec3(.078,.18,.189),vec3(.113,.419,.307),stroke),fir);
+        turf=mix(turf,mix(vec3(.242,.329,.222),vec3(.714,.419,.438),smoothstep(.476,.698,stroke)),orchard);
+        turf=mix(turf,vec3(.542,.707,.573),chalk);
+        turf=mix(turf,vec3(.857,.663,.196),honey*(.671+.296*stroke));
         turf=mix(turf,vec3(.722,.843,.878),snow);
         vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
         normal*=dot(normal,-d)<0.?-1.:1.;
@@ -264,6 +274,7 @@ void fragment(){
         float stria=textureLod(brush,face*vec2(.04,.082),1.67).b;
         vec3 cliff=mix(vec3(.153,.184,.296),vec3(.563,.551,.553),shade);
         cliff=mix(cliff,mix(vec3(.274,.152,.235),vec3(.692,.327,.174),shade),salt);
+        cliff=mix(cliff,mix(vec3(.311,.439,.56),vec3(.812,.837,.729),shade),chalk);
         if(stria>.643)cliff*=vec3(1.071,1.118,1.11);
         if(stria<.412)cliff*=.779;
         float crest=1.-smoothstep(.41+.166*stria,.789+.118*stria,slope);
@@ -524,6 +535,8 @@ void fragment(){
     vec3 amb=mix(vec3(1.026,1.001,1.026),vec3(1.188,.764,.676),shine.w*.94);
     amb=mix(amb,vec3(.255,.408,.738),night);
     amb=mix(amb,vec3(.624,.454,.533),.91*gloom);
+    amb*=mix(vec3(1.),vec3(.656,.751,.879),weather.w*(1.-night*.64));
+    amb*=vec3(1.,1.,1.)+weather.z*vec3(.46,-.079,-.34)+weather.y*vec3(.191,.22,.12);
     if(room>.5){
         amb=vec3(.206,.211,.414);
         if(room>1.5&&room<2.5)amb=vec3(.49,.408,.501);
@@ -599,6 +612,12 @@ void fragment(){
         float wet=step(.627,inlay.g+.27*inlay.b);
         color+=wet*(lux*.061+bounce*inlay.r*.77)*(room>.5?.74:night*(1.-smoothstep(26.,50.,dist)));
     }
+    if(weather.x>.001 && mode==24){
+        // Wet flagstones use a world-locked mask, never an eye-distance LOD.
+        float damp=smoothstep(.42,.71,textureLod(wash,dyed.xz*.121,1.21).g);
+        color*=1.-weather.x*(.11+.15*damp);
+        color+=weather.x*damp*(.091*lux+vec3(.043,.052,.097)*(1.-.53*night));
+    }
     color=mix(color,max(color,base.rgb*1.09),emit);
     vec3 haze=mix(vec3(.519,.744,.824),vec3(.156,.23,.474),night);
     haze=mix(haze,vec3(.76,.498,.525),shine.w*.792);
@@ -627,6 +646,10 @@ void fragment(){
         if(room>4.5)haze=vec3(.175,.102,.167);
         amount=.61*smoothstep(7.,61.,dist);
     }
+    float cover=weather.w*(1.-gloom*.74);
+    haze=mix(haze,mix(vec3(.571,.655,.76),vec3(.147,.187,.291),night),.54*cover);
+    haze=mix(haze,mix(vec3(.984,.641,.37),vec3(.316,.176,.239),night),weather.z*.91);
+    amount+=smoothstep(18.,164.,dist)*(.097*cover+.123*weather.z+.093*weather.y);
     amount=min(.89,amount);
     color=mix(color,haze,amount*(1.-.78*emit));
     if(dist>3.&&room!=2.&&room<5.){

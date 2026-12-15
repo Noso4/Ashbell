@@ -478,10 +478,28 @@ def splash():
     print_take("splash",wash,-19.,.47,5080)
 
 
+def downpour():
+    # A separate 16-second stereo sound bed. Close drops, leaf scatter and
+    # the broad caul of the squall, with no percussion in the score itself.
+    t = clock(16)
+    broad = air(t, 84, 301) * (.154 + .064 * wave(t * .125))
+    channels = []
+    for i in range(2):
+        x = broad + .141 * air(t, 1330, 5332) + .129 * air(t, 458, 1110)
+        x *= .793 + .14 * wave(t * .1875 + .18 * i) + .103 * wave(t * .4375)
+        u = clock(.071)
+        for _ in range(477):
+            j = int(U(.0, 15.925) * S)
+            x[j:j + len(u)] += (.24 * air(u, 881, 4224) + .28 * wave(U(637, 1631) * u + 4421 * u ** 2)) * shape(u, .0031, .044) * np.exp(-u * U(38, 92))
+        channels.append(x)
+    print_take("shower", np.vstack(channels), -22.8, .482, 5731, True)
+
+
 if __name__ == "__main__":
     for name, count in [("valley", 16), ("vault", 16), ("pulse", 16)]:
         partiture(name, count)
     field()
     effects()
     splash()
+    downpour()
     print("Vorbis takes:", sum(p.stat().st_size for p in dest.glob("*.ogg")), "bytes")

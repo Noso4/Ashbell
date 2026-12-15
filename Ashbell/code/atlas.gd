@@ -85,13 +85,13 @@ func _prepare(data:Dictionary):
     under=data.get("under","");home=data.get("home","home")
     last_site="";last_step=""
     var hero:Dictionary=data.get("hero",{})
-    g.elapsed=hero.get("elapsed",.0);g.clock=g.elapsed
+    g.elapsed=hero.get("elapsed",.0);g.clock=hero.get("clock",g.elapsed)
     g.ash=int(hero.get("ash",4));g.relics=int(hero.get("relics",0));g.power=int(hero.get("power",0))
     g.vials=int(hero.get("vials",4));g.hp=hero.get("hp",100.);g.mana=hero.get("mana",100.)
     g.lamp=hero.get("lamp",false);g.low=hero.get("low",false)
     g.tracking=hero.get("tracking","");g.has_mark=not g.tracking.is_empty()
     var track:Array=hero.get("waypoint",[0.,0.]);g.waypoint=Vector2(track[0],track[1])
-    var morning:float=[8.21,16.62,7.15,6.26,16.87,17.56][w.chart.biome(Vector2i.ZERO)]
+    var morning:float=[8.21,16.62,7.15,6.26,16.87,17.56,9.4,8.21,15.32,7.15][w.chart.biome(Vector2i.ZERO)]
     w.time_of_day=hero.get("time",morning+float(w.chart.key%33)*.009)
     w.bright_sky=g.flags.has("morning_star");w.ebon_sky=g.flags.has("pale_moon")
     g.bag.restore(hero.get("bag",{}))
@@ -148,7 +148,7 @@ func _remember(a:Dictionary):
 
 func store() -> bool:
     for a in g.names.cast.values():_remember(a)
-    var hero:={"hp":g.hp,"mana":g.mana,"lamp":g.lamp,"vials":g.vials,"elapsed":g.elapsed,"time":w.time_of_day,"bag":g.bag.state(),"power":g.power,"relics":g.relics,"ash":g.ash,"low":g.low,"waypoint":[g.waypoint.x,g.waypoint.y],"tracking":g.tracking if g.has_mark else ""}
+    var hero:={"clock":g.clock,"hp":g.hp,"mana":g.mana,"lamp":g.lamp,"vials":g.vials,"elapsed":g.elapsed,"time":w.time_of_day,"bag":g.bag.state(),"power":g.power,"relics":g.relics,"ash":g.ash,"low":g.low,"waypoint":[g.waypoint.x,g.waypoint.y],"tracking":g.tracking if g.has_mark else ""}
     return g.book.write({"survey":6 if w.chart.heritage else 7,"room_title":w.hall.get("title",""),"dropped":left_behind,"address":Chart.address(w.origin),"here":[g.pos.x,g.pos.y,g.yaw,g.pitch],"under":under,"exit":[outside.x,outside.y],"hero":hero,"home":home,"flags":g.flags,"watch":g.watch.state(),"living":g.life.state(),"scars":scars,"opened":opened,"walked":walked,"tents":tents,"camp_serial":camp_serial,"places":places,"chapters":chapters,"loss":loss_count,"halls":halls})
 
 func _shift(c:Vector2i) -> Vector3:

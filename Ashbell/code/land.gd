@@ -5,6 +5,7 @@ const HALO = preload("res://shaders/halo.gdshader")
 const HEAVEN = preload("res://shaders/sky.gdshader")
 var floor_plate:ImageTexture
 var frontier:=false
+var weather:=Vector4.ZERO
 var realm:=Vector3.ZERO
 const TILES = preload("res://art/tiles.png")
 const FIELD = preload("res://art/field.png")
@@ -911,10 +912,12 @@ func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.)
         if key!=14 and key!=15:mat.set_shader_parameter("shine",tint)
         if key==3:mat.set_shader_parameter("wake",wake)
         if key!=14 and key!=15:
+            if frontier:mat.set_shader_parameter("weather",weather)
             mat.set_shader_parameter("torches",light_page)
             mat.set_shader_parameter("motes",flare_sources)
     atmosphere.set_shader_parameter("cycle",light_cycle)
     atmosphere.set_shader_parameter("sunset",tint.w)
+    if frontier:atmosphere.set_shader_parameter("weather",weather)
 
 var dust_mat:=ShaderMaterial.new()
 var crows:Array[MeshInstance3D]=[]
@@ -934,6 +937,8 @@ func add_details():
         var aux:=PackedVector2Array()
         var sparks:=[]
         for j in range(164):sparks.append([Vector3(rng.randf()*22.,rng.randf()*9.,rng.randf()*22.),0.])
+        if frontier and i==0:
+            for j in range(2356):sparks.append([Vector3(rng.randf()*24.,rng.randf()*11.,rng.randf()*24.),2.])
         for src in _emitters[i]:
             if src.w<0.0:continue
             for j in range(5):sparks.append([Vector3(src.x+rng.randf_range(-.17,.17),src.y+.18,src.z+rng.randf_range(-.15,.15)),1.])

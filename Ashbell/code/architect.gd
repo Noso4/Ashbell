@@ -2,6 +2,7 @@ extends RefCounted
 ## Describe the settlement independently from the order the game streams
 ## it. All output is local: a lot may move under the floating origin without
 ## changing its plan, its citizens' identities or its already opened chests.
+const Byways=preload("res://code/byways.gd")
 const Crypt=preload("res://code/catacombs.gd")
 const Housing=preload("res://code/tenements.gd")
 const Chart=preload("res://code/strata.gd")
@@ -38,7 +39,7 @@ func _init(geography,plot:Dictionary,room:bool=false,door:Dictionary={}):
     dress=s.style
     # Dressing a facade must not shuffle residents, rewards or passages.
     detail=chart.random(s.cell,(1491 if room else 1490)+number*942)
-    plan={"site":s,"parts":{},"items":[],"lamps":[],"people":[],"foes":[],"walls":[],"tops":{},"wicks":[],"spins":[],"area":1 if room else 0,"id":code,"rooms":[],"title":PLACES.get(s.kind,s.title),"links":{},"wings":[],"exits":[],"entrance":Vector2.ZERO,"depth":0,"landing":Vector2.ZERO}
+    plan={"site":s,"parts":{},"items":[],"lamps":[],"people":[],"foes":[],"walls":[],"tops":{},"wicks":[],"spins":[],"area":1 if room else 0,"id":code,"stands":[],"rooms":[],"title":PLACES.get(s.kind,s.title),"links":{},"wings":[],"exits":[],"entrance":Vector2.ZERO,"depth":0,"landing":Vector2.ZERO}
 
 func dice(n:int) -> int:return r.randi()%n
 func one(options:Array):return options[dice(options.size())]
@@ -132,7 +133,9 @@ func pack(x:float,z:float,scale:=1.,turn:=.0,model:="cask",y:=.0):
 func finish() -> Dictionary:
     if not inside:
         Housing.entrances(self)
+        Byways.bearing(self)
         Crypt.surface(self)
+        Byways.outskirts(self)
     plan.items.append_array(freight)
     return plan
 
@@ -328,6 +331,8 @@ func citadel():
             wall(a*18.78,9.26-j*9.5,.764,4.84)
         add("window",4.91*a,-.57,5.19,.89)
         add("pillar",6.77*a,-.27,.0,1.,0.,Vector3(1.39,3.23,1.39))
+        wall(6.77*a,-.27,.733)
+        wall(2.97*a,16.5,.546,.995)
         post(2.49*a,12.38)
         torch(3.7*a,2.14)
         add("obelisk",2.63*a,19.14,.0,1.21)
@@ -542,7 +547,9 @@ func build() -> Dictionary:
         else:crypt()
         return finish()
     match int(s.kind):
-        0:settlement()
+        0:
+            if not s.heritage and s.layout in [1,3,4]:Byways.street(self)
+            else:settlement()
         1:citadel()
         2:abbey()
         3:starhouse()
@@ -564,9 +571,11 @@ func build() -> Dictionary:
             else:
                 add("rune",-3.6,.0,.0,1.21)
                 light(-3.6,.0,2.,-7.32)
+                wall(-3.6,.0,.513)
                 hostile(1.51,-4.03,"moth")
                 chest(-2.16,.67)
         9:mill()
+        11,12,13,14,15,16,17:Byways.hamlet(self)
     if s.kind!=8:
         item("herb","Собрать звездоцвет",2.83,s.pad-1.,"balsam",.83)
         if dice(2):item("herb","Собрать звездоцвет",-2.63,-s.pad+1.,"balsam",.91)
@@ -645,6 +654,23 @@ func tavern():
     person(-2.68,4.62,-2.19,.44,"рудокоп")
     item("haven","Передохнуть у огня",-3.71,d-2.19,"",1.)
     if s.kind==5:chest(w-1.53,-.47)
+    if not s.heritage:
+        var style:=detail.randi()%4
+        add("kilim"+str(dress%3),.0,d*.49,.0,1.18)
+        for j in [-1,1]:
+            var t:float=j*(w-1.56)
+            if style==0 or (style==1 and j>0):
+                add("cot"+str(dress%3),t,d-2.45,.0,.831,PI)
+                rail(t,d-2.45,.578,1.05,.61)
+            elif style==2:
+                add("loom",t,d-1.16,.0,.939,PI);wall(t,d-1.16,.863,.322)
+            else:
+                add("bench",t,d-1.49,.0,1.,PI);rail(t,d-1.49,.96,.31,.56)
+        if style in [1,2]:
+            for j in [-1,1]:
+                add("pillar",j*2.71,.0,.0,1.,.0,Vector3(.817,.984,.817))
+                wall(j*2.71,.0,.363)
+        else:add("festoons",.0,d-2.77,1.81,.841)
 
 # A random spanning tree guarantees access. Extra edges make loops. The
 # most distant chamber is found *after* adding those edges, not guessed by

@@ -13,19 +13,33 @@ func run():
     g.testing = true
     root.add_child(g)
     g.set_process(false)
-    g.begin(false)
+    var street := 'street' in opts
+    if street:
+        g.book.staged=false;g.book.no_disk=true
+        g.book.create('Мостовая','Равенна')
+    else:g.begin(false)
     await process_frame
     var w = g.land
     var cam: Camera3D = w.camera
+    var road: MeshInstance3D
+    var origin := Vector3(0, 8, 96)
+    if street:
+        # Use the actual artist's floor and shader, terrain normals and
+        # clustered lights of a seeded town, not a synthetic test texture.
+        origin = Vector3(.0, w.ground(Vector2(.0,9.)), 9.)
+        road=w.chunks[w.origin].soil
+        road.reparent(w,true)
+        w.world_beat(5.0)
+    else:
+        road = MeshInstance3D.new()
+        var slab := PlaneMesh.new()
+        slab.size = Vector2(32, 32)
+        road.mesh = slab
+        road.material_override = w.material(0)
+        w.add_child(road)
+        road.position = origin
     w.levels[0].hide()
-    var mat: ShaderMaterial = w.material(0)
-    var road := MeshInstance3D.new()
-    var slab := PlaneMesh.new()
-    slab.size = Vector2(32, 32)
-    road.mesh = slab
-    road.material_override = mat
-    w.add_child(road)
-    road.position = Vector3(0, 8, 96)
+    var mat: ShaderMaterial = road.material_override
     w.time_of_day = 11.0
     cam.projection = Camera3D.PROJECTION_ORTHOGONAL
     cam.size = 13.5
@@ -34,7 +48,7 @@ func run():
     for on in [false, true]:
         var old: Image
         for i in 2:
-            cam.position = road.position + Vector3(-0.75+1.5*i, 1.625, 0)
+            cam.position = origin + Vector3(-0.75+1.5*i, 1.625, 0)
             w.atmosphere_update(5.0)
             mat.set_shader_parameter('shine', Vector4(1.0 if on else 0.0, 0, 0, 0))
             for j in 2:

@@ -85,6 +85,47 @@ func gate_room(id:int) -> Vector2i:
         if item.gate==id:return item.cell
     return Vector2i(-100,-100)
 
+# Use actual E, cast, and gust paths; unloading a street must neither rebuild
+# the collision nor roll its rewards again. No calls to smash() in this case.
+func street():
+    var ids:=[]
+    var stock:={}
+    var shapes:=[]
+    for key in [KEY_E,KEY_Z,KEY_R]:
+        g.combat.cancel();g.watch.clear_record();g.mana=99.
+        var target:Dictionary={}
+        for e in g.houses.crates:
+            if e.site.cell!=Vector2i.ZERO or not e.active:continue
+            for j in range(12):
+                var p:Vector2=e.xy+Vector2.DOWN.rotated(j*PI/6.)*1.81
+                if not w.valid(p):continue
+                face(e,p)
+                # A bolt, unlike a reaching hand, can strike a neighbouring crate first.
+                if key==KEY_Z and not w.can_see(p,e.xy):continue
+                if g.prompt.get('id','')!=e.id or not w.trace(w.camera.position,e.spot+Vector3.UP*e.height*.64,.89):continue
+                target=e;break
+            if target:break
+        expect(not target.is_empty(),'physical cargo on street')
+        if not target:continue
+        var hull:=Vector4(target.xy.x,target.xy.y,target.radius,target.depth)
+        expect(w.caps.has(hull) and target.node.visible,'solid cargo '+target.id)
+        ids.append(target.id);shapes.append(hull)
+        g.play_action(key)
+        if key==KEY_Z:
+            for n in range(8):g.combat._update_orbs(.013)
+        expect(g.flags.has(target.id) and not target.active and not target.node.visible and not w.caps.has(hull),'key '+OS.get_keycode_string(key)+' '+target.id)
+    g.combat.cancel();g.watch.clear_record()
+    for n in range(13,19):stock[n]=g.bag.quantity(n)
+    a._slide(Vector2i(4,-4))
+    expect(ids.all(func(id):return not g.entity_by_id.has(id)),'street unloaded')
+    await process_frame
+    a._slide(Vector2i.ZERO)
+    expect(ids.all(func(id):return not g.entity_by_id[id].active and not g.entity_by_id[id].node.visible),'street stays broken')
+    expect(shapes.all(func(box):return not w.caps.has(box)),'no ghost cargo')
+    expect(stock.keys().all(func(n):return stock[n]==g.bag.quantity(n)),'no second reward')
+    print('Broken via E, Z, R: ',ids)
+    await process_frame
+
 func break_room():
     var house:Dictionary=g.entity_by_id[first_house]
     a.cross(house)
@@ -108,6 +149,7 @@ func restart():
     for e in g.entities:
         if e.k=='entry' and row==e.site.id+':'+e.get('room',''):pair=e;break
     expect(pair and g.pos.distance_to(pair.landing)<.1,'door after reboot')
+    expect(g.houses.crates.filter(func(e):return e.site.cell==Vector2i.ZERO and not e.active and not e.node.visible).size()>=3,'street after reboot')
 
 func run():
     if OS.get_environment('ASHBELL_SAVE_QA')!='1' or not 'ashbell-test' in OS.get_user_data_dir():quit(2);return
@@ -130,6 +172,7 @@ func run():
         a._slide(Vector2i.ZERO)
         expect(doors>=7 and stairs>=18 and inventory.size()>3,'different premises and through ways')
         print('Door pairs: ',tested,'; homes ',doors,'; distributed dungeon gates ',stairs,'; occupations ',inventory.size())
+        await street()
         if first_house:break_room()
         else:expect(false,'no home')
     root.remove_child(g);g.free()

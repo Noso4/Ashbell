@@ -1,0 +1,92 @@
+extends SceneTree
+## A door is first laid out by the architect. Then the slopes, trees,
+## scree and freight are added. Survey the *final* site, at player height.
+const Chart=preload('res://code/strata.gd')
+const World=preload('res://code/marches.gd')
+const House=preload('res://code/architect.gd')
+const Flats=preload('res://code/tenements.gd')
+const Air=preload('res://code/fronts.gd')
+const SEEDS:=['Равенна','Иней','клен','Пролив']
+var checks:=0
+var errors:=0
+var gates:=0
+var occupied:=0
+var weathers:={}
+var trades:={}
+var alongside:={}
+var regions:={}
+var passes:={}
+var world
+func expect(ok:bool,why:String):
+    checks+=1
+    if ok:return
+    if errors<11:print('FAIL ',why)
+    errors+=1
+
+func _init():
+    world=World.new()
+    for word in SEEDS:
+        for old in [true,false]:
+            var chart:=Chart.new(word,old)
+            world.chart=chart
+            for j in range(-3,3):
+                for i in range(-3,3):
+                    var cell:=Vector2i(i,j)
+                    plot(chart,cell)
+                    climate(chart,cell)
+            climate(chart,Vector2i(-72132125,72406167))
+            climate(chart,Vector2i(77212711,-95458855))
+            var centre:=chart.site(Vector2i.ZERO)
+            var road:=House.new(chart,centre);road.build()
+            var free:=true
+            for k in range(110):
+                if not Flats.clear_at(road,Vector2(.0,18.38-.399*k),.31):free=false
+            expect(free,'starting street '+word)
+    expect(passes.size()==3 and alongside.size()==8 and regions.size()==10,'roads, byways and climates')
+    expect(trades.size()==Flats.SHOPS.size() and occupied>380 and gates>800,'all occupations')
+    expect(['Ясно','Снег','Дождь','Ливень','Метель','Пыльная буря'].all(func(title):return weathers.has(title)),'fronts '+str(weathers))
+    print('Uplands: ',gates,' clear entries, ',occupied,' leases, ',trades.size(),' trades, ',weathers.size(),' weather descriptions')
+    world.camera.free();world.free()
+    print('COUNTRYSIDE: ',checks-errors,' / ',checks,'  errors: ',errors)
+    quit(1 if errors else 0)
+
+func plot(chart,c:Vector2i):
+    var s:Dictionary=chart.site(c)
+    var lot:=House.new(chart,s)
+    var a:=lot.build()
+    a.field=chart.terrain(s);a.grove=[]
+    world._spurs(a,a.field);world._woods(a)
+    var clear:=true;var housed:=true;var flat:=true
+    var n:=0;var marker:String=s.title+' '+s.id
+    for side in s.coves:alongside[side.scene]=true
+    for item in a.items:
+        if item.k!='entry':continue
+        var y:=Chart.sample(a.field,item.landing)
+        if absf(y-item.spot.y)>.24 or y<.5:flat=false
+        if not Flats.clear_at(lot,item.landing,.31):clear=false
+        gates+=1
+        if item.has('room'):
+            n+=1;occupied+=1
+            var house:=House.new(chart,s,true,item)
+            var inner:=house.build()
+            if not inner.people or inner.title!=item.target or not Flats.clear_at(house,inner.landing,.31):housed=false
+            trades[inner.trade]=true
+    expect(housed and n==a.addresses and a.wings.is_empty(),'dwellings '+marker)
+    expect(clear and flat,'terrain and obstacles '+marker)
+
+func climate(chart,c:Vector2i):
+    regions[chart.biome(c)]=true
+    var passable:=true;var stable:=true
+    for j in range(4):
+        var d:Vector2i=Chart.CARDINAL[j]
+        var type:int=chart.trail(c,j)
+        passes[type]=true
+        if chart.trail(c+d,(j+2)%4)!=type:passable=false
+        for t in [14.25,91.75,160.5,281.5,353.75]:
+            var p:=Vector2(d)*52.+Vector2(5.,-3.)
+            var a:=Air.sample(chart,c,p,t,16.62)
+            var b:=Air.sample(chart,c+d,p-Vector2(d)*96.,t,16.62)
+            if (a-b).length()>.00001 or a!=Air.sample(chart,c,p,t,16.62):stable=false
+            if a.x+a.y+a.z>1.00001 or a.w<0. or a.w>1.:stable=false
+            weathers[Air.describe(a)]=true
+    expect(passable and stable,'seam '+str(c))

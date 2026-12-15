@@ -67,7 +67,12 @@ def main():
         run(
             "Seeded relief, seams and room graphs",
             ["-s", "../Forge/spans.gd"],
-            "3595 / 3595  errors: 0",
+            "3505 / 3505  errors: 0",
+        )
+        run(
+            "Weather fronts, gate elevations and inhabited rooms",
+            ["-s", "../Forge/countryside.gd"],
+            "891 / 891  errors: 0",
         )
         walks = ["-s", "../Forge/expedition.gd"]
         run("Sandbox: seven voices and two worlds", walks, "252 / 252  errors: 0")
@@ -76,6 +81,12 @@ def main():
             walks + ["--", "reload"],
             "40 / 40  errors: 0",
         )
+        solids = ["-s", "../Forge/solids.gd"]
+        run("Wall slide, doors, trees, bridge tops and cargo", solids, "288 / 288  errors: 0")
+        run("Cold restart: breakables", solids + ["--", "reload"], "155 / 155  errors: 0")
+        gates = ["-s", "../Forge/passages.gd"]
+        run("Enter homes, workrooms and secondary stairways", gates, "224 / 224  errors: 0")
+        run("Cold restart: inhabited room", gates + ["--", "reload"], "4 / 4  errors: 0")
         run(
             "Stereo capture",
             ["--audio-driver", "Dummy", "-s", "../Forge/panning.gd"],

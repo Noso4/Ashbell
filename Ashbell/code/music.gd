@@ -14,7 +14,7 @@ var duck:=0.
 var last_gain:=-1.
 var last_fx:=-1.
 var bus:=-1
-const LOOPS=["valley","vault","pulse","meadow","water","embers"]
+const LOOPS=["valley","vault","pulse","meadow","water","embers","shower"]
 const ONE_SHOTS=["awakening","wind1","wind2","wind3","break","cast","charge","dash","found","fury","heal","hint","hit","hurt","leaf","loss","step","touch","travel","ward","wave","wood","latch","floor","earth","splash"]
 
 func _ready():
@@ -34,7 +34,7 @@ func _ready():
         v.stream=stream
         v.volume_db=-80
         v.playback_type=AudioServer.PLAYBACK_TYPE_STREAM
-        if id in ["meadow","water","embers"]:v.bus="Sounds"
+        if id in ["meadow","water","embers","shower"]:v.bus="Sounds"
         add_child(v)
         players[id]=v
     for i in range(16):
@@ -140,7 +140,7 @@ func mix_scene(dt:float,land,active:bool,threat:bool):
     var pos:Vector3=land.camera.position
     var open:=int(land.zone)==0
     var house:bool=land.zone>=5 and land.zone<=31
-    if land.frontier and not open:house=land.hall.site.kind in [0,5]
+    if land.frontier and not open:house=land.hall.links.is_empty()
     var dim:float=maxf(land.night*.87,land.curse) if open else (.22 if house else 1.)
     var place:=minf(absf(pos.z-16.-4.*sin(.093*pos.x)),absf(Vector2((pos.x+77.)/39.,(pos.z-1.)/34.).length()-1.)*36.)
     if open:
@@ -156,6 +156,10 @@ func mix_scene(dt:float,land,active:bool,threat:bool):
     var action:=1.0 if threat and active else 0.0
     var volume:float=music_level*(1.-action*.56)*(1.-duck*.37)
     var desired=[.736*(1.-dim)*volume,.706*dim*volume,.67*music_level*action,.38*(1.-dim) if open else 0.,.449*water,.448*near*(.49+.51*dim)]
+    var front:Vector4=land.weather
+    desired[3]*=1.-front.w*.77
+    desired.append(.65*front.x+.19*front.y+.31*front.z)
+    players.shower.pitch_scale=1.-.421*front.y-.53*front.z
     for i in range(LOOPS.size()):
         var v:AudioStreamPlayer=players[LOOPS[i]]
         var target:float=desired[i]*(1.0 if active else .715)

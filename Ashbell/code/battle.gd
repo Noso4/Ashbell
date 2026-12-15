@@ -228,6 +228,11 @@ func cast_spell():
         var err:=Vector3.ZERO
         if target.k=="moth" and target.angry:err=right*.048*target.left
         forward=(forward+err).normalized()
+    elif g.prompt.get("k","")=="crate":
+        # Against a doorjamb the offset of the hand could fire a visible
+        # shot into the wall. Follow the sight line for a selected crate;
+        # intervening props are still hit normally, never bypassed.
+        src=eye
     var power:float=g.bag.attack()
     _orb(src,forward,32.5,power,true)
     g.sound.play("cast",.48,randf_range(.94,1.09))

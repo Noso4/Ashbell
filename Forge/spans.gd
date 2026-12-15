@@ -31,11 +31,11 @@ func run():
     var t:=Time.get_ticks_msec()
     for word in KEYS:
         chart=Chart.new(word)
-        expect(chart.kind(Vector2i.ZERO)==0 and chart.kind(Vector2i.UP)==1,'skyline '+word)
+        expect(chart.kind(Vector2i.ZERO)==0 and chart.kind(Vector2i.UP)==chart.skyline(),'skyline '+word)
         for district in DISTRICTS:district_plan(district)
         for here in [Vector2i.ZERO,Vector2i(-1,-1),Vector2i(0,1),Vector2i(-143140207,177442308)]:
             borders(here)
-    expect(climates.size()==6 and coverage.size()==11,'landscapes and attractions')
+    expect(climates.size()==10 and coverage.size()==18,'landscapes and attractions')
     expect(towers.size()>=27,'distinct keeps')
     expect(depths.size()>=9 and graph_hashes.size()>171,'not one repeated dungeon')
     print('Different plans: ',graph_hashes.size(),'; rooms: ',rooms,'; depths: ',depths.size(),'; keeps: ',towers.size())
@@ -64,7 +64,7 @@ func district_plan(district:Vector2i):
                 var inside:=Architect.new(chart,site,true).build()
                 layers.append(inside)
                 expect(inside.items[0].k=='escape' and lot.items.any(func(e):return e.k=='entry') and inside.rooms.size()>0,'round trip '+title)
-                var start:Vector2=lot.entrance+Vector2.DOWN*1.86
+                var start:Vector2=lot.items.filter(func(e):return e.k=="entry")[0].landing
                 expect(clear(lot,start,start) and clear(inside,inside.landing,inside.landing),'free door landing '+title)
                 if site.kind in ACCOUNTS and site.kind!=5:maze(site,inside)
                 elif site.kind==5:
@@ -80,8 +80,7 @@ func district_plan(district:Vector2i):
                     if ids.has(item.id) or item.book!=row.id:unique=false
                     ids[item.id]=true
     variety.sort()
-    var expected:=Chart.DISTRICT.duplicate();expected.sort()
-    expect(variety==expected,'landscape coverage '+str(district))
+    expect(ACCOUNTS.all(func(k):return k in variety),'landscape coverage '+str(district))
     expect(unique,'unique surface and interior ids '+str(district))
 
 func clear(lot:Dictionary,a:Vector2,b:Vector2) -> bool:
@@ -150,7 +149,7 @@ func borders(at:Vector2i):
         for j in range(49):
             var a:int=[j,48+49*j,2352+j,49*j][i]
             var b:int=[2352+j,49*j,j,48+49*j][i]
-            if center.ink[a].x>.86 and center.v[a].y>.51:passable=true
+            if center.ink[a].x>[.14,.54,.86][chart.trail(at,i)] and center.v[a].y>.51:passable=true
             var err:=absf(center.v[a].y-neighbour.v[b].y)
             knot_error=maxf(err,knot_error);seams+=1
             if err>.00012:ok=false

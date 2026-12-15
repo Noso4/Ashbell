@@ -4,7 +4,7 @@ extends RefCounted
 ## are drawn in ink. Unknown story landscapes have bearings, not GPS pins.
 const Chart=preload("res://code/strata.gd")
 const Builder=preload("res://code/architect.gd")
-const SKY:=[Color("476355"),Color("98683d"),Color("9caaba"),Color("3b6a66"),Color("ad6441"),Color("6c4658")]
+const SKY:=[Color("476355"),Color("98683d"),Color("9caaba"),Color("3b6a66"),Color("ad6441"),Color("6c4658"),Color("b79a45"),Color("b77581"),Color("85a8ab"),Color("366358")]
 const VIEW:=Rect2(71,83,480,480)
 const CARD:=Vector2(311,323)
 var g
@@ -130,7 +130,7 @@ func draw_map(u):
     if g.land.zone:_below(u);return
     if paper:u.draw_texture_rect(paper,VIEW,false)
     u.draw_rect(VIEW,u.BRASS,false,2.)
-    u._text(g.book.headline,312,61,19,u.HONEY,true,u.FACE,0.,475.)
+    u._text(g.book.headline+"   ·   "+g.land.Fronts.describe(g.land.weather),312,61,19,u.HONEY,true,u.FACE,0.,475.)
     for d in range(4):
         var p:=CARD+Vector2(Chart.CARDINAL[d])*219.
         u.draw_circle(p,14,Color("1c1328b0"))
@@ -141,6 +141,12 @@ func draw_map(u):
         _pin(u,at,u.GOLD)
         if u._hot(Rect2(at-Vector2.ONE*16.,Vector2.ONE*32.),"m:track:"+row[0]):u._diamond(at.x,at.y,12.,u.HONEY,false)
         u._text(Chart.TYPES[row[4]],clampf(at.x,126.,491.),at.y-18.,15,u.PALE,true,u.FACE,3.,117.)
+    for e in g.entities:
+        if e.k!="entry" or not a.opened.has(e.site.id):continue
+        var at:Vector2=CARD+e.xy*1.5
+        if not VIEW.grow(-9.).has_point(at):continue
+        if e.get("gate",0)>0:_pin(u,at,u.HONEY)
+        elif e.has("room"):u.draw_rect(Rect2(at-Vector2.ONE*2.18,Vector2.ONE*4.36),u.PALE)
     for row in camps:_pin(u,CARD+row[3]*1.5,u.CYAN)
     if g.has_mark:_pin(u,CARD+g.waypoint*1.5,u.BLOOD)
     _arrow(u,CARD+g.pos*1.5)

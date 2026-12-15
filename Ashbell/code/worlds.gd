@@ -275,7 +275,7 @@ func draw(u):
         var hot:bool=u._hot(rect,"resume" if active else "w:open:"+str(row.id))
         u.draw_rect(rect,Color("45222b") if hot else Color("171422"))
         u.draw_rect(rect,u.GOLD if hot else u.TAUPE,false,1.)
-        var tint:Color=[Color("82bc87"),Color("e5a75b"),Color("a4d4ee"),Color("42bcb2"),Color("d8805f"),Color("b791dd")][row.bio]
+        var tint:Color=[Color("82bc87"),Color("e5a75b"),Color("a4d4ee"),Color("42bcb2"),Color("d8805f"),Color("b791dd"),Color("eada83"),Color("ffafc9"),Color("b1eced"),Color("86babc")][row.bio]
         u._diamond(202,y,21.,tint,false);u._star(202,y,10.,tint)
         u._text(row.title,243,y-12,27,u.HONEY,false,u.BOOK,0,352)
         u._text("Зерно: "+row.word,605,y-12,16,u.MUTED,false,u.FACE,0.,268.)
