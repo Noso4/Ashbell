@@ -3,6 +3,7 @@ extends SceneTree
 ## paired in both directions, including arrivals on another hillside and
 ## returning to the same house and supplies after the computer was shut down.
 const Chart=preload('res://code/strata.gd')
+const Orders=preload('res://code/orders.gd')
 const SEED:='Равенна'
 var g
 var w
@@ -61,6 +62,7 @@ func tour(id:String):
         expect(w.hall.has('trade') and w.hall.title==e.target and not w.hall.links and g.watch.local.size()>0,'inhabited '+id)
         doors+=1
         inventory[w.hall.trade]=true
+        commission()
         if not first_house and g.houses.crates and w.origin==Vector2i.ZERO:first_house=id
     elif w.hall.links:
         expect(w.hall.exits.size()>=3 and w.hall.links.size()>=21 and w.hall.links.has(gate_room(gate)),'passages '+id)
@@ -79,6 +81,30 @@ func tour(id:String):
     else:
         expect(false,'no return '+id)
         if w.zone:a.cross(w.hall.exits[0])
+
+func commission(saved:=false):
+    var seller:Dictionary={}
+    for npc in g.watch.local:
+        if npc.has('work'):seller=npc;break
+    expect(seller and seller.work==w.hall.trade and seller.book==w.hall.id,'shopkeeper '+w.hall.title)
+    if not seller:return
+    var item:int=Orders.JOBS[seller.work][0]
+    var key:=Orders.receipt(seller)
+    var n:=Orders.amount(seller)
+    var before:int=g.ash
+    g.watch.meet(seller)
+    if saved:
+        expect(g.flags.has(key) and not g.story.actions.any(func(row):return row[0]=='m:order'),'no repeat after reboot')
+        g.command('resume');return
+    expect(g.mode=='talk' and g.story.portrait=='citizen' and g.story.actions.any(func(row):return row[0]=='m:order'),'order offered')
+    g.bag.add(item,-999);g.command('m:order');g.command('m:supply')
+    expect(not g.flags.has(key) and g.ash==before and not g.story.actions.any(func(row):return row[0]=='m:supply'),'cannot supply nothing')
+    g.command('m:wares')
+    expect(g.story.actions.size()>=4 and g.story.actions.size()<=5 and not g.story.actions.any(func(row):return row[0]=='m:buy:'+str(item)),'no circular trade')
+    g.command('resume');g.bag.add(item,n+1);g.watch.meet(seller);g.command('m:order')
+    expect(g.story.actions[0][0]=='m:supply','ready to deliver')
+    g.command('m:supply');g.command('m:supply');g.command('resume')
+    expect(g.ash==before+Orders.price(seller) and g.flags.has(key) and g.bag.awarded.has(key) and g.bag.quantity(item)==1,'precisely one payment')
 
 func gate_room(id:int) -> Vector2i:
     for item in w.hall.exits:
@@ -141,6 +167,7 @@ func restart():
     g.book.open(record.id);w=g.land
     var ok:bool=w.zone==1 and ':' in a.under and g.watch.local.size()>0 and w.hall.has('trade') and w.hall.title==record.place
     expect(ok,'lodging receipt')
+    if ok:commission(true)
     expect(not g.houses.crates.is_empty() and g.houses.crates.all(func(e):return not e.active and not e.node.visible),'freight stays gone')
     var row:String=a.under
     var door:Dictionary=w.hall.exits[0]

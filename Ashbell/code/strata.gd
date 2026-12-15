@@ -174,7 +174,9 @@ func site(c:Vector2i) -> Dictionary:
                 if v.distance_squared_to(point.p)<262.:empty=false;break
             if empty:coves.append({"p":v,"h":maxf(1.71,.5*h+companion.randf_range(-2.1,5.9)),"scene":int(companion.randi()%8)})
     var soil:=roll(c,2457)
-    return {"heritage":heritage,"shafts":shafts,"coves":coves,"layout":soil%5,"turn":int((soil>>11)%4),"cell":c,"id":address(c),"name":name,"title":TYPES[n]+" «"+name+"»","kind":n,"bio":b,"pad":reach,"p":p,"h":h,"style":roll(c,44)%5}
+    var layout:=soil%5
+    if n==0 and not heritage and (soil>>20)%6<2:layout=5+(soil>>20)%6
+    return {"heritage":heritage,"shafts":shafts,"coves":coves,"layout":layout,"turn":int((soil>>11)%4),"cell":c,"id":address(c),"name":name,"title":TYPES[n]+" «"+name+"»","kind":n,"bio":b,"pad":reach,"p":p,"h":h,"style":roll(c,44)%5}
 
 func _pass(c:Vector2i,i:int) -> Vector2:
     var edge:=c
@@ -263,7 +265,21 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
     var wave:=[roll(c,81)%13-6,roll(c,82)%19-9,roll(c,83)%15-7,roll(c,84)%17-8]
     if c==Vector2i.ZERO:wave[0]=0;wave[2]=0
     if c==Vector2i.UP:wave[2]=0
+    if not heritage and skyline()!=1:
+        if c==Vector2i.ZERO:wave[0]=(key>>10)%11-5
+        if c==Vector2i.UP:wave[2]=(key>>19)%15-7
     var annexes:Array=s.shafts+s.coves
+    # One optional wandering cut to a satellite shelf. Work in coordinates
+    # parallel to the chord: no per-sample search for the nearest spline.
+    var ford:bool=not heritage and not annexes.is_empty() and s.kind not in [5,7] and roll(c,903)%4!=0
+    var axis:=Vector2.ZERO
+    var gap:=1.
+    var end:=.0
+    var bend:=.0
+    if ford:
+        var row:Dictionary=annexes[roll(c,121)%annexes.size()]
+        axis=row.p-s.p;gap=axis.length();axis/=gap;end=row.h
+        bend=(roll(c,180)%11-5)*.669
     var side:=1+SIZE/step
     var verts:=PackedVector3Array();verts.resize(side*side)
     var paint:=PackedVector2Array();paint.resize(side*side)
@@ -340,6 +356,15 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
                 var harbour:=side_in*outlet
                 height=lerpf(height,-3.01,harbour)
                 lane*=1.-harbour
+            if ford and dist>pad*.646 and maxf(absf(x),absf(z))<43.:
+                var into:=dx*axis.x+dz*axis.y
+                var u:float=clampf(into/gap,.0,1.)
+                var fork:float=absf(dz*axis.x-dx*axis.y-sin(u*PI*2.)*bend)
+                if fork<6.7 and into>0. and into<gap+5.01:
+                    var alt:=lerpf(level,end,smoothstep(pad*.643,gap-4.,u*gap))
+                    var draw:=smoothstep(pad*.646,pad+.81,dist)*(1.-smoothstep(gap,gap+5.01,into))*(1.-smoothstep(.85,6.7,fork))
+                    height=lerpf(height,alt,draw*(1.-causeway)*(1.-apron))
+                    lane=maxf(lane,.637*draw*(1.-smoothstep(.49,2.17,fork)))
             if absf(x)<47.9 and absf(z)<47.9:
                 for shaft in annexes:
                     var reach:=Vector2(x,z).distance_squared_to(shaft.p)
@@ -350,12 +375,14 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
             verts[n]=Vector3(x,height,z)
             # Openness, footpaths, cold and drought are independent properties.
             var road:=maxf(lane,(.37 if ruins else .71)*(1.-smoothstep(pad*.57,pad*.98,dist)))
+            if s.kind==0 and s.layout==5:road=lane
             var margin:=clampf((HALF-maxf(absf(x),absf(z)))/4.,.0,1.)
             var light:=.827+.12*r+clampf((lattice[k].x-lattice[k+1].x)*.025,-.28,.22)*margin
             paint[n]=Vector2(road,light)
             colour[n]=Vector2(v.y,v.z)
             if urban:
                 var core:=1.-smoothstep(pad*.53,pad+.33,hem)
+                if s.kind==0 and s.layout==5:core*=smoothstep(.26,.886,lane)*.57
                 paving[n]=Color(1.-core,1.,1.)
     return {"v":verts,"paving":paving,"ink":paint,"hue":colour,"side":side,"step":step}
 

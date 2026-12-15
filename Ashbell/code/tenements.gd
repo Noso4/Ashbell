@@ -46,7 +46,7 @@ static func entrances(b):
         var rank:int=b.chart.roll(b.s.cell,5021+i)
         var trade:=int(((rank>>6)+i*3)%8)
         if lease.tower:
-            trade=8 if b.s.kind==9 else 9+(rank>>7)%4
+            trade=8 if b.s.kind==9 or lease.get("mill",false) else 9+(rank>>7)%4
             var id:=roundi(yaw((-anchor).normalized())*2./PI)
             if b.s.kind==9:id=1 if anchor.x<0. else 3
             for k in [0,1,-1,2]:choices.append(FACES[posmod(k+id,4)])
@@ -185,6 +185,7 @@ static func furnish(b,lease:Dictionary):
     if b.dice(3)==0:b.chest(side*(w-1.43),partition-1.382)
     elif job in [0,11]:b.item("herb","Взять звездоцвет",-side*(w-2.98),-d+1.71,"balsam",.828)
     b.person(-side*1.22,z-.889,-side*1.22,z+.89,TRADE[job],false,FACE[job])
+    b.plan.people.back().work=job
     if b.dice(3)==0:b.person(-.49*side,partition-1.17,-.49*side,-d+2.238,"постоялец")
     b.light(-x,z,2.891,8.84)
     b.wick(x,z+1.371,1.261,.486,0.,6.52,true)

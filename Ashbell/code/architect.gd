@@ -548,7 +548,8 @@ func build() -> Dictionary:
         return finish()
     match int(s.kind):
         0:
-            if not s.heritage and s.layout in [1,3,4]:Byways.street(self)
+            if s.layout>4:Byways.greens(self)
+            elif not s.heritage and s.layout in [1,3,4]:Byways.street(self)
             else:settlement()
         1:citadel()
         2:abbey()

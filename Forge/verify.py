@@ -85,8 +85,8 @@ def main():
         run("Wall slide, doors, trees, bridge tops and cargo", solids, "288 / 288  errors: 0")
         run("Cold restart: breakables", solids + ["--", "reload"], "155 / 155  errors: 0")
         gates = ["-s", "../Forge/passages.gd"]
-        run("Enter homes, workrooms and secondary stairways", gates, "224 / 224  errors: 0")
-        run("Cold restart: inhabited room", gates + ["--", "reload"], "4 / 4  errors: 0")
+        run("Enter homes, workrooms and secondary stairways", gates, "368 / 368  errors: 0")
+        run("Cold restart: inhabited room", gates + ["--", "reload"], "6 / 6  errors: 0")
         run(
             "Stereo capture",
             ["--audio-driver", "Dummy", "-s", "../Forge/panning.gd"],

@@ -4,10 +4,10 @@ Origins lie on the floor between the feet; +Z faces the visitor. The doors,
 chairs, beds and kitchen stove all have independent footprints in the plan.
 """
 
-from math import sin, cos
-from carving import Block, X, Y, Z, V, TAU
-from figures import Effigy, GILT, MILK, WINE, BRONZE, COAL, TEAR
+from math import cos, sin
 
+from carving import TAU, Block, V, X, Y, Z
+from figures import BRONZE, COAL, GILT, MILK, TEAR, WINE, Effigy
 
 WOOD = "67373a"
 PINE = "9d5340"
@@ -225,6 +225,38 @@ def wares():
             )
 
 
+def skep():
+    # A plaited, tapered straw hive. Its landing ledge, legs and flight
+    # slit distinguish it from the destructible shipping crates at a stall.
+    m = Effigy("skep", 8, 64)
+    for s in [-1, 1]:
+        for t in [-1, 1]:
+            m.span(
+                V(s * 0.31, -0.132, t * 0.269), V(s * 0.24, 0.37, t * 0.26), 0.082, WOOD
+            )
+    m.box(Y * 0.301, 0.914, 0.119, 0.927, PINE)
+    m.layers(
+        [
+            (0.42, 0.432, 0.43),
+            (0.65, 0.469, 0.454),
+            (0.86, 0.439, 0.427),
+            (1.115, 0.33, 0.32),
+            (1.216, 0.18, 0.17),
+            (1.274, 0, 0),
+        ],
+        [HONEY, "e4a94e", "edbd68", "f3d179", MILK],
+        10,
+    )
+    for i in range(9):
+        a = V(sin(TAU * i / 9), 0.0, cos(TAU * i / 9))
+        m.vane(a * 0.437 + 0.42 * Y, a * 0.439 + 0.952 * Y, 0.022, 0.032, BRONZE)
+        m.vane(a * 0.42 + 0.946 * Y, a * 0.106 + 1.256 * Y, 0.021, 0.026, BRONZE)
+    m.box(V(0, 0.495, 0.425), 0.192, 0.084, 0.04, COAL)
+    m.box(V(0, 0.456, 0.474), 0.271, 0.047, 0.174, WOOD)
+    m.span(V(-0.035, 1.228, 0), V(0.048, 1.35, 0.018), 0.056, OAK)
+
+
 def make():
     hut()
     wares()
+    skep()

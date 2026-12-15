@@ -106,7 +106,7 @@ func mitigation() -> float:
 func _reward(key:String) -> int:
     if PRIZES.has(key):return PRIZES[key]
     if key.begins_with("heard/"):return 38
-    if key.begins_with("witness/"):return 9
+    if key.begins_with("witness/") or key.begins_with("commission/"):return 9
     if key.begins_with("foe"):return 15
     if key.begins_with("first/signal_"):return 12
     if key.begins_with("rest_"):return 14

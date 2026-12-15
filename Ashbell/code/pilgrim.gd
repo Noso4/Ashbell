@@ -2,6 +2,7 @@ extends RefCounted
 ## Seven independent local accounts. The exile's choice follows the third
 ## different account, wherever it was heard. It opens no doors and does not
 ## end play. A repeated location is another way to hear the same story.
+const Orders=preload("res://code/orders.gd")
 const Chart=preload("res://code/strata.gd")
 const LORE:={
     1:["Ночной приговор","В казематах цитадели ищите зал золотого сокола.","В камне остались следы перьев. Здесь судили птицу за то, что она принесла в клюве утро. Судья спрятал первое перо под языком. Теперь вместо слов у него изо рта вылетают птенцы.","На посохе проступила резьба. Сила посоха +1."],
@@ -93,7 +94,7 @@ func _next_kind(index:int) -> int:
 func talk(a:Dictionary):
     g.pact.speaker=a;g.flags["met/"+a.id]=true;g.dirty=true
     rumour=_next_kind(a.verse)
-    var intro:String=WORDS[a.verse]
+    var intro:String=Orders.LOCAL.get(a.trade,WORDS[a.verse])
     if a.trade=="летописец" and a.site.cell==Vector2i.ZERO:
         intro="Когда-то здесь продавали лишние часы дня. Теперь утро приходит пустым. Найди следы зари в любых трёх разных местах. На севере лежит %s. Дальше выбирай сам."%g.land.chart.site(Vector2i.UP).title
     elif a.trade=="летописец":intro="Говорят, у каждого города есть своё утро. Если найти три разных предания, можно решить судьбу зари. Я знаю одно из них."
@@ -102,6 +103,11 @@ func talk(a:Dictionary):
     elif a.guard:intro="Мы следим за дорогой. Не обижай здешних, и тебе не придётся бежать от дозора. Если тебя ищут, покажись с деньгами или дождись конца розыска."
     if ended():intro="После твоего решения над городом сменился свет. "+WORDS[a.verse]
     var options:=[["m:clue:"+str(rumour),"Что слышно о пропавшей заре?"],["m:wares","Обменять искры"],BYE]
+    if a.has("work"):
+        if g.flags.has(Orders.receipt(a)):intro=Orders.JOBS[a.work][2]
+        else:
+            intro=Orders.JOBS[a.work][1]
+            options.insert(1,["m:order","Узнать о заказе   ·   %s"%g.bag.ITEMS[Orders.JOBS[a.work][0]][0]])
     if count()>=3 and not ended():options.push_front(["m:choose","Кому отдать зарю?"])
     _say(a.name,intro,options,"citizen")
 
@@ -160,12 +166,18 @@ func action(cmd:String):
             if not dawn:text="Мёртвые встают к окнам, чтобы ещё раз увидеть свои дома. За холмами поднимается чёрное солнце. Посох хранит всю их силу. Искры +12."
             _say("Утро на всех" if dawn else "Луна для забытых",text+"\n\nПуть продолжается. В других землях ещё остались истории.",[BYE],"relic")
             g.save_game()
+        "order","supply":Orders.show(self,k=="supply")
         "wares":
             var fee:=1 if g.flags.has("morning_star") else 2
-            _say("В дорогу","У вас искр: %d. Покупки остаются в сумке этого мира."%g.ash,[["m:buy:12","Настой   ·   %d"%fee],["m:buy:14","Синяя соль   ·   1"],["m:buy:18","Вода   ·   1"],["m:buy:17","Масло   ·   1"],BYE],"citizen")
+            var basket:=[["m:buy:12","Настой   ·   %d"%fee]]
+            for item in Orders.goods(g.pact.speaker):basket.append(["m:buy:"+str(item),g.bag.ITEMS[item][0]+"   ·   1"])
+            basket.append(BYE)
+            _say("В дорогу","У вас искр: %d. Покупки остаются в сумке этого мира."%g.ash,basket,"citizen")
         "buy":
             if g.mode!="talk":return
             var item:=int(option)
+            if item!=12 and not item in Orders.goods(g.pact.speaker):return
+            if item>=13 and g.bag.quantity(item)>=999:g.toast("Сумка полна");return
             var cost:=2 if item==12 and not g.flags.has("morning_star") else 1
             g.menu("play")
             if g.ash<cost:g.toast("Не хватает искр");return

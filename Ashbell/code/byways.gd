@@ -4,7 +4,7 @@ extends RefCounted
 const KEYS:=[Vector2.RIGHT,Vector2.UP,Vector2.LEFT,Vector2.DOWN]
 static func bearing(b):
     var turn:int=b.s.turn
-    if not turn or b.s.heritage or b.s.kind in [5,7,9] or b.s.cell in [Vector2i.ZERO,Vector2i.UP]:return
+    if not turn or b.s.heritage or b.plan.spins or b.s.kind in [5,7,9] or b.s.cell in [Vector2i.ZERO,Vector2i.UP]:return
     var axis:Vector2=KEYS[turn]
     var basis:=Transform2D(axis,axis.orthogonal()*-1.,Vector2.ZERO)
     var base:Vector2=b.centre
@@ -122,10 +122,8 @@ static func hamlet(b):
                     var x:float=-8.14+4.17*j;var z:float=2.72+i*3.49
                     b.add("coppervine",x,z,.0,.861)
                     b.rail(x,z,.361,.0,.831)
-                    b.box(24,x+1.36,z,.28,.82,.92,.873)
-                    b.box(26,x+1.36,z,1.16,1.,.153,1.)
-                    for sign in [-1,1]:b.box(25,x+1.36+sign*.247,z,.0,.126,.54,.28)
-                    b.rail(x+1.36,z,.441,.437,1.31)
+                    b.add("skep",x+1.36,z,.0,1.,.165*sin(i*7.+j))
+                    b.rail(x+1.36,z,.452,.0,1.31)
             b.person(3.45,3.42,6.17,3.42,"пасечник")
             b.item("herb","Собрать звездоцвет",6.63,8.92,"balsam",1.1)
             b.post(2.71,10.3)
@@ -243,3 +241,59 @@ static func outskirts(b):
         # A broad earth anchor (not an underground collision cylinder).
         b.light(.0,2.53,2.87,-5.81 if k==4 else 5.191)
     b.centre=c;b.base=old
+
+# A cluster of orchard courtyards without a market street, or a milling
+# quarter with colonnades and turning sails. Leave the way north open.
+static func greens(b):
+    var fruit:bool=b.s.layout==5
+    var side:=1 if b.dice(2) else -1
+    var road:=side*11.62
+    b.home(road,5.14,-side*PI*.5,1)
+    b.home(-road,-10.51,.0,1)
+    b.home(road,-8.33,.0,2)
+    b.doors(road,-4.91)
+    b.add("signet",road-2.31,-4.32,3.13)
+    for t in [-1,1]:
+        var z:float=.0 if t*side<0 else 13.47
+        for j in range(3):
+            var x:float=t*(8.22+3.77*j)
+            sapling(b,x,z+1.21*sin(j*4.),10 if fruit else (9 if j%2 else 12))
+    if fruit:
+        for j in range(2):
+            var x:float=-side*(6.81+8.38*j)
+            sapling(b,x,14.24,11 if j else 10)
+            b.add("bench",x,12.23,.0,1.,PI);b.rail(x,12.23,.967,.283,.573)
+        b.tent(-12.36*side,7.03,PI*.5*side)
+        well(b,4.06*side,3.61)
+        b.add("festoons",0.,-7.41,.0,.916)
+        for i in [-1,1]:b.wall(4.68*i,-7.41,.09)
+        b.person(-1.73,2.62,-4.88,4.17,"садовник",false,"leaf")
+    else:
+        b.keep(-12.51*side,8.63,11.19,.876)
+        b.leases.back().mill=true
+        b.plan.spins.append(b.at(-12.51*side,11.73,7.09))
+        b.pack(6.67*side,11.82,.898,.0,"parcel")
+        b.pack(7.92*side,11.62,.809,.12,"vat")
+        b.person(-6.74*side,8.27,-4.59*side,1.89,"мельник",false,"miller")
+        trestle(b,-5.24*side,11.71,"breadboard")
+        for t in [-1,1]:
+            for j in range(2):
+                var z:float=-7.97+j*5.24
+                b.add("arcade",t*4.71,z,.0,.89,PI*.5)
+                for k in [-1,1]:b.wall(t*4.71,z+2.643*k,.88,.524)
+                b.add("trellis",t*4.52,z,6.09,1.314,PI*.5)
+            b.add("standard"+str(b.dress%3),4.71*t,.91,2.24,.874)
+    # Beds sit in the soil; no collision is attached to a blossom.
+    var r=b.chart.random(b.s.cell,7602453)
+    for j in range(115 if fruit else 72):
+        var t:=1 if r.randi()%2 else -1
+        var z:float=.0 if t*side<0 else 13.47
+        var x:float=t*r.randf_range(6.74,16.31)
+        var key:="bloom"+str(r.randi()%5) if fruit or r.randi()%3 else "wheat"
+        b.add(key,x,z+r.randf_range(-1.98,1.96),-.02,r.randf_range(.24,.73),r.randf_range(.0,TAU))
+    b.post(4.35*side,11.14);b.post(-5.26*side,-4.87)
+    b.post(-2.78*side,15.82)
+    b.altar(-3.53*side,6.14);b.chest(5.93*side,15.51)
+    b.person(-1.341*side,-5.62,-1.72*side,2.61,"дозор",true)
+    b.person(1.88*side,11.82,1.25*side,2.64,"летописец",false,"lecturer")
+    b.item("herb","Собрать звездоцвет",-3.92*side,-12.86,"balsam",.967)
