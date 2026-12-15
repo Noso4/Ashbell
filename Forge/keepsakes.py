@@ -205,6 +205,67 @@ def skyfire():
     img.save(art / "storm.png")
 
 
+def coat_of_arms():
+    # Fewer, heavier strokes than the page heading. The light shaft and the
+    # three copper feathers on either side must read at taskbar scale too.
+    m = Image.new("RGBA", (64, 64))
+    d = ImageDraw.Draw(m)
+    ink = "#191323"
+    wine = "#411629"
+    copper = "#b05129"
+    gold = "#ffb847"
+    top = "#ffefaa"
+    d.rounded_rectangle([0, 0, 63, 63], 12, ink, "#6d3836")
+    for sign in (-1, 1):
+
+        def pts(row, sign=sign):
+            return [(31 + x * sign, y) for x, y in row]
+
+        for x, y in [(22, 15), (14, 6), (26, 13), (24, 45)]:
+            d.point(pts([(x, y)]), gold)
+        for j in [2, 1, 0]:
+            x = 26 - 5 * j
+            start = 18 + 11 * j
+            end = 48 + 5 * j
+            d.polygon(
+                pts(
+                    [
+                        (6, end + 1),
+                        (x - 2, start + 15),
+                        (x, start),
+                        (14 - 5 * j, start + 14),
+                        (6, end - 11),
+                    ]
+                ),
+                wine,
+            )
+            d.polygon(
+                pts(
+                    [
+                        (3, end - 1),
+                        (x - 4, start + 17),
+                        (x, start),
+                        (x - 9, start + 9),
+                        (6, end - 8),
+                    ]
+                ),
+                copper,
+            )
+            d.polygon(pts([(5, end - 5), (x, start), (x - 1, start + 9)]), gold)
+            d.line(pts([(x - 5, start + 6), (x, start)]), top)
+    d.polygon(
+        [(31, 4), (36, 23), (45, 29), (36, 32), (31, 59), (26, 32), (17, 29), (26, 23)],
+        "#622327",
+        gold,
+    )
+    d.polygon([(31, 7), (35, 24), (42, 29), (31, 29)], top)
+    d.polygon([(31, 54), (27, 31), (21, 29), (31, 29)], gold)
+    d.polygon([(31, 15), (36, 29), (31, 47), (26, 29)], "#104252", top)
+    d.polygon([(31, 19), (35, 29), (31, 41), (28, 29)], "#49d8b5")
+    d.polygon([(31, 19), (31, 30), (28, 28)], "#e6ffea")
+    m.resize((128, 128), Image.Resampling.NEAREST).save(art / "icon.png")
+
+
 def adaptive_icon():
     # Android crops adaptive icons to several different masks. Leave an 84 px gutter.
     cache = art.parent / "icons"
@@ -232,4 +293,5 @@ if __name__ == "__main__":
     chart()
     regalia()
     skyfire()
+    coat_of_arms()
     adaptive_icon()

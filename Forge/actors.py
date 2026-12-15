@@ -3,8 +3,10 @@ hand-separated arms, elbow arcs, eyelids, faces, cloth, contact feet, spectral r
 The original v4 speak cels live only on the dialogue page; all walkers are 3D.
 """
 
-import json, math
+import json
+import math
 from pathlib import Path
+
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt
@@ -235,9 +237,10 @@ def actors(name):
 
 
 def residents():
-    from townsfolk import livery, swatch
     from figures import PATTERNS
+    from limner import etch
     from PIL import ImageColor
+    from townsfolk import livery, swatch
 
     # In the four old idle drawings, alpha codes 208–228 name stitches
     # and hair/skin colours, not transparencies. Use the actual model dyes.
@@ -253,45 +256,12 @@ def residents():
             idx = pixels[:, :, 3].copy()
             for j, c in enumerate(colours):
                 pixels[idx == 208 + j] = c
-            im = Image.fromarray(pixels)
-            # The eight new outfits have recognisable silhouettes in miniature.
-            d = ImageDraw.Draw(im)
-            if name in ("leaf", "soroka"):
-                for i in range(6):
-                    u, v = 28 + 3 * i, 18 - abs(3 - i)
-                    d.line((u - 2, v - 2, u + 2, v + 1), "#55a147", 2)
-                    d.point((u, v), "#f3bc48" if name == "leaf" else "#ef3645")
-            if name == "goldsmith":
-                for u in [34, 40]:
-                    d.ellipse((u - 2, 17, u + 2, 21), "#39546e", "#efbd69")
-                    d.point((u, 18), "#ffebc6")
-            if name in ("lecturer", "veil"):
-                for i in range(7):
-                    d.point((29 + i * 2, 11 - abs(i - 3)), "#fae699")
-                    d.line((29 + i * 2, 12 - abs(i - 3), 29 + i * 2, 14), "#84c8db")
-            if name in ("garnet", "dusk"):
-                for h in [-1, 1]:
-                    d.polygon(
-                        [
-                            (38 + 8 * h, 16),
-                            (38 + 15 * h, 8),
-                            (38 + 13 * h, 18),
-                            (38 + 7 * h, 21),
-                        ],
-                        "#f3b947" if name == "garnet" else "#aacad7",
-                        "#713632",
-                    )
-            if name == "tollman":
-                d.polygon(
-                    [(31, 42), (43, 42), (47, 65), (29, 63)], "#462333", "#8c3731"
-                )
-                for h in range(3):
-                    d.line((32, 45 + h * 5, 42, 47 + h * 5), "#dd993e")
-            record(name, "speak", k, im, 36, 99, 94)
+            im = etch(pixels, idx, name, style, colours, k)
+            record(name, "speak", k, im, 72, 198, 188)
 
 
 def pack():
-    page = Image.new("RGBA", (1024, 2048))
+    page = Image.new("RGBA", (2048, 2048))
     x = y = 1
     line = 0
     table = {}

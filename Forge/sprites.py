@@ -48,34 +48,6 @@ def window():
 store("daybreak",window())
 
 
-def lantern(flame=False):
-    m, d = blank(42, 64)
-    p = bronze
-    d.ellipse((14, 0, 28, 16), outline=p[1], width=4)
-    d.ellipse((15, 1, 27, 15), outline=p[5], width=1)
-    block(d, 17, 9, 25, 15, p)
-    block(d, 5, 19, 37, 54, p)
-    d.rectangle((9, 20, 33, 51), "#691824")
-    for i, c in enumerate(["#b53615", "#e65613", "#ff9623", "#ffd948", "#fff696", "#fffedb"]):
-        d.ellipse((8 + i, 23 + i * 2, 33 - i, 55 - i), c)
-    d.polygon([(21, 12), (2, 24), (40, 24)], p[1], p[0])
-    d.line((4, 23, 20, 12), p[6], 2)
-    d.line((11, 21, 21, 13), p[4], 2)
-    block(d, 1, 22, 40, 27, p)
-    for s in (-1, 1):
-        for x in [9, 13, 15]:
-            d.line((21 + x * s, 29, 21 + x * s, 53), p[1 if x != 13 else 5])
-        d.line((21, 25, 21 + s * 9, 37), p[0], 2)
-        d.line((21 + s * 9, 48, 21, 54), p[2], 2)
-    block(d, 2, 52, 39, 57, p)
-    block(d, 8, 56, 34, 61, p, 2)
-    return m
-
-
-lamp = store("lamp", lantern())
-lamp.save(art / "lantern.png")
-
-
 def chest(opened):
     m, d = blank(65, 53)
     p = bronze
