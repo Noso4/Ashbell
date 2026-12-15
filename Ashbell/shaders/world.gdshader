@@ -38,7 +38,7 @@ vec4 tile(float i,vec2 v){
     vec2 gradient=abs(dFdx(v))+abs(dFdy(v));
     // A broad ink mark at arm’s length, but retain small mullions and the
     // masonry of remote towers. Never magnify the tiny noise of a wall tile.
-    float level=clamp(log2(max(.016,max(gradient.x,gradient.y))*64.)-.91,0.,2.42);
+    float level=clamp(log2(max(.016,max(gradient.x,gradient.y))*64.)-.49,0.,3.);
     if(i<16.||i==26.||i==29.||i==30.||i==40.)level=max(level,1.65);
     // Fixed, world-anchored relief underfoot. In particular a cobble must
     // not switch atlas pages when a grazing angle spans a mip boundary.
@@ -380,7 +380,7 @@ void fragment(){
             // Discard fine relief close up; retain the building's dark timbers.
             float dye=dot(base.rgb,vec3(.27,.59,.14));
             float mass=floor(.41+5.5*dye)/5.5;
-            base.rgb=mix(base.rgb,base.rgb*(.056+mass)/(.056+dye),.79);
+            base.rgb=mix(base.rgb,base.rgb*(.056+mass)/(.056+dye),.79*(1.-detail));
             base.rgb*=stain<.352?.786:1.;
             if(k==4.&&stain>.63)base.rgb+=vec3(.041,.038,.008);
             if((k==3.||k==2.||k==30.)&&stain<.331)base.rgb*=vec3(.74,.95,.89);
@@ -407,8 +407,8 @@ void fragment(){
             if(k==3.){
                 float key=floor(meta.y*6.+.31)/6.;
                 vec3 limestone=key>.90?vec3(.711,.703,.631):(key>.736?vec3(.43,.46,.521):vec3(.162,.218,.321));
-                base.rgb=mix(base.rgb,limestone,far*.46);
-                lightness=mix(lightness,.981,far*.51);
+                base.rgb=mix(base.rgb,limestone,far*.8);
+                lightness=mix(lightness,.981,far*.836);
             }else base.rgb*=1.-.268*far;
         }
     }else if(mode==16){
@@ -432,7 +432,7 @@ void fragment(){
             // Lobed volume; brush coordinates stay fixed to the branch as it sways.
             vec2 slope=vec2(dyed.x+.32*dyed.z, -dyed.y+.28*dyed.z);
             vec2 slope2=vec2(dyed.z-.26*dyed.y, -.683*dyed.x-dyed.y);
-            float brush_lod=clamp(log2(max(.01,dist*(hedge?.134:.061))),1.18,2.33);
+            float brush_lod=clamp(log2(max(.01,dist*(hedge?.134:.061))),1.42,2.85);
             vec3 marks=textureLod(brush,slope*(hedge?.331:.156),brush_lod).rgb;
             vec3 highlights=textureLod(brush,slope2*(hedge?.62:.283),brush_lod+.2).rgb;
             float cut=marks.g*.61+highlights.g*.39;
@@ -589,7 +589,10 @@ void fragment(){
     }
     // Cel-lit texture ramps; the palette and contours live in the texels themselves.
     // The shade belongs to the surface, never to a camera-distance band.
-    float ramp=floor(lightness*8.+.486)*.125;
+    float fine=floor(lightness*8.+.486)*.125;
+    float broad_ink=floor(lightness*4.+.486)*.25;
+    float ramp=mix(broad_ink,fine,smoothstep(11.,36.,dist));
+    if(mode==0||mode==24)ramp=mix(broad_ink,fine,.32);
     // Separate the sunlit side into gold leaf, lilac half-light and blue ink.
     if(room<.5 && (mode==0 || mode==1 || mode==6 || mode==16 || mode==17 || mode==22)){
         float k=smoothstep(.49,1.07,ramp);
@@ -624,9 +627,10 @@ void fragment(){
     haze=mix(haze,vec3(.58,.227,.322),gloom);
     // Reversed depth hierarchy: dark, joined foreground shapes; distant
     // gables, hats and castellations keep their light/dark breaks in the air.
-    float amount=.217*smoothstep(20.,193.,dist)+.513*smoothstep(192.,332.,dist);
+    // Close banks of air overlap in depth, and dissolve at walking distance.
+    float amount=.31*smoothstep(7.,106.,dist)+.34*smoothstep(64.,202.,dist)+.35*smoothstep(176.,303.,dist);
     if(room<.5){
-        float close=(1.-smoothstep(6.,38.,dist))*(1.-.47*night);
+        float close=(1.-smoothstep(2.2,12.,dist))*(1.-.47*night);
         if(mode==0||mode==24||mode==1&&meta.x<2.)close=.48;
         float paper=dot(base.rgb,vec3(.27,.59,.14));
         if(mode==1||mode==16||mode==6||mode==22||mode==24||mode==25||mode==0){
@@ -649,18 +653,23 @@ void fragment(){
     float cover=weather.w*(1.-gloom*.74);
     haze=mix(haze,mix(vec3(.571,.655,.76),vec3(.147,.187,.291),night),.54*cover);
     haze=mix(haze,mix(vec3(.984,.641,.37),vec3(.316,.176,.239),night),weather.z*.91);
-    amount+=smoothstep(18.,164.,dist)*(.097*cover+.123*weather.z+.093*weather.y);
-    amount=min(.89,amount);
+    amount+=smoothstep(3.,71.,dist)*(.224*cover+.291*weather.z+.157*weather.y);
+    if(room<.5&&domain.z>.5){
+        float mist=clamp(.36*cover+.274*weather.x+.41*weather.y+.52*weather.z,0.,.82);
+        amount+=mist*smoothstep(1.85,42.,dist);
+        haze=mix(haze,mix(vec3(.863,.86,.737),vec3(.27,.29,.418),night),.33);
+    }
+    amount=min(.982,amount);
     color=mix(color,haze,amount*(1.-.78*emit));
-    if(dist>3.&&room!=2.&&room<5.){
+    if(dist>.78&&room!=2.&&room<5.){
         vec3 eye=CAMERA_POSITION_WORLD;
         float beat=floor(t);
         float extent=min(dist,58.);
         float fog=layer(eye+d*extent*.92,beat,room,night)*.52;
         fog+=layer(eye+d*extent*.621,beat,room,night)*.29;
         fog+=layer(eye+d*extent*.329,beat,room,night)*.19;
-        fog*=smoothstep(6.,31.,dist);
-        color=mix(color,haze+vec3(.124,.17,.167),fog*.57*(1.-.72*emit));
+        fog*=smoothstep(.78,10.31,dist);
+        color=mix(color,haze+vec3(.124,.17,.167),fog*.72*(1.-.72*emit));
     }
     color=min(color,vec3(.831))+.185*(1.-exp(-max(color-.831,vec3(0.))*5.37));
     if(mode==23)color=floor(42.*base.rgb+.5)/42.;

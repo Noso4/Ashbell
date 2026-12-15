@@ -75,7 +75,7 @@ func run():
     g=load('res://valley.tscn').instantiate();g.testing=true
     root.add_child(g);g.set_process(false);w=g.land
     g.begin();g.photo=true;g.fade=0.
-    check(g.plate.size==(Vector2i(384,216) if baseline else Vector2i(768,432)),'default raster')
+    check(g.plate.size==Vector2i(384,216),'default raster')
     for scene in [['day',0,-.74,101.34,-.019,.07,10.6],['road',0,1.2,94.5,0.,-.45,10.8],['night',0,-.64,101.,-.025,.1,22.15],['vault',1,0.,21.,0.,.083,10.1],['pan',0,-.74,101.34,-.019,.07,10.6]]:
         await sample(scene)
     g.free();quit(0 if not failures else 1)

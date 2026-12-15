@@ -2,18 +2,26 @@ extends RefCounted
 ## Rediscover a cloud bank at the same time and address, regardless of the
 ## order in which pieces loaded. Never use a float version of global X,Z.
 # rain, snow, ochre dust, cloud cover
-const HUMIDITY:=[.09,-.08,.143,.199,-.02,.023,.062,.118,.218,.139]
+const HUMIDITY:=[.032,-.06,.089,.178,-.036,-.081,.044,.057,.135,.073]
+# Fair intervals are guaranteed even when the player follows a front. One
+# short rain window per cycle; wind, mist and high cloud are independent.
+# The first part of a freshly created world is always free of precipitation.
 static func weather(book,at:Vector2i,hour:float,t:float) -> Vector4:
     var b:int=book.biome(at)
-    var phase:float=(book.key%9511)*.013
-    var flow:float=(book.salt(at.x,at.y,2755)%1311)*.00261
-    var curl:float=cos(t*.0241+phase+.38*flow+hour*.261799)
-    var low:=sin(t*.0632+phase*.69+flow+.391*curl)
-    var charge:float=.397+curl*.264+low*.287+HUMIDITY[b]
-    var cover:=smoothstep(.346,.871,charge)
-    var fall:=smoothstep(.58,.963,charge)
-    var frost:=1. if b==2 else (.74*smoothstep(5.81,8.11,absf(hour-13.)) if b==9 else .0)
-    var dry:=1. if b==4 else (.69 if b in [1,5] else .0)
+    var period:float=334.+book.key%79
+    var interval:=floori(t/period)
+    var centre:float=136.+book.salt(interval,13,166)%(int(period)-204)
+    var local:float=book.field(at.x,at.y,4,2755)
+    var wind:float=book.field(at.x,at.y,3,2801+posmod(interval,811))
+    var delay:=fposmod(t,period)-centre-(wind-.5)*51.
+    var damp:float=HUMIDITY[b]
+    var peak:float=.54+.721*wind+damp
+    var front:=1.-smoothstep(8.,33.+33.*damp,absf(delay))
+    var fall:=front*smoothstep(.718,1.018,peak)
+    var sky:=cos(.031*t+local*4.72+hour*.262)*.253+.139*sin(t*.076+3.91*wind)
+    var cover:=maxf(.903*fall,.82*smoothstep(.08,.684,sky+.16+damp))
+    var frost:=1. if b==2 else (.84*smoothstep(5.81,8.11,absf(hour-13.)) if b==9 else .0)
+    var dry:=1. if b==4 else (.81 if b in [1,5] else .0)
     return Vector4(fall*(1.-dry)*(1.-frost),fall*frost,fall*dry,cover)
 
 static func sample(book,c:Vector2i,p:Vector2,clock:float,hour:float) -> Vector4:
