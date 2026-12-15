@@ -15,7 +15,7 @@ def encode():
         if not (CAPTURE / src).is_file():
             raise SystemExit(f"No {src} in {CAPTURE}. Run Forge/motion.gd first.")
     # The end of the capture contains a few extra engine shutdown frames.
-    # Preserve the integral 3× ink grid and the full-resolution interface.
+    # Keep the near ink cells, distant details and full-resolution interface.
     args = [
         imageio_ffmpeg.get_ffmpeg_exe(),
         "-y",
@@ -74,7 +74,7 @@ def encode():
         "-movflags",
         "+faststart",
         "-metadata",
-        "title=Пепельный ветер · Похищенная заря · 6.0",
+        "title=Пепельный ветер · Дальние земли · 7.0",
         "-metadata",
         "comment=Десять планов из игры, 24 кадра/с. Съёмка и звук: Godot 4.4.1 Movie Maker.",
         str(output),
