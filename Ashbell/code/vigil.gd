@@ -106,17 +106,16 @@ func start_route(a:Dictionary,v:Array=[]):
     a.node.visible=false
     a.shadow.visible=false
 
-func arrive():
-    if zone!=w.zone:
+func arrive(walking:=false):
+    if zone!=w.zone and not walking:
         alarm=0.
         for resident in local:
             resident.sees=false
             resident.seek=0.;resident.chase=0.;resident.suspicion=.0
     zone=w.zone
     local.clear()
-    hunting=false
-    wary=false
-    glimpse=.0
+    if not walking:
+        hunting=false;wary=false;glimpse=.0
     for a in people.values():
         if a.zone!=zone or g.flags.has("lost/"+a.id):continue
         a.p=w.free_spot(a.p,.237)
@@ -126,11 +125,11 @@ func arrive():
         local.append(a)
         _pose(a)
 
-func _pose(a:Dictionary):
+func _pose(a:Dictionary,visible_through:=false):
     if g.flags.has("lost/"+a.id):return
     var eye:Vector2=g.pos-a.p
     a.distance=eye.length()
-    var show:bool=a.distance<66.
+    var show:bool=visible_through or a.distance<66.
     a.node.visible=show
     a.shadow.visible=show
     if not show:return
@@ -533,6 +532,7 @@ func update(dt:float):
     glimpse=0.
     hunting=false
     wary=false
+    _patrol_threshold(dt)
     for a in local:
         a.distance=a.p.distance_to(g.pos)
         a.listen=maxf(0.,a.listen-dt)
@@ -559,3 +559,36 @@ func update(dt:float):
         _move(a,dt)
         _pose(a)
         if g.mode!="play":break
+
+const Sill=preload("res://code/sill.gd")
+func _patrol_threshold(dt:float):
+    if not w.joint or not w.joint.clear:return
+    var door:Dictionary=w.sill
+    var far:Dictionary=w.joint.inner if zone==0 else w.joint.outer
+    var contact:Dictionary={}
+    var save:=Sill.borrow(g,far.zone)
+    var eye:Vector3=w.levels[w.zone].transform.affine_inverse()*w.camera.global_position
+    for a in local:
+        var gap:float=a.p.distance_to(far.xy)
+        if gap>37.:continue
+        a.mood=maxf(.0,a.mood-dt)
+        a.chase=maxf(0.,a.chase-dt);a.seek=maxf(0.,a.seek-dt)
+        if a.chase>0. and a.guard and heat>0 and respite<=.0:
+            hunting=true;glimpse=maxf(glimpse,a.suspicion)
+            a.memory=far.xy
+            var target:Vector2=far.xy+far.out*.302
+            if gap>.36:
+                var dv:Vector2=(target-a.p).limit_length(dt*3.39)
+                var prev:Vector2=a.p
+                a.p=w.move(a.p,dv,.238)
+                a.stride+=prev.distance_to(a.p);a.moving=a.p!=prev
+                _turn(a,target-a.p,dt)
+            var at:=Vector3(a.p.x,w.ground(a.p)+1.46,a.p.y)
+            if not challenged and a.mood<=.0 and eye.distance_to(at)<1.47 and Sill.passage(w,at,eye,.02)==zone:
+                contact=a
+        else:
+            a.moving=false
+            if gap<3.5:_turn(a,far.xy-a.p,dt)
+        _pose(a,true)
+    Sill.release(g,save)
+    if contact and w.can_see(g.pos,door.xy):_catch(contact)

@@ -93,7 +93,7 @@ static func surface(b):
         var face:=p+1.41*d
         b.add("gateway",face.x,face.y,base,.94,turn)
         b.wall(face.x,face.y,.21 if d.x else 1.67,1.67 if d.x else .21)
-        var pickup:=face+.42*d
+        var pickup:=face+.198*d
         var e:Dictionary=b.item("entry",NAMES[row.gate]+" · Спуститься",pickup.x,pickup.y,"",1.,base,turn,"stairs/"+str(row.gate))
         e.landing=row.p+3.614*d;e.target=b.PLACES[b.s.kind];e.gate=row.gate;e.out=d
         for j in [-1,1]:
@@ -111,7 +111,7 @@ static func door(b,c:Vector2i,j:int,id:int):
     var angle:=atan2(-n.x,-n.y)
     b.add("gateway",p.x,p.y,0.,1.,angle)
     b.wall(p.x,p.y,.152 if n.x else 1.76,1.76 if n.x else .152)
-    var grab:=p-n*.492
+    var grab:=p-n*.196
     var e:Dictionary=b.item("escape",NAMES[id]+" · Наверх",grab.x,grab.y,"",1.,.0,angle,"climb/"+str(id))
     e.gate=id;e.out=-n;e.cell=c
     b.plan.exits.append(e)

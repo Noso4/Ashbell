@@ -54,15 +54,16 @@ def main():
         run(
             "Core, doors, endings and projection",
             ["-s", "../Forge/check.gd"],
-            "1006 / 1006  errors: 0",
+            "1155 / 1155  errors: 0",
         )
+        run("Walk, pursuit, light and loose objects", ["-s", "../Forge/threshold.gd"], "31 / 31  errors: 0")
         scene = ["-s", "../Forge/systems.gd"]
-        run("Residents, weathering and contracts", scene, "501 / 501  errors: 0")
+        run("Residents, weathering and contracts", scene, "506 / 506  errors: 0")
         run("Store", scene + ["--", "store"], "2 / 2  errors: 0")
         run("Cold restart", scene + ["--", "reload"], "6 / 6  errors: 0")
         run("Journeys", ["-s", "../Forge/journeys.gd"], "180 / 180  errors: 0")
         lives = ["-s", "../Forge/chronicle.gd"]
-        run("Wounds, absences and the three voices", lives, "635 / 635  errors: 0")
+        run("Wounds, absences and the three voices", lives, "636 / 636  errors: 0")
         run("Cold restart: last ending", lives + ["--", "reload"], "69 / 69  errors: 0")
         run(
             "Seeded relief, seams and room graphs",
@@ -82,11 +83,11 @@ def main():
             "40 / 40  errors: 0",
         )
         solids = ["-s", "../Forge/solids.gd"]
-        run("Wall slide, doors, trees, bridge tops and cargo", solids, "288 / 288  errors: 0")
-        run("Cold restart: breakables", solids + ["--", "reload"], "155 / 155  errors: 0")
+        run("Wall slide, doors, trees, bridge tops and cargo", solids, "289 / 289  errors: 0")
+        run("Cold restart: breakables", solids + ["--", "reload"], "156 / 156  errors: 0")
         gates = ["-s", "../Forge/passages.gd"]
-        run("Enter homes, workrooms and secondary stairways", gates, "368 / 368  errors: 0")
-        run("Cold restart: inhabited room", gates + ["--", "reload"], "6 / 6  errors: 0")
+        run("Enter homes, workrooms and secondary stairways", gates, "369 / 369  errors: 0")
+        run("Cold restart: inhabited room", gates + ["--", "reload"], "7 / 7  errors: 0")
         run(
             "Stereo capture",
             ["--audio-driver", "Dummy", "-s", "../Forge/panning.gd"],

@@ -208,7 +208,7 @@ func _bearing(turn:float,tilt:float,degrees:float):
     land.camera.rotation=Vector3(tilt,turn,0.)
 
 func ink_position(pt:Vector3) -> Vector2:
-    return land.camera.unproject_position(pt)*Vector2(1152,648)/Vector2(screen.size)
+    return land.camera.unproject_position(land.tripod.transform*pt)*Vector2(1152,648)/Vector2(screen.size)
 
 func _place_entities():
     for a in land.data.entities:
@@ -365,7 +365,7 @@ func _detect():
         if e.k=="crate":
             var loc:Vector3=e.spot+Vector3.UP*(e.height*.62)
             if not land.trace(land.camera.position,loc,1.04):continue
-            var aim:float=-land.camera.global_transform.basis.z.dot(land.camera.position.direction_to(loc))
+            var aim:float=-land.camera.transform.basis.z.dot(land.camera.position.direction_to(loc))
             cost+=.11 if e.stack else .16+(1.-aim)*1.94
         if e.k=="memento":cost+=.09
         if cost<best:
@@ -413,12 +413,15 @@ func _snap_view():
     _camera(0.)
     animate_entities()
 
-func _relocate(zone:int,spawn:Vector2,angle:float,look:=.057,restore:=false):
+func _relocate(zone:int,spawn:Vector2,angle:float,look:=.057,restore:=false,ajar:=""):
+    houses.Sill.unhook(houses)
+    land.levels[zone].transform=Transform3D.IDENTITY
     pad.reset()
     sound.offstage()
     land.set_zone(zone)
     sync_entities()
     houses.reset()
+    if restore:houses.restore_door(ajar)
     arrival_grace=.0
     pos=spawn
     feet=land.ground(pos)
@@ -439,25 +442,6 @@ func _relocate(zone:int,spawn:Vector2,angle:float,look:=.057,restore:=false):
     toast_time=0.
     mouse_delta=Vector2.ZERO
     _detect()
-
-func enter_room(id:int,balcony:=false):
-    if balcony:_relocate(id,Vector2(12.37,.78),PI*.5,-.19)
-    else:_relocate(id,INDOOR_SPAWN[id],0.,.026 if id>=5 else (.108 if id!=4 else .045))
-    flags["entered_"+str(id)]=true
-    if id<=4:sound.play("travel",.52,.76)
-    landmark(ROOM_NAMES[id],DESCRIPTORS[id])
-    save_game()
-    if id==1 and not flags.has("winch"):toast("Коснитесь фонаря вверху справа" if pad.enabled else "F   поднять фонарь",3.)
-
-func leave_room(balcony:=false):
-    var id:=land.zone
-    if id<=0:return
-    var portal:Dictionary=entity_by_id["gallery" if balcony else ENTRIES[id]]
-    var out:Vector2=portal.out
-    _relocate(0,portal.xy+out*1.73,atan2(-out.x,-out.y),.021)
-    arrival_grace=2.46
-    if id<=4:sound.play("travel",.46)
-    save_game()
 
 func transport(id:String,from_death:=false):
     if land.frontier:atlas.travel(atlas.home,from_death);return
@@ -545,7 +529,7 @@ func save_game(announced:=false) -> bool:
         dirty=false;since_save=.0;save_flash=1.55 if announced else .9
         if announced:toast("Мир сохранён: "+book.headline,1.85)
         return true
-    var record={"v":1,"fates":names.state(),"satchel":bag.state(),"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark,"living":life.state(),"watch":watch.state(),"low":low}
+    var record={"v":1,"ajar":houses.held_door(),"fates":names.state(),"satchel":bag.state(),"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark,"living":life.state(),"watch":watch.state(),"low":low}
     if not testing:
         var handle:=FileAccess.open(SAVE,FileAccess.WRITE)
         if not handle:
@@ -595,7 +579,7 @@ func _read_game() -> bool:
     watch.load_state(info.get("watch",{}))
     names.restore(info.get("fates",{}))
     life.load_state(info.get("living",{}))
-    _relocate(info.zone,Vector2(info.pos[0],info.pos[1]),info.yaw,info.pitch,true)
+    _relocate(info.zone,Vector2(info.pos[0],info.pos[1]),info.yaw,info.pitch,true,info.get("ajar",""))
     if not land.valid(pos,.31,false,feet,true):transport(checkpoint,true)
     return true
 
@@ -681,6 +665,7 @@ func menu(next:String):
         tracking=""
         low=false
         swimming=false
+        houses.Sill.unhook(houses)
         land.wake=Vector4.ZERO
         land.set_zone(0)
         sync_entities()
@@ -708,7 +693,6 @@ func back():
         "bag":menu(bag.old_mode)
         "confirm":menu("title")
         "epilogue":
-            leave_room()
             menu("play")
         "talk":
             if story.actions.any(func(row):return row[0]=="v:run"):watch.escape()
@@ -794,7 +778,6 @@ func command(id:String):
         "respawn":transport(checkpoint,true)
         "remove":mark("")
         "after":
-            leave_room()
             menu("play")
         "storymode":gentle=not gentle
         "full":_fullscreen()
@@ -840,7 +823,6 @@ func _input(event):
         return
     # Do not turn an emulated release on a button into a second game action.
     if pad.enabled and event is InputEventMouse and event.device==InputEvent.DEVICE_ID_EMULATION:return
-    if houses.moving and mode=="play":return
     if event is InputEventMouseMotion:
         if mode=="play":
             if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or web_drag:_mouse_look(event.relative)
@@ -990,8 +972,9 @@ func jump():
     life.sound_at(pos,2.64,true)
     sound.play('earth',.22,1.31)
 
-func walk(step:Vector2,dt:float):
-    var n:=maxi(1,ceili(dt*72.))
+func walk(step:Vector2,dt:float) -> float:
+    var travelled:=.0
+    var n:=maxi(1,maxi(ceili(dt*72.),ceili(step.length()/.107)))
     var dv:=step/n
     for i in range(n):
         var tick:=dt/n
@@ -1046,6 +1029,9 @@ func walk(step:Vector2,dt:float):
                 life.sound_at(pos,7.2,true)
                 sound.play('splash',.255,randf_range(.89,1.11))
         last_floor=bed
+        travelled+=pos.distance_to(previous)
+        if land.joint:dv=houses.Sill.stride(houses,previous,dv)
+    return travelled
 
 func _camera(dt:float):
     crouch=move_toward(crouch,1. if low else 0.,dt*4.7)
@@ -1078,9 +1064,7 @@ func adventure(dt:float):
     vel=vel.lerp(_move_dir()*max_speed,1.-exp(-dt*(4.86 if swimming else (13.87 if landed else 5.8))))
     var step:=vel*dt
     if combat.roll>0.:step=combat.roll_vector*dt*11.27
-    var old:=pos
-    walk(step,dt)
-    var covered:=pos.distance_to(old)
+    var covered:=walk(step,dt)
     if land.frontier:atlas.advance()
     var rate:=covered/maxf(.001,dt)
     pace=lerpf(pace,minf(1.,rate/3.6),minf(1.,dt*9.))
@@ -1118,7 +1102,7 @@ func _process(delta:float):
         return
     if mode=="play" or not started:clock+=dt
     if not started:_title_view()
-    elif mode=="play" and houses.moving.is_empty():adventure(dt)
+    elif mode=="play":adventure(dt)
     elif mode in ["talk","epilogue"]:clock+=dt*.33
     animate_entities()
     land.world_beat(clock)

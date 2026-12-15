@@ -1,5 +1,6 @@
 # Integration tests for the Godot project, run with --headless --path Ashbell -s ../Forge/check.gd
 extends SceneTree
+const Feet=preload("strides.gd")
 var g
 var w
 var b
@@ -24,7 +25,7 @@ func near(id:String,dist:=1.48):
     var e:Dictionary=g.entity_by_id[id]
     var best:=false
     for i in range(16):
-        var off:=Vector2.DOWN.rotated(i*TAU/16.)
+        var off:Vector2=e.out if i==0 and e.has("door") else Vector2.DOWN.rotated(i*TAU/16.)
         var here:Vector2=e.xy+off*dist
         if not w.valid(here):continue
         g.pos=here
@@ -39,7 +40,17 @@ func near(id:String,dist:=1.48):
 func take(id:String):
     near(id)
     key(KEY_E)
-    if g.houses.moving:step(.44)
+    if g.houses.moving:
+        step(.44);expect(Feet.through(g),"walk to "+id)
+func return_to_street():
+    for e in g.houses.doors:
+        if e.zone!=w.zone or e.has('balcony'):continue
+        g.pos=e.xy+e.out*1.84;g.yaw=atan2(e.out.x,e.out.y);g.pitch=-.12
+        g._snap_view();g._detect();g.interact_cool=.0
+        expect(g.prompt.get('id','')=='leave','visible exit '+str(e.zone))
+        expect(Feet.open(g,e),'walk to the street '+str(e.zone))
+        return
+    expect(false,'missing street exit')
 func watch(a):
     var d:Vector3=b.focus_point(a)-w.camera.position
     g.yaw=atan2(-d.x,-d.z)
@@ -81,9 +92,9 @@ func doorway(e:Dictionary):
 func neighborhood():
     for name in ['clock','boathouse']:
         var entry:Dictionary=g.entity_by_id[name]
-        doorway(entry);key(KEY_E);step(.47)
+        doorway(entry);key(KEY_E);step(.47);expect(Feet.through(g),"walk before tools "+name)
         expect(g.mode=='play' and w.zone==int(entry.to) and g.bag.quantity(20)==0,'free passage before finding tools '+name)
-        g.leave_room()
+        return_to_street()
     for zone in [5,6,7,8,9,10,11,12,13,14,15,16,18,17,19,20,21,22,23,24,25,26,27,28,29,30,31,32,1,2,3,4]:
         var entry:String=g.ENTRIES[zone]
         var e:Dictionary=g.entity_by_id[entry]
@@ -100,19 +111,16 @@ func neighborhood():
         elif e.has('jammed'):
             key(KEY_E);step(.26)
             expect(g.flags.has('pried_'+entry) and w.zone==0 and (g.houses.chips or g.bag.quantity(20)>0),'pry '+entry)
-        if b.danger>0.:
-            key(KEY_E)
-            expect(w.zone==0 and g.houses.moving.is_empty(),'cannot leave a pursuer at '+entry)
-            for unit in b.units:
-                if unit.area==0 and unit.alive and unit.angry:cast_until(unit,6.)
-            step(2.63)
-            g.yaw=atan2(e.out.x,e.out.y);g._snap_view();g._detect()
         expect(not e.has('required'),'no dedicated key '+entry)
-        key(KEY_E)
-        if e.has('door'):
-            step(.16)
-            expect(w.zone==0 and not g.houses.moving.is_empty() and absf(angle_difference(e.panels[0].rotation.y,e.bearing))>.04,'opening '+entry)
-            step(.31)
+        var old:Vector2=g.pos
+        b.danger=1.2;g.watch.hunting=true
+        g.interact_cool=0.;key(KEY_E)
+        g.houses.tick(.16)
+        expect(w.zone==0 and not g.houses.moving.is_empty() and absf(angle_difference(e.panels[0].rotation.y,e.bearing))>.04,'opening during pursuit '+entry)
+        g.houses.tick(.31)
+        expect(w.joint and w.zone==0 and g.pos==old and w.levels[zone].visible and w.levels[0].visible,'E opens, does not move '+entry)
+        expect(Feet.through(g) and b.danger>0. and g.watch.hunting,'continuous crossing '+entry)
+        b.danger=.0;g.watch.hunting=false
         expect(w.zone==zone and w.valid(g.pos) and g.mode=='play','cross '+entry)
         if w.zone!=zone:continue
         var spawn:Vector2=g.pos
@@ -137,11 +145,10 @@ func neighborhood():
                 expect(g.flags.has(c.id) and c.extra.rotation.x< -1.3,'lid lifted '+entry)
                 stroll(foot,'down stairs '+entry)
                 expect(w.ground(g.pos)<.03,'land '+entry)
-        g.pos=spawn
-        if zone==3:g.pos.y+=.68
-        g.yaw=PI;g.interact_cool=0.;g._snap_view();g._detect()
-        expect(g.prompt.get('id','')=='leave','visible exit '+entry)
-        key(KEY_E);step(.49)
+        b.danger=1.67;g.watch.hunting=true
+        return_to_street()
+        expect(g.watch.hunting and b.danger>0.,'can exit in pursuit without cancelling '+entry)
+        b.danger=.0;g.watch.hunting=false
         expect(w.zone==0 and g.pos.distance_to(e.xy)<2.72 and g.forward().dot(e.out)>.99 and w.valid(g.pos),'returned to correct porch '+entry)
     fixture(1,g.INDOOR_SPAWN[1])
     for cell in g.houses.grilles:
@@ -239,10 +246,12 @@ func touch_controls():
         expect(g.mode=={'map':'map','book':'journal','menu':'pause'}[name],'screen '+name)
         g.back()
     doorway(g.entity_by_id.inn);tap_button('act');step(.52)
-    expect(w.zone==5,'screen door')
-    g.yaw=PI;step(.48)
-    contact(0,Vector2(576,488),true);contact(0,Vector2(576,488),false);step(.6)
-    expect(w.zone==0,'tap prompt to leave')
+    expect(w.zone==0 and w.joint and w.joint.clear,'tap to open')
+    contact(2,Vector2(146,522),true);slide(2,Vector2(146,447),Vector2(0,-75));step(1.11)
+    expect(w.zone==5 and g.pad.axes.y<-.9,'touch walk through without releasing')
+    slide(2,Vector2(146,597),Vector2(0,150));step(1.38)
+    contact(2,Vector2(146,597),false)
+    expect(w.zone==0,'back through still-open door')
     g.command('journal_notes')
     expect(g.story.archives().size()>=21,'archive keeps house stories')
     g.command('next_page');expect(g.note_page==1,'page forward')
@@ -362,7 +371,7 @@ func run():
     g.command('evening');step(.3);expect(w.night>.8,'wait until night')
     take('start');g.command('morning');step(.32);expect(w.night<.14,'morning')
     take('crown');expect(w.zone==3 and g.mode=='play','open cathedral before any voice')
-    g.leave_room()
+    return_to_street()
     take('tune');expect(g.flags.has('tune'),'read')
     g.command('resume')
     take('glyph1');expect(g.melody==0,'incorrect trail')
@@ -370,11 +379,11 @@ func run():
     take('wind');expect(g.story.voices()==1,'voice of wind')
     take('grotto');expect(w.zone==4,'enter grotto')
     take('azure');g.command('resume');take('cave_box');expect(g.max_hp()==112.,'amber heart')
-    g.leave_room();take('miller');g.command('give_chart');expect(g.capacity()==6 and g.vials==6,'boatman side story')
+    return_to_street();take('miller');g.command('give_chart');expect(g.capacity()==6 and g.vials==6,'boatman side story')
     take('manor');expect(w.zone==2,'manor')
     take('widow');g.command('resume');take('diary');g.command('resume');take('widow');g.command('name_iva');g.command('resume')
     expect(g.story.voices()==2 and g.flags.has('memory'),'memory trial')
-    g.pos=Vector2(0,13.4);g.yaw=PI;g.interact_cool=.0;key(KEY_E);step(.44)
+    return_to_street()
     expect(w.zone==0 and w.valid(g.pos),'manor door')
     take('east');g.command('upgrade');expect(g.power==1,'shrine upgrade');g.command('resume')
     take('crypt');expect(w.zone==1,'enter crypt')
@@ -401,7 +410,8 @@ func run():
     take('eclipse');expect(g.mode=='talk','final choice')
     g.command('end_keep');expect(g.flags.has('oath') and g.mode=='epilogue','ending: vow')
     g.flags.erase('oath');g.story.choose_ending();g.command('end_free');expect(g.flags.has('freed') and w.victory,'ending: release')
-    g.command('after');expect(w.zone==0 and g.mode=='play','post-credit exploration')
+    g.command('after');expect(w.zone==3 and g.mode=='play','post-credit exploration continues at the altar')
+    return_to_street();step(2.5)
     g.command('fast:start');expect(g.checkpoint=='start' and g.pos.distance_to(g.entity_by_id.start.xy)<2.9,'waystone transport')
     g.hp=1.;b.stun=0.;b.hurt(10.,Vector3.ZERO);expect(g.mode=='fallen','death')
     g.command('respawn');expect(g.mode=='play' and g.hp==g.max_hp() and g.story.voices()==3,'respawn retains story')

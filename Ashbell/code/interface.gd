@@ -415,7 +415,7 @@ func _fighting():
         _bar(q.x-54,q.y+16,108,6,a.hp/a.max,Color("ae2d38"),BLOOD)
     elif g.names.last:
         var a:Dictionary=g.names.last
-        if a.node.visible and not g.land.camera.is_position_behind(a.node.position):
+        if a.zone==g.land.zone and a.node.visible and not g.land.camera.is_position_behind(a.node.global_position):
             var q:Vector2=g.ink_position(a.node.position+Vector3.UP*a.high)
             q.y=clampf(q.y-29.,87.,407.)
             _text(g.names.short_name(a.id),q.x,q.y,18,HONEY,true,FACE,4)

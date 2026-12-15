@@ -264,7 +264,7 @@ func choose_ending():
 
 func interact(a:Dictionary):
     if not a:return
-    if (g.combat.danger>.02 or g.watch.hunting and a.k=="altar") and a.k in ["portal","return","npc","altar","ending"]:
+    if (g.combat.danger>.02 or g.watch.hunting and a.k=="altar") and a.k in ["npc","altar","ending"]:
         g.toast("Сначала уйдите от погони",1.7)
         return
     var id:String=a.id

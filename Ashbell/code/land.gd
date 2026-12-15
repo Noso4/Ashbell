@@ -13,6 +13,16 @@ const GRID := 289
 const HALF := 216.0
 const LIMIT := 202.0
 var camera := Camera3D.new()
+var tripod:=Node3D.new()
+# The building and the street occupy different lighting charts, not
+# different viewports. The hall is docked before a single hinge moves.
+const INNER:=10000
+var joint:Dictionary={}
+var sill:Dictionary={}
+var indoor_page:ImageTexture
+var jamb_mat:ShaderMaterial
+var dust_inside:=ShaderMaterial.new()
+var shade_inside:=ShaderMaterial.new()
 var data: Dictionary
 var frames: Dictionary
 var levels: Array[Node3D] = []
@@ -96,7 +106,8 @@ func create_world() -> void:
 
 func _lens():
     flare_sources.resize(3)
-    add_child(camera)
+    add_child(tripod)
+    tripod.add_child(camera)
     camera.current=true
     camera.keep_aspect=Camera3D.KEEP_HEIGHT
     camera.near=.045
@@ -164,7 +175,7 @@ func wick(e:Dictionary,on:bool):
     else:
         var shape_key:="lantern" if on else "lantern_dark"
         e.body.mesh=carvings[shape_key].mesh
-        e.body.material_override=carvings[shape_key].material
+        e.body.material_override=material(carvings[shape_key].kind,0,Vector4.ZERO,e.zone!=0)
     _last_camera=Vector3(999,999,999)
 
 func tone_at(p:Vector2) -> Color:
@@ -179,14 +190,15 @@ func surface_at(p:Vector2) -> String:
     if zone==2 or zone>=5 and zone not in [10,16,18,19,21,22,24,25,30,32] or ground(p)>.28:return "floor"
     return "step"
 
-func material(kind:int,pose_id:=0,pose:=Vector4.ZERO) -> ShaderMaterial:
-    var slot:=kind+pose_id*100
+func material(kind:int,pose_id:=0,pose:=Vector4.ZERO,inside:=false) -> ShaderMaterial:
+    var slot:=kind+pose_id*100+(INNER if inside else 0)
     if surface.has(slot): return surface[slot]
     var mat:=ShaderMaterial.new()
     if kind==14 or kind==15:
         mat.shader=HALO
     else:
         mat.shader=GROUND
+        mat.set_shader_parameter("survey",Transform3D.IDENTITY)
         mat.set_shader_parameter("motion",pose)
         mat.set_shader_parameter("floor_plate",floor_plate)
         if kind in [6,16,22]:mat.set_shader_parameter("tier_scale",1.68 if swift else 1.)
@@ -196,7 +208,7 @@ func material(kind:int,pose_id:=0,pose:=Vector4.ZERO) -> ShaderMaterial:
         mat.set_shader_parameter("leafinks",preload("res://art/leafinks.png"))
         mat.set_shader_parameter("field",FIELD)
         mat.set_shader_parameter("span",2.*HALF)
-        if frontier:mat.set_shader_parameter("domain",realm)
+        if frontier:mat.set_shader_parameter("domain",Vector3(0.,0.,1.) if inside else realm)
     mat.set_shader_parameter("mode",kind)
     surface[slot]=mat
     return mat
@@ -331,7 +343,7 @@ func _unpack_world() -> void:
             obj.position=Vector3(-66.,18.2,89.12)
             obj.material_override=material(1)
             rotors.append(obj)
-        else: obj.material_override=material(kind)
+        else: obj.material_override=material(kind,0,Vector4.ZERO,id!=0)
         if limit>0: obj.visibility_range_end=maxf(limit+13.,141. if kind in [4,5] else .0)
         if kind>1: obj.extra_cull_margin=13.0 if limit>=121 else 4.0
         levels[id].add_child(obj)
@@ -429,7 +441,7 @@ func _unpack_objects():
         var obj:=MultiMeshInstance3D.new()
         obj.multimesh=mult
         obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        obj.material_override=form.material
+        obj.material_override=material(form.kind,0,Vector4.ZERO,id!=0)
         if id==0:obj.visibility_range_end=form.reach+27.
         levels[id].add_child(obj)
     assert(k==buf.size())
@@ -438,7 +450,7 @@ func model(key:String,p:Vector3,size:float=1.,id:int=-1) -> MeshInstance3D:
     var spec:Dictionary=carvings[key]
     var m:=MeshInstance3D.new()
     m.mesh=spec.mesh
-    m.material_override=spec.material
+    m.material_override=material(spec.kind,0,Vector4.ZERO,(zone if id<0 else id)!=0)
     m.position=p
     m.scale=Vector3.ONE*size
     m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -453,7 +465,8 @@ const CEL_BANK={"wait":1,"speak":5,"advance":9,"flap":17,"hurt":23,"summon":25,"
 func gesture(actor:MeshInstance3D,clip:String,index:int,kind:=18):
     var frame:=posmod(index,CEL_COUNT[clip])
     var id:int=CEL_BANK[clip]+frame
-    var slot:=kind+100*id
+    var inside:=actor.get_parent()!=levels[0]
+    var slot:=kind+100*id+(INNER if inside else 0)
     if surface.has(slot):
         if actor.material_override!=surface[slot]:actor.material_override=surface[slot]
         return
@@ -471,7 +484,7 @@ func gesture(actor:MeshInstance3D,clip:String,index:int,kind:=18):
         "summon":move.y=.12+.21*frame;move.z=frame*.46
         "release":move.y=.96-.2*frame;move.z=-2.8+frame*.57
         "fade":move.w=frame/7.;move.y=-.36
-    actor.material_override=material(kind,id,move)
+    actor.material_override=material(kind,id,move,inside)
 
 func performer(key:String,at:Vector3,height:float,area:int=-1) -> MeshInstance3D:
     var actor:=model(key,at,height,area)
@@ -485,7 +498,7 @@ func thing(key:String,pt:Vector3,height:float=1.,kind:int=8,id:int=-1) -> MeshIn
     if key=="halo":key="aura0" if kind==14 else "aura1"
     if key=="crystal":key="pollen"
     var m:=model(key,pt,height,id)
-    m.material_override=material(kind)
+    m.material_override=material(kind,0,Vector4.ZERO,(zone if id<0 else id)!=0)
     m.extra_cull_margin=height*.44
     return m
 
@@ -611,7 +624,7 @@ func _field_cull(eye:Vector3,gaze:Vector3,fov:float,scale_factor:float):
         low.visible_instance_count=m
 
 func _tree_cull():
-    var eye:=camera.position
+    var eye:=camera.global_position
     var gaze:=-camera.global_transform.basis.z
     if camera.fov==last_lens and eye.distance_squared_to(last_eye)<2.1 and gaze.dot(last_gaze)>.994:return
     last_lens=camera.fov
@@ -665,24 +678,46 @@ func _tree_cull():
                 counts[level]+=1
         for i in range(grove.lod.size()):grove.lod[i].visible_instance_count=counts[i]
 
-func set_zone(id:int):
+# Lighting/collision address is independent of visibility: a visible neighbour
+# must not take the active hero, player input, inventory or camera with it.
+func chart_for(id:int):
     zone=id
     decks=data.zones[id].get("decks",[])
     active_lamps=lamps[id]
+    sill=(joint.inner if id else joint.outer) if joint else {}
+
+func show_charts():
+    for i in range(levels.size()):
+        levels[i].visible=i==zone or (joint and i in [0,joint.inner.zone])
+    tripod.transform=levels[zone].transform
     _page_dirty=true
-    cargo.clear()
-    shutters.clear()
-    transient_lights.clear()
-    for i in range(levels.size()): levels[i].visible=i==id
     _last_camera=Vector3(999,999,999)
     last_eye=_last_camera
+
+func set_zone(id:int):
+    chart_for(id)
+    cargo.clear();shutters.clear();transient_lights.clear()
+    show_charts()
 
 func ground(p:Vector2) -> float:
     var m:=_base_ground(p)
     for deck in decks:
         if absf(p.x-deck[0])<=deck[2] and absf(p.y-deck[1])<=deck[3]+.01:
             m=maxf(m,deck[4]-deck[5]*clampf(.5+(p.y-deck[1])/(2.*deck[3]),0.,1.))
+    if sill:
+        var d:Vector2=p-sill.xy
+        if absf(d.cross(sill.out))<joint.width+.21:
+            m=lerpf(m,sill.spot.y,1.-smoothstep(.05,.89,absf(d.dot(sill.out))))
     return m
+
+# Cut the jamb out of the architectural hull only. Loose cargo, a standing
+# person and a closed door all remain real obstacles. No actor can approach
+# through the back of a wall, or leave a floor by clipping a corner.
+func mouth(p:Vector2,r:float) -> bool:
+    if not sill or not joint.clear:return false
+    var d:Vector2=p-sill.xy
+    var u:float=d.dot(sill.out)
+    return u>=-.17 and u<.694+r and absf(d.cross(sill.out))+r<joint.width-.032
 
 func _base_ground(p:Vector2) -> float:
     if zone!=0:
@@ -739,9 +774,10 @@ func _contact(p:Vector2,r:float,o:Vector4) -> bool:
 
 func support(p:Vector2,r:=.31) -> float:
     var h:=ground(p)
+    var through:=mouth(p,r)
     var key:=Vector2i(floori(p.x*.25),floori(p.y*.25))
     var cells:Dictionary=_buckets[zone]
-    if cells.has(key):
+    if not through and cells.has(key):
         var levels_here:Dictionary=lintels[zone]
         for o:Vector4 in cells[key]:
             if levels_here.has(o) and _contact(p,r,o):h=maxf(h,levels_here[o])
@@ -754,6 +790,8 @@ func support(p:Vector2,r:=.31) -> float:
 
 func valid(p:Vector2,r:float=.31,projectile:bool=false,feet:float=-999.,aquatic:=false) -> bool:
     _normal=Vector2.ZERO
+    var through:=mouth(p,r)
+    if through and not projectile and feet!=-999. and feet+1.61>sill.spot.y+joint.height:return false
     if zone==0:
         if absf(p.x)>LIMIT or absf(p.y)>LIMIT:return false
         if not projectile and not aquatic and ground(p)<0.04:return false
@@ -763,7 +801,7 @@ func valid(p:Vector2,r:float=.31,projectile:bool=false,feet:float=-999.,aquatic:
             if p.x>rect[0]+r and p.y>rect[1]+r and p.x<rect[2]-r and p.y<rect[3]-r:
                 within=true
                 break
-        if not within:return false
+        if not within and not through:return false
         if zone==1 and is_locked and _contact(p,r,Vector4(.0,-17.58,3.36,.19)):return false
     if not projectile:
         for centre:Vector2 in occupied:
@@ -777,7 +815,7 @@ func valid(p:Vector2,r:float=.31,projectile:bool=false,feet:float=-999.,aquatic:
         for shape:Vector4 in movable[key]:
             if feet<caps.get(shape,INF)-.02 and _contact(p,r,shape):return false
     var colliders:Dictionary=_buckets[zone]
-    if colliders.has(key):
+    if not through and colliders.has(key):
         var tops:Dictionary=lintels[zone]
         for obs:Vector4 in colliders[key]:
             if feet<tops.get(obs,INF)-.02 and _contact(p,r,obs):return false
@@ -847,11 +885,25 @@ var light_load:=0
 var wake:=Vector4.ZERO
 func _light_image() -> Image:
     var table:=Image.create_empty(LIGHT_BINS*LIGHT_STRIDE,LIGHT_BINS,false,Image.FORMAT_RGBAF)
-    var active:Array=_emitters[zone].duplicate()
-    for wick_data in active_lamps:
+    if joint:
+        var other:int=joint.inner.zone if not zone else 0
+        var beyond:=_illuminate(other,Image.create_empty(LIGHT_BINS*LIGHT_STRIDE,LIGHT_BINS,false,Image.FORMAT_RGBAF))
+        if indoor_page==null:indoor_page=ImageTexture.create_from_image(beyond)
+        else:indoor_page.update(beyond)
+    _illuminate(zone,table)
+    if light_page==null:light_page=ImageTexture.create_from_image(table)
+    else:light_page.update(table)
+    _page_dirty=false
+    _last_camera=Vector3(999,999,999)
+    return table
+
+func _illuminate(area:int,table:Image) -> Image:
+    var active:Array=_emitters[area].duplicate()
+    for wick_data in lamps[area]:
         if wick_data.lit:active.append(wick_data.source)
-    _glints=transient_lights.duplicate()
-    for flare in _glints:active.append(flare)
+    if area==zone:
+        _glints=transient_lights.duplicate()
+        for flare in _glints:active.append(flare)
     light_load=0
     for source:Vector4 in active:
         var radius:=absf(source.w)*1.11
@@ -870,10 +922,6 @@ func _light_image() -> Image:
                 light_load=maxi(light_load,n)
                 table.set_pixel(u+n,z,tint_r)
                 table.set_pixel(u,z,Color(n,0.,0.))
-    if light_page==null:light_page=ImageTexture.create_from_image(table)
-    else:light_page.update(table)
-    _page_dirty=false
-    _last_camera=Vector3(999,999,999)
     return table
 
 # The simulation reads all nearby sources on the CPU to calculate visibility.
@@ -892,13 +940,14 @@ func exposure(clock:float) -> float:return floorf(clock*4.)*.25
 
 func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.):
     var pos:=camera.position
-    if zone==0:_tree_cull()
+    if zone==0 or joint:_tree_cull()
     var intensity:=smoothstep(0.,.85,cos((time_of_day-12.)*PI/12.)+.42)
     night=1.-intensity
     sun=1.-smoothstep(.03,.31,absf(cos((time_of_day-12.)*PI/12.)))
     if not frontier:
-        var citadel:=Vector2(pos.x-23.,pos.z+90.).length()
-        var beacon:=Vector2(pos.x-101.,pos.z+95.).length()
+        var view:=camera.global_position if joint else pos
+        var citadel:=Vector2(view.x-23.,view.z+90.).length()
+        var beacon:=Vector2(view.x-101.,view.z+95.).length()
         curse=0. if victory else maxf(1.-smoothstep(27.,117.,citadel),1.-smoothstep(17.,69.,beacon))
     var tick:=exposure(clock)
     var light_cycle:=Vector4(tick,snappedf(night,.015625),snappedf(curse,.015625),zone)
@@ -906,18 +955,51 @@ func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.)
     tint=Vector4(lantern*lift,ward,cast,snappedf(sun,.015625))
     if _page_dirty or _glints!=transient_lights:_light_image()
     if _last_camera.distance_squared_to(pos)>.36:_nearby(pos)
+    var id:int=joint.inner.zone if joint else zone
+    var back:Transform3D=levels[id].transform.affine_inverse() if id else Transform3D.IDENTITY
+    var window:=Vector4.ZERO
+    var normal:=Vector4.ZERO
+    if joint:
+        var e:Dictionary=joint.outer
+        window=Vector4(e.spot.x,e.spot.y,e.spot.z,joint.width)
+        var axis:Vector2=-e.out if zone else e.out
+        normal=Vector4(axis.x,axis.y,joint.height,1.)
+    var air:=light_cycle;air.w=.0
+    var interior:=light_cycle;interior.w=id
+    if frontier and id and not get("hall").get("links",{}):interior.w=6.
     for key in surface:
+        var inner:bool=key>=INNER
         var mat:ShaderMaterial=surface[key]
-        mat.set_shader_parameter("cycle",light_cycle)
-        if key!=14 and key!=15:mat.set_shader_parameter("shine",tint)
+        var peek:bool=inner!=(zone!=0)
+        if peek and not joint:continue
+        _reveal(mat,peek,window,normal)
+        mat.set_shader_parameter("cycle",interior if inner else air)
+        if key%INNER in [14,15]:continue
+        if inner:mat.set_shader_parameter("survey",back)
+        mat.set_shader_parameter("shine",tint)
         if key==3:mat.set_shader_parameter("wake",wake)
-        if key!=14 and key!=15:
-            if frontier:mat.set_shader_parameter("weather",weather)
-            mat.set_shader_parameter("torches",light_page)
-            mat.set_shader_parameter("motes",flare_sources)
-    atmosphere.set_shader_parameter("cycle",light_cycle)
+        if frontier and not inner:mat.set_shader_parameter("weather",weather)
+        mat.set_shader_parameter("torches",indoor_page if peek else light_page)
+        mat.set_shader_parameter("motes",flare_sources if not peek else _no_flare)
+    _reveal(shade_inside,not zone,window,normal)
+    _reveal(shade_mat,zone!=0,window,normal)
+    _reveal(dust_mat,zone!=0,window,normal)
+    _reveal(dust_inside,not zone,window,normal)
+    dust_mat.set_shader_parameter("cycle",air)
+    dust_inside.set_shader_parameter("cycle",interior)
+    if jamb_mat and joint:
+        jamb_mat.set_shader_parameter("cycle",air)
+        jamb_mat.set_shader_parameter("shine",tint)
+        jamb_mat.set_shader_parameter("torches",indoor_page if zone else light_page)
+    atmosphere.set_shader_parameter("cycle",air if joint else light_cycle)
     atmosphere.set_shader_parameter("sunset",tint.w)
     if frontier:atmosphere.set_shader_parameter("weather",weather)
+
+var _no_flare:=PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
+func _reveal(mat:ShaderMaterial,other:bool,window:Vector4,normal:Vector4):
+    if other:normal.w=-1.
+    mat.set_shader_parameter("jamb",window)
+    mat.set_shader_parameter("reveal",normal)
 
 var dust_mat:=ShaderMaterial.new()
 var crows:Array[MeshInstance3D]=[]
@@ -929,8 +1011,10 @@ func add_details():
     var rng:=RandomNumberGenerator.new()
     rng.seed=34681
     shade_mat.shader=preload("res://shaders/ink.gdshader")
+    shade_inside.shader=shade_mat.shader
     stain.size=Vector2.ONE
     dust_mat.shader=preload("res://shaders/embers.gdshader")
+    dust_inside.shader=dust_mat.shader
     for i in range(levels.size()):
         var pts:=PackedVector3Array()
         var uv:=PackedVector2Array()
@@ -956,7 +1040,7 @@ func add_details():
         haze.mesh=_make_mesh(pts,uv,aux)
         haze.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         haze.extra_cull_margin=293.
-        haze.material_override=dust_mat
+        haze.material_override=dust_mat if i==0 else dust_inside
         levels[i].add_child(haze)
     for i in range(15):crows.append(thing("bird0",Vector3.ZERO,rng.randf_range(.39,.91),8,0))
 
@@ -965,7 +1049,7 @@ func shadow_marker(at:Vector3,radius:float=1.,id:int=-1) -> MeshInstance3D:
     m.mesh=stain
     m.position=at+Vector3.UP*.043
     m.scale=Vector3.ONE*radius
-    m.material_override=shade_mat
+    m.material_override=shade_mat if (zone if id<0 else id)==0 else shade_inside
     m.visibility_range_end=23.
     m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     levels[id if id>=0 else zone].add_child(m)
@@ -974,7 +1058,7 @@ func shadow_marker(at:Vector3,radius:float=1.,id:int=-1) -> MeshInstance3D:
 func world_beat(clock:float):
     dust_mat.set_shader_parameter("cycle",Vector4(exposure(clock),snappedf(night,.015625),snappedf(curse,.015625),zone))
     var t:=exposure(clock)
-    if zone!=0:return
+    if zone!=0 and not joint:return
     for m in rotors:m.rotation.z=t*.32
     for i in range(crows.size()):
         var bird:=crows[i]

@@ -75,7 +75,7 @@ func consume(event):
             # Menu hitboxes are rebuilt on the next draw, not reused for the next scene.
             g.ui.click(at)
             return
-        if not g.ui.ALL.has_point(at) or g.houses.moving:return
+        if not g.ui.ALL.has_point(at):return
         var action:=_decide(at)
         fingers[id]={"role":action,"path":.0,"last":at}
         if action=="stick":anchor=at

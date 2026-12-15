@@ -11,6 +11,12 @@ uniform vec4 motion; // stride, gesture, breath, farewell
 uniform sampler2D floor_plate : filter_linear,repeat_disable;
 uniform float tier_scale=1.;
 
+#include "aperture.gdshaderinc"
+// Map back to local metres for the indoor light atlas. Isometric only:
+// a stride has exactly the same length on either side of a threshold.
+uniform mat4 survey;
+varying vec3 stage;
+varying vec3 observer;
 uniform float span;
 // Floating-origin pigment coordinates; z = 0 in the original campaign.
 uniform vec3 domain;
@@ -179,7 +185,9 @@ void vertex(){
             VERTEX.xz+=vec2(.021,.009)*rise*stepper;
         }
     }
-    world=p;
+    stage=VERTEX;
+    world=(survey*vec4(p,1.)).xyz;
+    observer=(survey*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
 }
 
 // A bank occupies a thin stratum over the real terrain, not a screen overlay.
@@ -208,7 +216,8 @@ float layer(vec3 p,float drift,float room,float night){
 }
 
 void fragment(){
-    vec3 view_dir=world-CAMERA_POSITION_WORLD;
+    if(hidden_side(CAMERA_POSITION_WORLD,stage))discard;
+    vec3 view_dir=world-observer;
     vec3 dyed=world+vec3(domain.x,0.,domain.y);
     float dist=length(view_dir);
     vec3 d=view_dir/max(.001,dist);
@@ -567,8 +576,8 @@ void fragment(){
             vec3 tone=flame.w<0.?vec3(.34,1.16,1.38):mix(vec3(2.28,1.05,.364),vec3(2.46,.913,.456),night*.83);
             lux+=tone*k*k;
             if(reflect_floor){
-                vec3 ray=vec3(flame.x,world.y*2.-flame.y,flame.z)-CAMERA_POSITION_WORLD;
-                float diff=length(ray.xz*(CAMERA_POSITION_WORLD.y-world.y)/max(.12,-ray.y)+CAMERA_POSITION_WORLD.xz-world.xz);
+                vec3 ray=vec3(flame.x,world.y*2.-flame.y,flame.z)-observer;
+                float diff=length(ray.xz*(observer.y-world.y)/max(.12,-ray.y)+observer.xz-world.xz);
                 float b=max(.0,1.-diff/3.49);
                 bounce+=b*b*smoothstep(.0,.24,k)*(flame.w>0.?vec3(.872,.263,.127):vec3(.11,.43,.51));
             }
@@ -662,7 +671,7 @@ void fragment(){
     amount=min(.982,amount);
     color=mix(color,haze,amount*(1.-.78*emit));
     if(dist>.78&&room!=2.&&room<5.){
-        vec3 eye=CAMERA_POSITION_WORLD;
+        vec3 eye=observer;
         float beat=floor(t);
         float extent=min(dist,58.);
         float fog=layer(eye+d*extent*.92,beat,room,night)*.52;

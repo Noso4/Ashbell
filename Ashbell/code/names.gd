@@ -125,7 +125,7 @@ func _leave(a:Dictionary,where:Vector3):
     var keepsake:=MeshInstance3D.new()
     var mark:Dictionary=g.land.carvings["mark_"+a.get("model",key)]
     keepsake.mesh=mark.mesh
-    keepsake.material_override=mark.material
+    keepsake.material_override=g.land.material(mark.kind,0,Vector4.ZERO,a.zone!=0)
     keepsake.position=Vector3(-.11,.155,.092)
     keepsake.scale=Vector3.ONE*.8
     keepsake.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

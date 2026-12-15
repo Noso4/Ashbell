@@ -3,7 +3,9 @@ extends RefCounted
 ## Every solid that can move or disappear has a matching, saved collision state.
 var g
 var world
+const Sill=preload("res://code/sill.gd")
 var moving:Dictionary={}
+var closing:=false
 var progress:=0.
 var chips:=[]
 var time:=0.
@@ -27,6 +29,12 @@ func prepare(owner):
 
 func place(e:Dictionary):
     var p:Vector3=e.spot
+    if e.k=="portal" and not e.has("door"):
+        e.door=[2.36,3.42,e.front[0],e.front[1]]
+    if e.k in ["entry","escape"]:
+        var shop:bool=not e.get("room","").is_empty()
+        var thin:bool=e.get("trade",-1)>=8
+        e.door=[(1.384 if thin else 1.51) if shop else 2.51,(2.14 if thin else 2.34) if shop else 3.31,e.out.x,e.out.y]
     if e.has("door"):
         var w:float=e.door[0]
         var h:float=e.door[1]
@@ -41,7 +49,6 @@ func place(e:Dictionary):
             m.rotation.y=e.bearing
             e.panels.append(m)
         doors.append(e)
-    elif e.k=="portal":e.out=Vector2(e.front[0],e.front[1])
     match e.k:
         "crate":
             e.model=e.get("model","parcel")
@@ -86,11 +93,15 @@ func prompt_text(e:Dictionary) -> String:
     if e.k=="portal":
         if e.has("jammed") and not g.flags.has("pried_"+e.id):return ("Тихо открыть · " if g.bag.quantity(20)>0 else "Выломать · ")+e.name
         if e.has("blocked") and not g.flags.has(e.blocked):return "Разбить завал"
+    if e.has("door"):
+        if is_same(world.sill,e):return "Закрыть дверь"
+        return "Открыть · "+(e.name.trim_prefix("Войти · ") if e.zone==0 else e.name)
     return e.name
 
 func can_offer(e:Dictionary) -> bool:
     if e.id.begins_with("tomb_"):
         if not g.flags.has(e.id.replace("tomb_","cell_")):return false
+    if e.has("door") and is_same(world.sill,e) and (moving or g.pos.distance_to(e.xy)<1.21 or g.forward().dot(e.out)>-.39):return false
     if e.has("out"):
         if Vector2(g.pos-e.xy).dot(e.out)<-.14:return false
         if e.has("blocked") and not g.flags.has(e.blocked):return false
@@ -118,6 +129,15 @@ func rebuild_blocks():
         world.movable_body(Vector4(e.xy.x,e.xy.y,e.radius,e.depth),e.spot.y+e.height)
     for e in doors:
         if e.zone!=zone:continue
+        if is_same(e,world.sill) and world.joint.clear:
+            if zone==0:
+                var span:float=e.door[0]*.5
+                var axis:=Vector2(e.out.y,-e.out.x)
+                var wide:bool=absf(e.out.x)>.5
+                for j in [-1,1]:
+                    var l:Vector2=e.xy+axis*(span*j)+e.out*span*.5
+                    world.movable_body(Vector4(l.x,l.y,span*.5 if wide else .043,.043 if wide else span*.5))
+            continue
         var w:float=e.door[0]*.5
         var side:bool=absf(e.out.x)>.5
         world.movable_body(Vector4(e.xy.x,e.xy.y,.117 if side else w,w if side else .117))
@@ -126,7 +146,20 @@ func rebuild_blocks():
     for e in chests:
         if e.zone==zone:world.movable_body(Vector4(e.xy.x,e.xy.y,.635,.397),e.spot.y+.841)
 
+func held_door() -> String:
+    return str(world.joint.outer.id) if world.joint and not closing else ""
+
+func restore_door(key:String):
+    if key.is_empty() or not g.entity_by_id.has(key):return
+    var e:Dictionary=g.entity_by_id[key]
+    if e.k not in ["portal","entry"] or not e.has("door"):return
+    if not world.frontier and world.zone not in [0,int(e.to)]:return
+    if e.has("blocked") and not g.flags.has(e.blocked):return
+    if e.has("jammed") and not g.flags.has("pried_"+key):return
+    Sill.connect_rooms(self,e,true)
+
 func reset():
+    Sill.unhook(self)
     moving={}
     progress=0.
     for s in chips:s.m.queue_free()
@@ -169,21 +202,9 @@ func tick(dt:float):
         chip.m.position+=chip.v*dt
         chip.m.rotate_object_local(Vector3.RIGHT,chip.speed*dt)
         chip.m.scale=Vector3.ONE*maxf(.002,chip.size*(1.-smoothstep(.39,.84,chip.age)))
-    if moving:
-        progress=minf(1.,progress+dt*2.54)
-        var k:=smoothstep(0.,1.,progress)
-        for j in range(2):moving.panels[j].rotation.y=moving.bearing+(.78 if j else -.78)*k
-        g.fade=.77*smoothstep(.39,1.,progress)
-        if progress>=1.:
-            var e:Dictionary=moving
-            moving={}
-            if e.k=="return":g.leave_room(e.has("balcony"))
-            else:g.enter_room(int(e.to),e.has("balcony"))
+    Sill.tick(self,dt)
 
 func cross(e:Dictionary):
-    if not e.has("door"):
-        g.enter_room(int(e.to))
-        return
     if e.has("jammed") and not g.flags.has("pried_"+e.id):
         if g.bag.quantity(20)>0:
             g.flags["pried_"+e.id]=true
@@ -201,15 +222,7 @@ func cross(e:Dictionary):
     if e.has("blocked") and not g.flags.has(e.blocked):
         smash(g.entity_by_id[e.blocked])
         return
-    if moving:return
-    g.pad.reset()
-    moving=e
-    progress=0.
-    g.prompt={}
-    g.vel=Vector2.ZERO
-    g.combat.held=false
-    g.combat.guarding=false
-    g.sound.play("latch",.73,.76 if e.zone in [1,3] else 1.)
+    Sill.swing(self,e)
 
 func _shards(p:Vector3,n:int):
     for j in range(n):

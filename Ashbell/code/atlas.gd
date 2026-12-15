@@ -111,6 +111,7 @@ func _settle(data:Dictionary):
     _join()
     g.watch.load_state(data.get("watch",{}))
     g.life.load_state(data.get("living",{}))
+    g.houses.restore_door(data.get("ajar",""))
     _unpack()
     g.started=true
     _arrive(g.pos,spawn[2],spawn[3])
@@ -149,7 +150,7 @@ func _remember(a:Dictionary):
 func store() -> bool:
     for a in g.names.cast.values():_remember(a)
     var hero:={"clock":g.clock,"hp":g.hp,"mana":g.mana,"lamp":g.lamp,"vials":g.vials,"elapsed":g.elapsed,"time":w.time_of_day,"bag":g.bag.state(),"power":g.power,"relics":g.relics,"ash":g.ash,"low":g.low,"waypoint":[g.waypoint.x,g.waypoint.y],"tracking":g.tracking if g.has_mark else ""}
-    return g.book.write({"survey":6 if w.chart.heritage else 7,"room_title":w.hall.get("title",""),"dropped":left_behind,"address":Chart.address(w.origin),"here":[g.pos.x,g.pos.y,g.yaw,g.pitch],"under":under,"exit":[outside.x,outside.y],"hero":hero,"home":home,"flags":g.flags,"watch":g.watch.state(),"living":g.life.state(),"scars":scars,"opened":opened,"walked":walked,"tents":tents,"camp_serial":camp_serial,"places":places,"chapters":chapters,"loss":loss_count,"halls":halls})
+    return g.book.write({"survey":6 if w.chart.heritage else 7,"room_title":w.hall.get("title","") if w.zone else "","ajar":g.houses.held_door(),"dropped":left_behind,"address":Chart.address(w.origin),"here":[g.pos.x,g.pos.y,g.yaw,g.pitch],"under":under,"exit":[outside.x,outside.y],"hero":hero,"home":home,"flags":g.flags,"watch":g.watch.state(),"living":g.life.state(),"scars":scars,"opened":opened,"walked":walked,"tents":tents,"camp_serial":camp_serial,"places":places,"chapters":chapters,"loss":loss_count,"halls":halls})
 
 func _shift(c:Vector2i) -> Vector3:
     var d:=Chart.vector(c,w.origin)
@@ -195,6 +196,7 @@ func _prop(src:Dictionary,offset:Vector3):
     var e:=src.duplicate(true)
     e.spot+=offset;e.xy=Vector2(e.spot.x,e.spot.z)
     e.node=null;e.ray=null;e.extra=null
+    if e.k in ["entry","escape"]:g.houses.place(e)
     if not e.model.is_empty():
         e.node=w.model(e.model,e.spot,e.size)
         e.node.rotation.y=e.turn
@@ -233,11 +235,15 @@ func _drop(key:String):
     for e:Dictionary in g.entities.duplicate():
         if e.book!=key:continue
         g.entity_by_id.erase(e.id);g.entities.erase(e)
+        if e.has("door"):
+            g.houses.doors.erase(e)
+            for m in e.panels:m.queue_free()
         for m in [e.node,e.ray,e.extra]:
             if m:m.queue_free()
     present.erase(key)
 
 func _empty():
+    g.houses.Sill.unhook(g.houses)
     g.combat.cancel()
     g.houses.crates.clear();w.movable.clear();w.caps.clear()
     for chip in g.houses.chips:chip.m.queue_free()
@@ -247,13 +253,19 @@ func _empty():
     g.pact.speaker={};trail.focus={}
 
 func _join():
-    var active:Array=[w.hall] if w.zone==1 else w.homes
+    var active:Array=w.homes.duplicate()
+    if w.hall:active.append(w.hall)
+    var current:int=w.zone
     var keep:={}
     for lot in active:keep[lot.id]=true
     for key in present.keys():
         if not keep.has(key):_drop(key)
     for lot in active:
-        if not present.has(lot.id):_attach(lot)
+        if not present.has(lot.id):
+            w.chart_for(lot.area)
+            _attach(lot)
+    w.chart_for(current)
+    g.watch.local=g.watch.people.values().filter(func(a):return a.zone==current and a.alive)
     sync()
 
 func sync():
@@ -281,6 +293,7 @@ func _fires():
 # Slide every transient in exactly the same frame, including combat in
 # progress. No teleport, save, reload, velocity reset or camera resnap here.
 func _slide(next:Vector2i):
+    g.houses.Sill.unhook(g.houses)
     var delta:=Chart.vector(w.origin,next)
     var jump:=Vector3(delta.x,.0,delta.y)
     for key in present.keys():
@@ -298,6 +311,7 @@ func _slide(next:Vector2i):
         for m in [a.node,a.halo,a.shadow]:m.position+=jump
     for e in g.entities+g.names.stones.values():
         e.spot+=jump;e.xy+=delta
+        for leaf in e.get("panels",[]):leaf.position+=jump
         for m in [e.node,e.get("ray"),e.get("extra")]:
             if m:m.position+=jump
     for light in w.wick_index.values():
@@ -329,7 +343,7 @@ func _slide(next:Vector2i):
 
 func advance():
     if w.zone:return
-    if absf(g.pos.x)>52. or absf(g.pos.y)>52.:
+    if (absf(g.pos.x)>52. or absf(g.pos.y)>52.) and (not w.joint or g.pos.distance_to(w.sill.xy)>9.):
         _slide(w.origin+Chart.offset(g.pos))
     else:w.look_ahead()
 
@@ -337,7 +351,8 @@ func detect():
     var best:=1.44
     g.prompt={}
     for e in g.entities:
-        if not e.active or e.xy.distance_squared_to(g.pos)>12.25:continue
+        if e.zone!=w.zone or not e.active or e.xy.distance_squared_to(g.pos)>12.25:continue
+        if e.has("door") and not g.houses.can_offer(e):continue
         if e.has("out") and (g.pos-e.xy).dot(e.out)<-.274:continue
         if e.k=="crate":
             var score:float=g.life._reach(e.spot+Vector3.UP*e.height*.56,2.83,.73,.98)+.081
@@ -384,7 +399,7 @@ func mark(p:Vector2,label:String):
 # rather than duplicating it on every visit to an inn at the same local x,z.
 func _pack():
     for e in g.life.cargo.values():
-        if not g.life.loose(e):continue
+        if e.zone!=w.zone or not g.life.loose(e):continue
         var off:=Chart.offset(e.xy) if not under else Vector2i.ZERO
         var where:String=under if under else Chart.address(w.origin+off)
         var local:Vector2=e.xy-Vector2(off)*96.
@@ -412,47 +427,56 @@ func _discard_ephemera():
     g.life.pools.clear();_unpack()
     g.life.arrive();g.watch.arrive();g.combat.cancel()
 
-func cross(entry:Dictionary):
-    var back:bool=w.zone!=0
-    _pack();_empty();g.low=false
-    var plot:Dictionary=entry.site
-    var gate:int=entry.get("gate",0)
-    var angle:=.0
-    var shift:=Chart.vector(plot.cell,w.origin)
-    if back:
-        var flat:String=under.get_slice(":",1) if ":" in under else ""
-        w.clear_hall();under=""
-        g.pos=outside
-        for door in w.chunks[plot.cell].items:
-            if door.k!="entry" or door.get("room","")!=flat or door.get("gate",0)!=gate:continue
-            g.pos=door.landing+shift
-            angle=atan2(-door.out.x,-door.out.y);break
-    else:
-        var flat:String=entry.get("room","")
-        under=plot.id+(":"+flat if flat else "")
-        outside=entry.landing+shift
-        w.interior(plot.cell,flat)
-        g.pos=w.hall.landing
-        for door in w.hall.exits:
-            if door.gate!=gate:continue
-            if gate:g.pos=Vector2(door.spot.x,door.spot.z)+door.out*1.86
-            angle=atan2(-door.out.x,-door.out.y);break
+# Prepare the adjoining full-size floor *in addition to* the street. An
+# aperture always joins actual nodes, including movable things and residents.
+# The alternate staircases use the same resident hall, not regenerated copies.
+func opposite(e:Dictionary) -> Array:
+    var outer:Dictionary={}
+    var inner:Dictionary={}
+    var flat:String=e.get("room","") if not e.zone else (under.get_slice(":",1) if ":" in under else "")
+    var gate:int=e.get("gate",0)
+    if not w.hall:
+        if e.zone:return []
+        w.interior(e.site.cell,flat,false)
+        _join()
+    for a in g.houses.doors:
+        if a.get("gate",0)!=gate or a.site.id!=e.site.id:continue
+        if a.k=="escape":inner=a
+        elif a.get("room","")==flat:outer=a
+    if not inner or not outer:return []
+    return [outer,inner]
+
+func shut():
+    if not w.hall or w.zone:return
+    for e in g.life.cargo.values():
+        if e.zone!=1 or not g.life.loose(e):continue
+        left_behind[e.id]=[1,w.hall.id.trim_prefix("d").trim_suffix("~"),e.spot.x,e.spot.y,e.spot.z]
+        e.spent=true;g.life._show(e,false)
+    for p in g.life.pools.duplicate():
+        if p.zone==1:g.life._erase_pool(p);g.life.pools.erase(p)
+    _drop(w.hall.id);w.clear_hall()
+    sync()
+
+func walked_through(entering:bool):
+    var door:Dictionary=w.joint.outer
+    if entering:
+        var flat:String=door.get("room","")
+        under=door.site.id+(":"+flat if flat else "")
+        outside=door.landing+Chart.vector(door.site.cell,w.origin)
         g.flags["entered_"+under]=true
-    _join();_discard_ephemera()
-    _arrive(g.pos,angle,.032)
-    if back:g.landmark(entry.site.title,Chart.BIOMES[entry.site.bio])
-    else:g.landmark(entry.target,"ПОД ЗЕМЛЁЙ" if w.hall.links else entry.site.title.to_upper())
-    g.sound.play("travel",.5);g.save_game()
+    else:under=""
+    g.toast(door.target if entering else door.site.title,1.48)
+    _unpack()
 
 func action_allowed() -> bool:
     return g.combat.danger<=.0 and not g.watch.hunting and g.landed and not g.life.thrown
 
 func interact(e:Dictionary):
     if not e:return
-    if e.k in ["entry","escape","haven","camp","verse"] and not action_allowed():
+    if e.k in ["haven","camp","verse"] and not action_allowed():
         g.toast("Нужен привал вне боя и погони.");return
     match e.k:
-        "entry","escape":cross(e)
+        "entry","escape":g.houses.cross(e)
         "crate":g.houses.smash(e)
         "verse","note","haven","camp","relic":trail.read(e)
         "chest":

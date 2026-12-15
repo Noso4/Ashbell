@@ -1,6 +1,7 @@
 # Run via verify.py. Never open a real save. The fixtures use the actual
 # world, prompt selector, spell paths, inventory, dialogue and scene changes.
 extends SceneTree
+const Feet=preload("strides.gd")
 var g
 var w
 var n
@@ -82,7 +83,8 @@ func take(id:String):
     check(accessible,'find an approach and point at '+id)
     if not accessible:return
     g.play_action(KEY_E)
-    if g.houses.moving:step(.56)
+    if g.houses.moving:
+        step(.56);check(Feet.through(g),"walk into "+id)
 
 func lose(id:String):
     var actor:Dictionary=n.cast[id]
@@ -288,7 +290,7 @@ func last_choice():
     choose('end_names')
     check(g.mode=='epilogue' and g.has_ending() and w.victory and not g.entity_by_id.eclipse.active,'third ending')
     check('Некому' in n.epilogue() and g.ui._wrap(n.epilogue(),824.,19).size()<=7,'empty world epilogue')
-    g.command('after');check(g.mode=='play' and w.zone==0,'keep walking')
+    g.command('after');check(g.mode=='play' and w.zone==3,'keep walking at the altar')
     store()
 
 func tomorrow():

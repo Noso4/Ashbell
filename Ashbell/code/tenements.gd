@@ -75,7 +75,7 @@ static func entrances(b):
             b.plan.wings.append({"room":str(i+1),"trade":trade,"grade":lease.rise})
             continue
         var scale:=.931 if tavern else .846
-        var pos:Vector2=spot+front*.337
+        var pos:Vector2=spot+front*.182
         var e:Dictionary=b.item("entry","Войти · "+SHOPS[trade],pos.x,pos.y,"",1.,.0,.0,"room/"+str(i+1))
         e.target=SHOPS[trade];e.trade=trade;e.grade=lease.rise;e.room=str(i+1)
         e.out=front;e.landing=b.centre+spot+front*distance

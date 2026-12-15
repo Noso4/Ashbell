@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded,blend_add,cull_disabled,depth_draw_never,fog_disabled,shadows_disabled;
 // Analytic chord through a closed volume. Only the segment that is actually
 // in front of a wall glows. Its hull and local axes never track the camera.
+#include "aperture.gdshaderinc"
 uniform vec4 cycle;
 uniform int mode;
 varying vec3 ray;
@@ -15,6 +16,7 @@ void vertex(){
     phase=dot(MODEL_MATRIX[3].xyz,vec3(.52,.43,.39));
 }
 void fragment(){
+    if(hidden_side(CAMERA_POSITION_WORLD,lamp+CAMERA_POSITION_WORLD))discard;
     vec3 axis=ray/max(.001,length(ray));
     float r=length(lamp-dot(lamp,axis)*axis)/max(.001,radius);
     float f=max(0.,1.-r);

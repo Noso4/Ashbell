@@ -1,4 +1,5 @@
 extends SceneTree
+const Feet=preload("strides.gd")
 ## Walk up to generated doors and use the real prompt. Check that doors are
 ## paired in both directions, including arrivals on another hillside and
 ## returning to the same house and supplies after the computer was shut down.
@@ -41,6 +42,11 @@ func use(e:Dictionary,here:Vector2) -> bool:
             face(e,p)
             if g.prompt.get('id','')==e.id:break
     if g.prompt.get('id','')!=e.id:return false
+    if e.has("door"):
+        var end:float=1.73 if not w.zone else minf(1.73, w.joint.outer.landing.distance_to(w.joint.outer.xy-Chart.vector(w.joint.outer.site.cell,w.origin))) if w.joint and e.gate==w.sill.gate else 1.73
+        var good:=Feet.open(g,e,end)
+        if not good:print('need ',e.id,' ',e.xy,' facing ',e.out,' from ',here,' state ',w.sill.get('id','shut'),' ',g.toast_text)
+        return good
     g.play_action(KEY_E)
     return true
 
@@ -72,15 +78,15 @@ func tour(id:String):
         if q.k=='escape' and q.gate==next:door=q;break
     expect(not door.is_empty() and w.valid(g.pos) and g.pos.distance_to(Vector2(gate_room(gate))*12.)<=(10. if not w.hall.links else 4.51),'landing '+id)
     if door and use(door,door.xy+door.out*1.86) and not w.zone:
-        var exit_at:=spot
+        var exit_at:Vector2=e.xy+e.out*minf(1.73,spot.distance_to(e.xy))
         if not address:
             for dest in g.entities:
                 if dest.k=='entry' and dest.site.id==e.site.id and dest.get('gate',-1)==next:
-                    exit_at=dest.landing+offset;break
+                    exit_at=dest.xy+dest.out*1.73;break
         expect(g.pos.distance_to(exit_at)<.048 and (next==gate or g.pos.distance_to(spot)>8.),'paired exit '+id)
     else:
         expect(false,'no return '+id)
-        if w.zone:a.cross(w.hall.exits[0])
+        if w.zone:return
 
 func commission(saved:=false):
     var seller:Dictionary={}
@@ -154,9 +160,10 @@ func street():
 
 func break_room():
     var house:Dictionary=g.entity_by_id[first_house]
-    a.cross(house)
+    expect(use(house,house.landing),"enter before reboot")
     var got:=0
     for e in g.houses.crates.duplicate():
+        if e.zone!=w.zone:continue
         g.houses.impact(e.spot+Vector3.UP*.47);got+=1
         expect(not e.active and g.flags.has(e.id) and not e.node.visible,'split '+e.id)
     expect(got>0,'cargo in cottage')
@@ -168,14 +175,14 @@ func restart():
     var ok:bool=w.zone==1 and ':' in a.under and g.watch.local.size()>0 and w.hall.has('trade') and w.hall.title==record.place
     expect(ok,'lodging receipt')
     if ok:commission(true)
-    expect(not g.houses.crates.is_empty() and g.houses.crates.all(func(e):return not e.active and not e.node.visible),'freight stays gone')
+    expect(not g.houses.crates.is_empty() and g.houses.crates.all(func(e):return e.zone!=w.zone or not e.active and not e.node.visible),'freight stays gone')
     var row:String=a.under
-    var door:Dictionary=w.hall.exits[0]
-    a.cross(door)
+    var door:Dictionary=g.entity_by_id[w.hall.exits[0].id]
+    expect(use(door,door.xy+door.out*1.89),"step out after reboot")
     var pair:Dictionary={}
     for e in g.entities:
         if e.k=='entry' and row==e.site.id+':'+e.get('room',''):pair=e;break
-    expect(pair and g.pos.distance_to(pair.landing)<.1,'door after reboot')
+    expect(pair and g.pos.distance_to(pair.landing)<.093,'door after reboot')
     expect(g.houses.crates.filter(func(e):return e.site.cell==Vector2i.ZERO and not e.active and not e.node.visible).size()>=3,'street after reboot')
 
 func run():

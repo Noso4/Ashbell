@@ -122,7 +122,7 @@ func _root(lot:Dictionary):
         patch.instance_count=parts.size()
         for j in range(parts.size()):patch.set_instance_transform(j,parts[j])
         var obj:=MultiMeshInstance3D.new()
-        obj.multimesh=patch;obj.material_override=shape_data.material
+        obj.multimesh=patch;obj.material_override=material(shape_data.kind,0,Vector4.ZERO,lot.area!=0)
         obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         if not lot.area:obj.visibility_range_end=shape_data.reach+13.
         parent.add_child(obj)
@@ -338,9 +338,9 @@ func _ink_frame():
     # Wrap *only* high-frequency pigment, never terrain or simulation.
     realm=Vector3(posmod(origin.x+256,512)-256, posmod(origin.y+256,512)-256,1.)
     realm.x*=96.;realm.y*=96.
-    if zone==1:realm=Vector3(0.,0.,1.)
+
     for key in surface:
-        if key not in [14,15]:surface[key].set_shader_parameter("domain",realm)
+        if key<INNER and key not in [14,15]:surface[key].set_shader_parameter("domain",realm)
     _page_dirty=true;last_lens=-1.;_last_camera=Vector3.ONE*999.
 
 func _survey():
@@ -415,8 +415,9 @@ func look_ahead():
         lot.progress=slice_no+1
         if slice_no>=5:planting.pop_back()
 
-func interior(c:Vector2i,flat:=""):
-    clear_hall()
+func interior(c:Vector2i,flat:="",select:=true):
+    assert(hall.is_empty())
+    levels[1].transform=Transform3D.IDENTITY
     var lease:Dictionary={}
     if flat:
         for e in chunks[c].items:
@@ -428,24 +429,28 @@ func interior(c:Vector2i,flat:=""):
     lintels[1]=hall.tops.duplicate()
     _emitters[1]=hall.lamps.duplicate()
     data.zones[1].rooms=hall.rooms
-    set_zone(1);_ink_frame()
+    if select:set_zone(1)
+    _ink_frame()
 
 func clear_hall():
     if not hall:return
     hall.root.hide();hall.root.queue_free();hall={}
     _buckets[1].clear();_emitters[1].clear();lintels[1].clear()
-    set_zone(0);_ink_frame()
+    levels[1].transform=Transform3D.IDENTITY
+    if zone:set_zone(0)
+    _ink_frame()
 
 func world_beat(clock:float):
     # No hidden campaign landmarks or cursed circles in an unrelated world.
     curse=.0
-    weather=Vector4.ZERO if zone else Fronts.sample(chart,origin,Vector2(camera.position.x,camera.position.z),clock,time_of_day)
+    var view:=camera.global_position
+    weather=Vector4.ZERO if zone and not joint else Fronts.sample(chart,origin,Vector2(view.x,view.z),clock,time_of_day)
     dust_mat.set_shader_parameter("weather",weather)
     dust_mat.set_shader_parameter("elapsed",floorf(clock*16.)/16.)
-    if zone==0 and not bright_sky:
+    if (zone==0 or joint) and not bright_sky:
         for lot in homes:
             if lot.site.kind!=6:continue
-            var gap:=Vector2(camera.position.x,camera.position.z)-Chart.vector(lot.site.cell,origin)-Vector2(lot.site.p)
+            var gap:=Vector2(view.x,view.z)-Chart.vector(lot.site.cell,origin)-Vector2(lot.site.p)
             curse=maxf(curse,.71*(1.-smoothstep(12.,56.,gap.length())))
         if ebon_sky:curse=maxf(curse,.51)
     super.world_beat(clock)

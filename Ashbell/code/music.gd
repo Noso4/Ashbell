@@ -78,7 +78,7 @@ func at(key:String,position:Vector3,force:float,tone:float=1.,radius:=18.):
     var v:=sources[channel]
     channel=(channel+1)%sources.size()
     if v.playing:v.stop()
-    v.position=position
+    v.position=world.tripod.transform*position
     v.stream=files[key]
     v.pitch_scale=tone
     v.attenuation_filter_cutoff_hz=1620. if hidden else 10200.
@@ -158,7 +158,7 @@ func mix_scene(dt:float,land,active:bool,threat:bool):
     var desired=[.736*(1.-dim)*volume,.706*dim*volume,.67*music_level*action,.38*(1.-dim) if open else 0.,.449*water,.448*near*(.49+.51*dim)]
     var front:Vector4=land.weather
     desired[3]*=1.-front.w*.77
-    desired.append(.65*front.x+.19*front.y+.31*front.z)
+    desired.append((.65*front.x+.19*front.y+.31*front.z)*(1. if open else .24))
     players.shower.pitch_scale=1.-.421*front.y-.53*front.z
     for i in range(LOOPS.size()):
         var v:AudioStreamPlayer=players[LOOPS[i]]

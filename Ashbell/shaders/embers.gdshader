@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode unshaded,blend_add,cull_disabled,depth_draw_never,fog_disabled,shadows_disabled;
+#include "aperture.gdshaderinc"
+varying vec3 speck;
 uniform vec4 cycle;
 uniform vec4 weather;
 uniform float elapsed;
@@ -50,6 +52,7 @@ void vertex(){
         else extent=corner*(snow?.025:.018);
         if(brightness<.11)extent=vec3(0.);
     }
+    speck=p;
     VERTEX=p+extent;
 }
-void fragment(){ALBEDO=light;ALPHA=floor(brightness*5.)*.2;}
+void fragment(){if(hidden_side(CAMERA_POSITION_WORLD,speck))discard;ALBEDO=light;ALPHA=floor(brightness*5.)*.2;}

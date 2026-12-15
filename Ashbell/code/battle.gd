@@ -104,19 +104,25 @@ func revive(a:Dictionary):
     choir.reset(a)
     if a.area==world.zone:_stance(a)
 
-func cancel():
-    for a in orbs:
-        a.node.queue_free()
-        a.halo.queue_free()
-    for a in sparks:a.node.queue_free()
+func leave_effects(walking:=false):
+    if not walking:_clear_flights()
     for c in waves:c.mesh.queue_free()
     waves.clear()
     for c in circles:c.mesh.queue_free()
     circles.clear()
-    orbs.clear()
-    sparks.clear()
     target={}
     boss={}
+    world.flare_sources.fill(Vector4.ZERO)
+
+func _clear_flights():
+    for a in orbs:
+        a.node.queue_free()
+        a.halo.queue_free()
+    for a in sparks:a.node.queue_free()
+    orbs.clear();sparks.clear()
+
+func cancel():
+    leave_effects()
     held=false
     guarding=false
     ward=false
@@ -179,7 +185,7 @@ func focus_point(a:Dictionary) -> Vector3:
 
 func aim() -> Dictionary:
     var eye:Vector3=world.camera.position
-    var look:Vector3=-world.camera.global_transform.basis.z
+    var look:Vector3=-world.camera.transform.basis.z
     var best:Dictionary={}
     var score:=2.
     for a in units:
@@ -199,7 +205,7 @@ func aim() -> Dictionary:
     return best
 
 func _origin(eye:Vector3) -> Vector3:
-    return eye+world.camera.global_transform.basis.x*.16-Vector3.UP*.117
+    return eye+world.camera.transform.basis.x*.16-Vector3.UP*.117
 
 func spend(n:float) -> bool:
     if g.mana<n: return false
@@ -219,9 +225,9 @@ func cast_spell():
     lock=.355
     hit_tick=.0
     var eye:Vector3=world.camera.position
-    var right:Vector3=world.camera.global_transform.basis.x
+    var right:Vector3=world.camera.transform.basis.x
     var src:=_origin(eye)
-    var forward:Vector3=-world.camera.global_transform.basis.z
+    var forward:Vector3=-world.camera.transform.basis.z
     target=aim()
     if target:
         forward=src.direction_to(focus_point(target))
@@ -297,7 +303,7 @@ func _orb(at:Vector3,d:Vector3,speed:float,damage:float,ally:bool,source:=""):
     var size:=.39 if ally else .57
     var bolt=world.thing("crystal" if ally else "fire2",at-Vector3.UP*size*.5,size,11 if ally else 12)
     var light=world.thing("halo",at,size*4.32,15 if ally else 14)
-    orbs.append({"source":source,"at":at,"v":d*speed,"power":damage,"ally":ally,"expire":(1.16 if ally else 4.8),"node":bolt,"halo":light,"height":size,"tail":.0})
+    orbs.append({"zone":world.zone,"source":source,"at":at,"v":d*speed,"power":damage,"ally":ally,"expire":(1.16 if ally else 4.8),"node":bolt,"halo":light,"height":size,"tail":.0})
 
 func particle(p:Vector3,v:Vector3,hot:bool,lifetime:float,size:float):
     if sparks.size()>100:return
@@ -373,7 +379,8 @@ func strike(a:Dictionary,amount:float,stagger:float=.17):
     if stagger>.35 or a.k!="lord" and randf()<.18:choir.interrupt(a)
     a.angry=true
     a.last=4.37
-    if choir.sight(a):a.memory=g.pos
+    if world.zone!=g.watch.zone and world.sill:a.memory=world.sill.xy
+    elif choir.sight(a):a.memory=g.pos
     elif a.p.distance_squared_to(g.life.last_noise)<256.:a.memory=g.life.last_noise
     hit_flash=.21
     g.sound.play("hit",.58,randf_range(.86,1.05))
@@ -528,7 +535,7 @@ func warning() -> Dictionary:
     var chosen:Dictionary={}
     for a in units:
         if not a.alive or a.area!=world.zone or a.charge<=0. or a.pattern.is_empty() or not a.clear:continue
-        if a.charge<soon and not world.camera.is_position_behind(focus_point(a)):
+        if a.charge<soon and not world.camera.is_position_behind(world.tripod.transform*focus_point(a)):
             chosen=a;soon=a.charge
     return chosen
 
@@ -633,7 +640,7 @@ func _hit_orb(b:Dictionary) -> bool:
             if v.x*v.x+v.z*v.z<r*r and absf(v.y)<a.high*.5+.26:
                 strike(a,b.power)
                 return true
-    else:
+    elif world.zone==g.watch.zone:
         var delta:Vector3=p-world.camera.position
         if delta.x*delta.x+delta.z*delta.z<.287 and delta.y<.38 and delta.y> -1.41:
             if hurt(b.power,p-b.v*.26):
@@ -641,22 +648,34 @@ func _hit_orb(b:Dictionary) -> bool:
                 b.power+=18.
                 b.v=-b.v.normalized()*20.4
                 b.node.mesh=world.shape("crystal")
-                b.node.material_override=world.material(11)
-                b.halo.material_override=world.material(15)
+                b.node.material_override=world.material(11,0,Vector4.ZERO,world.zone!=0)
+                b.halo.material_override=world.material(15,0,Vector4.ZERO,world.zone!=0)
                 return false
             return true
     var h:=Vector2(p.x,p.z)
     return not world.valid(h,.042,true,p.y) or world.ground(h)>p.y-.03
 
+const Sill=preload("res://code/sill.gd")
 func _update_orbs(dt:float):
     var count:=0
     world.flare_sources.fill(Vector4.ZERO)
     for j in range(orbs.size()-1,-1,-1):
         var b:Dictionary=orbs[j]
+        var save:=Sill.borrow(g,b.zone)
         b.expire-=dt
         var substeps:=maxi(1,ceili(b.v.length()*dt/.26))
         for s in range(substeps):
-            b.at+=b.v*(dt/substeps)
+            var next:Vector3=b.at+b.v*(dt/substeps)
+            var floor_id:=Sill.passage(world,b.at,next,.052)
+            if floor_id!=b.zone:
+                var ref:=Sill.reframe(world,floor_id)
+                Sill.release(g,save);save=Sill.borrow(g,floor_id)
+                b.zone=floor_id;b.v=ref.basis*b.v
+                b.node.reparent(world.levels[floor_id],false);b.halo.reparent(world.levels[floor_id],false)
+                b.node.material_override=world.material(11 if b.ally else 12,0,Vector4.ZERO,floor_id!=0)
+                b.halo.material_override=world.material(15 if b.ally else 14,0,Vector4.ZERO,floor_id!=0)
+                next=ref*next
+            b.at=next
             if b.expire<=0.:break
             if _hit_orb(b):
                 burst(b.at,not b.ally,5)
@@ -673,9 +692,10 @@ func _update_orbs(dt:float):
             if b.tail<0.:
                 b.tail=.084
                 particle(b.at,Vector3.UP*.41,not b.ally,.27,.17)
-            if count<3:
+            if not save and count<3:
                 world.flare_sources[count]=Vector4(b.at.x,b.at.y,b.at.z,-4.8 if b.ally else 5.15)
                 count+=1
+        Sill.release(g,save)
     for j in range(sparks.size()-1,-1,-1):
         var item:Dictionary=sparks[j]
         item.time-=dt

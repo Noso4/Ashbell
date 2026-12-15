@@ -114,10 +114,10 @@ func doors(x:float,z:float):
     for j in [-1,1]:wall(x+1.57*j,z+.167,.203,.287)
     if s.kind in [0,5]:leases.back().common=true
     var target:String=PLACES[s.kind]
-    var e:=item("entry","Войти · "+target,x,z+.46)
+    var e:=item("entry","Войти · "+target,x,z+.196)
     e.target=target;e.out=Vector2.DOWN;e.gate=0
     e.landing=Vector2(x,z+2.32)+centre
-    plan.entrance=Vector2(x,z+.46)+centre
+    plan.entrance=Vector2(x,z+.196)+centre
     for side in [-1,1]:
         add("lantern",x+side*1.55,z+.519,1.89,.788)
         light(x+side*1.55,z+.768,2.21,6.1)
@@ -585,8 +585,9 @@ func build() -> Dictionary:
 func exit_door(z:float):
     add("gateway",0,z,.0,1.,PI)
     wall(.0,z,1.77,.17)
-    var e:=item("escape","Вернуться на улицу" if s.kind in [0,5] or lease.get("room","") else "Подняться на поверхность",0,z-.44)
+    var e:=item("escape","Вернуться на улицу" if s.kind in [0,5] or lease.get("room","") else "Подняться на поверхность",0,z-.196)
     e.gate=0;e.cell=Vector2i.ZERO;e.out=Vector2.UP
+    if lease:e.room=lease.room;e.trade=lease.trade
     plan.exits.append(e)
     plan.landing=Vector2(.0,z-2.33)
     for sign in [-1,1]:

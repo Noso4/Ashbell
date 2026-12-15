@@ -88,6 +88,8 @@ func _at(e:Dictionary,area:int,pos:Vector3):
         e.zone=area
         for m in [e.node,e.shadow,e.ray,e.flare]:
             if m:m.reparent(w.levels[area],false)
+        e.node.material_override=w.material(1,0,Vector4.ZERO,area!=0)
+        if e.shadow:e.shadow.material_override=w.shade_inside if area else w.shade_mat
     e.spot=pos
     e.xy=Vector2(pos.x,pos.z)
     e.node.position=pos
@@ -160,15 +162,16 @@ func state() -> Dictionary:
         if e.wet>0.:out.damp[e.id]=e.wet
     return out
 
-func arrive():
+func arrive(walking:=false):
     # Nothing is ever duplicated by passing through a threshold with a full hand.
     for b in thrown:
+        if walking:break
         if b.item.is_empty():b.node.queue_free()
         else:
             b.item.flight=false
             b.node.position=b.item.spot
             _show(b.item,true)
-    thrown.clear()
+    if not walking:thrown.clear()
     bound=w.zone
     nearby.clear()
     noise=0.
@@ -311,7 +314,7 @@ func _reach(at:Vector3,distance:float,slack:float,trim:=.27) -> float:
     var v:=at-eye
     var dist:=v.length()
     if dist>distance:return 100.
-    var dot:float=(-w.camera.global_transform.basis.z).dot(v/maxf(.001,dist))
+    var dot:float=(-w.camera.transform.basis.z).dot(v/maxf(.001,dist))
     if dist>1.08 and dot<slack:return 100.
     if dist>1.1 and not w.trace(eye,at,trim):return 100.
     return dist*.21+maxf(0.,1.-dot)*2.71
@@ -525,7 +528,7 @@ func place(at:Vector3) -> bool:
 func throw_item():
     if cooldown>0.:return
     cooldown=.47
-    var dir:Vector3=-w.camera.global_transform.basis.z
+    var dir:Vector3=-w.camera.transform.basis.z
     var from:Vector3=w.camera.position-Vector3.UP*.174
     var e:=hand
     var is_box:bool=e.get("k","")=="cedar"
@@ -539,7 +542,7 @@ func throw_item():
         _show(e,true)
     else:node=w.model("pebble",from,.92)
     node.position=from
-    thrown.append({"item":e,"p":from,"v":v,"node":node,"timer":0.,"crate":is_box,"last":Vector2(g.pos.x,g.pos.y)})
+    thrown.append({"zone":w.zone,"item":e,"p":from,"v":v,"node":node,"timer":0.,"crate":is_box,"last":Vector2(g.pos.x,g.pos.y)})
     g.reach_time=.47
     g.sound.play("dash",.27,1.3)
     sound_at(g.pos,1.62)
@@ -558,7 +561,9 @@ func _impact(b:Dictionary):
     elif b.crate:
         e.flight=false
         var safe:Vector2=b.last
-        if safe.distance_to(g.pos)<.86 or not w.valid(safe,.48):safe=_landing(g.pos)
+        if w.zone!=g.watch.zone and w.sill:
+            if not w.valid(safe,.48):safe=_landing(w.sill.xy+w.sill.out*1.52)
+        elif safe.distance_to(g.pos)<.86 or not w.valid(safe,.48):safe=_landing(g.pos)
         _at(e,bound,Vector3(safe.x,w.ground(safe),safe.y))
         _show(e,true)
         rebuild()
@@ -575,14 +580,29 @@ func _landing(centre:Vector2) -> Vector2:
             if w.valid(x,.48):return x
     return w.free_spot(centre,.46)
 
+const Sill=preload("res://code/sill.gd")
 func _fly(dt:float):
     for i in range(thrown.size()-1,-1,-1):
         var b:Dictionary=thrown[i]
+        var save:=Sill.borrow(g,b.zone)
         b.timer+=dt
         var n:=maxi(1,ceili(b.v.length()*dt/.125))
         for j in range(n):
             b.v.y-=11.72*dt/n
             var pt:Vector3=b.p+b.v*(dt/n)
+            var area:=Sill.passage(w,b.p,pt,.43 if b.crate else .079)
+            if area!=b.zone:
+                var change:=Sill.reframe(w,area)
+                b.zone=area;b.p=change*b.p;b.v=change.basis*b.v;pt=change*pt
+                if b.item:_at(b.item,area,b.p)
+                else:
+                    b.node.reparent(w.levels[area],false)
+                    b.node.material_override=w.material(1,0,Vector4.ZERO,area!=0)
+                Sill.release(g,save);save=Sill.borrow(g,area)
+                b.last=w.sill.xy+w.sill.out*1.26
+                if b.item:
+                    if not nearby.has(b.item):nearby.append(b.item)
+                    if save:save[6].erase(b.item)
             var flat_pos:=Vector2(pt.x,pt.z)
             var collision:bool=not w.valid(flat_pos,.401 if b.crate else .079,true,pt.y)
             if not b.item:
@@ -597,6 +617,7 @@ func _fly(dt:float):
                 _impact(b)
                 thrown.remove_at(i)
                 break
+        Sill.release(g,save)
 
 # Water and oil travel on soles. These are short-lived evidence, part of the
 # same patch list and saved in the same room as the spill that created them.

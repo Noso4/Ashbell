@@ -1,6 +1,7 @@
 # Nightfall system tests. Spawn at the start of each scenario; use the actual
 # movement, input dispatch, interaction cone, world clock, reach and collision.
 extends SceneTree
+const Feet=preload("strides.gd")
 var g
 var w
 var l
@@ -42,8 +43,8 @@ func use(id:String):
     face(id)
     check(g.prompt.get('id','')==id,'aim at '+id)
     g.interact_cool=0.
-    g.play_action(KEY_E)
-    if g.houses.moving:pass_time(.5)
+    if g.prompt.has('door'):check(Feet.open(g,g.prompt),'step through '+id)
+    else:g.play_action(KEY_E)
 func walk(x:float,z:float,fast:=false):
     var destination:=Vector2(x,z)
     var old:Vector2=g.pos

@@ -1,4 +1,5 @@
 extends SceneTree
+const Feet=preload("strides.gd")
 ## Two real processes, a directory with real slots and a damaged last write.
 ## Position helpers replace long journeys, not interaction dispatch, combat,
 ## door checks, inventory, rest, naming, page navigation or serialization.
@@ -90,12 +91,13 @@ func use(e:Dictionary,by_touch:=false) -> bool:
     if e.k=='wick':pt=e.spot
     var possible:=false
     for j in range(16):
-        var p:Vector2=e.xy+Vector2.DOWN.rotated(j*PI/8.)*1.79
+        var p:Vector2=e.xy+(e.out if e.has("door") else Vector2.DOWN.rotated(j*PI/8.))*1.79
         if not w.valid(p,.31):continue
         look(p,pt)
         if g.prompt.get('id','')==e.id:possible=true;break
     check(possible,'reachable '+e.id)
     if not possible:return false
+    if e.has("door"):return Feet.open(g,e)
     if by_touch:tap(g.ui.prompt_box().get_center())
     else:key(KEY_E)
     return true
@@ -237,7 +239,7 @@ func journey():
     g.bag.stash();check(not g.life.hand,'return jar to bag')
     await process_frame
     settle(Vector2i.UP);use(find('entry','0.-1'))
-    check(g.combat.units.is_empty(),'cleared dungeon remains clear')
+    check(not g.combat.units.any(func(a):return a.area==w.zone and a.alive),'cleared dungeon remains clear')
     g.bag.item=1;g.bag.use();g.hp=57.;g.ash=58;g.lamp=true;g.low=true
     g.bag.train(0);g.hp=57.;g.yaw=.375;g.pitch=.087
     check(g.save_game(),'save dungeon progress')
@@ -264,7 +266,7 @@ func verify_village():
     check(not find('chest','0.0').active and not find('herb','0.0').active,'chest and plants stay spent')
     check(g.watch.people[WOUND].hp==41. and not g.watch.people[LOST].alive,'resident lives')
     check(g.names.known(LOST) and g.names.stones[LOST].node.mesh==w.shape('tribute') and g.names.stones[LOST].node.get_child_count()==1,'keepsake remains')
-    check(w.wick_index.size()==w.lamps[0].size() and not w.wick_index['wicks0.0~0'].lit,'lamp remains off')
+    check(w.wick_index.size()==w.lamps[0].size()+w.lamps[1].size() and not w.wick_index['wicks0.0~0'].lit,'lamp remains off')
     check(a.tents.size()==1 and find('camp').id=='camp1','persistent camp')
 
 func slide():
@@ -386,7 +388,7 @@ func reload():
     g.command('w:list');check(b.rows.size()==2,'two worlds after restart')
     await button('w:open:1');w=g.land
     check(g.started and w.frontier and b.word==SEED and b.headline==LABEL and b.current==1,'load first world')
-    check(w.zone==1 and a.under=='0.-1' and w.origin==Vector2i.UP and g.combat.units.is_empty(),'dungeon after restart')
+    check(w.zone==1 and a.under=='0.-1' and w.origin==Vector2i.UP and not g.combat.units.any(func(a):return a.area==w.zone and a.alive),'dungeon after restart')
     check(absf(g.yaw-.375)<.0001 and absf(g.pitch-.087)<.0001 and g.low and g.lamp,'camera after restart')
     check(a.chapters.size()==7 and a.trail.ended() and w.bright_sky and not w.ebon_sky and g.ash==58,'day resides in its own record')
     check(g.hp==57. and g.bag.worn(1) and g.bag.ranks[0]==1 and g.max_hp()==146.,'equipment after restart')
