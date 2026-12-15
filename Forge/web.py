@@ -107,7 +107,7 @@ sizes = {}
 for key in ["index.wasm", "index.pck"]:
     f = (d / key).read_bytes()
     sizes[key] = len(f)
-    z = gzip.compress(f, compresslevel=7, mtime=0)
+    z = gzip.compress(f, compresslevel=9, mtime=0)
     html += (
         '<script>assets["'
         + key
