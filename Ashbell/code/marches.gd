@@ -8,6 +8,11 @@ const RING:=3
 const Fronts=preload("res://code/fronts.gd")
 const FOREST:=["oak0","oak1","pine0","pine1","ash0","ash1","bramble","rock0","rock1","aspen","plum","willow","cypress"]
 const BOLE:=[.562,.562,.335,.335,.562,.562,.0,.0,.0,.284,.415,.492,.487]
+# (x,z,radius,top) of the exposed stones in carving.hedges, in the
+# unscaled and unrotated model. Small buried chips share a bigger support.
+const BOULDERS:=[
+    [Vector4(0.,0.,.646,.95), Vector4(-.381,-.81,.383,.524), Vector4(.091,-.612,.36,.646)],
+    [Vector4(0.,0.,.549,.95), Vector4(-.76,-.229,.274,.44), Vector4(.098,-.952,.457,.63), Vector4(-.664,.238,.342,.556)]]
 const FLOWERS:=["grass0","grass1","grass2","grass3","bloom0","bloom1","bloom2","bloom3","bloom4","wheat"]
 const PIGMENTS:=[[0,1,2,3],[4,5,6,7],[1,2,6,7],[0,1,2,8],[3,4,6,7],[5,7,8,9],[2,6,8,11],[3,10,12,15],[1,6,9,13],[1,2,6,14]]
 const WOODS:=[[0,1,10,12,2,3,9,10],[0,11,4,11,1,12],[2,3,2,3,9,12,4],[4,5,10,1,9,12,10],[4,5,4,12,9],[1,4,5,0,4,9,11],[10,9,9,0,1,10,12],[10,10,10,11,0,10,9],[11,11,9,5,4,10],[2,3,12,12,9,2,3,11]]
@@ -263,11 +268,17 @@ func _woods(lot:Dictionary):
             if b==2 and id in [2,3] and age<.42:pigment=13
         var aspect:=Vector3.ONE if stone or shrub else Vector3(1.,1.029+.207*sin(p.x*.521),1.)
         var tr:=Transform3D(Basis(Vector3.UP,angle).scaled(aspect*size),Vector3(p.x,h-(.11 if stone or shrub else .24),p.y))
-        lot.grove.append([FOREST[id],tr,Color(pigment/16.,r.randf(),0.,1.),size])
+        var tone:=Color(pigment/16.,r.randf(),0.,1.)
+        # Consume the same draws even if an outer lobe would fill a doorway.
+        # Keep these out of the approach instead of planting a hollow stone.
+        if stone and _reserved(lot,p,size*1.54+.464):continue
+        lot.grove.append([FOREST[id],tr,tone,size])
         if not stone and not shrub:lot.walls.append(Vector4(p.x,p.y,BOLE[id]*size,.0))
-        elif stone and size>1.74:
-            var ridge:=Vector4(p.x,p.y,.441*size,.0)
-            lot.walls.append(ridge);lot.tops[ridge]=h+.84*size
+        elif stone:
+            for tip:Vector4 in BOULDERS[id-7]:
+                var pt:=tr*Vector3(tip.x,tip.w,tip.y)
+                var ridge:=Vector4(pt.x,pt.z,tip.z*size,.0)
+                lot.walls.append(ridge);lot.tops[ridge]=pt.y
 
 func _meadow(lot:Dictionary,strip:=-1):
     if lot.sod==null:

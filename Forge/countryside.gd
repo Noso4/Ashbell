@@ -11,6 +11,7 @@ var checks:=0
 var errors:=0
 var gates:=0
 var occupied:=0
+var stones:=0
 var weathers:={}
 var trades:={}
 var alongside:={}
@@ -45,6 +46,8 @@ func _init():
     expect(passes.size()==3 and alongside.size()==8 and regions.size()==10,'roads, byways and climates')
     expect(trades.size()==Flats.SHOPS.size() and occupied>380 and gates>800,'all occupations')
     expect(['Ясно','Снег','Дождь','Ливень','Метель','Пыльная буря'].all(func(title):return weathers.has(title)),'fronts '+str(weathers))
+    expect(stones>1000,'full-size stones on hillsides')
+    print('Rock clusters: ',stones)
     print('Uplands: ',gates,' clear entries, ',occupied,' leases, ',trades.size(),' trades, ',weathers.size(),' weather descriptions')
     world.camera.free();world.free()
     print('COUNTRYSIDE: ',checks-errors,' / ',checks,'  errors: ',errors)
@@ -73,6 +76,17 @@ func plot(chart,c:Vector2i):
             trades[inner.trade]=true
     expect(housed and n==a.addresses and a.wings.is_empty(),'dwellings '+marker)
     expect(clear and flat,'terrain and obstacles '+marker)
+    var terraced:=true
+    for row in a.grove:
+        if row[0] not in ['rock0','rock1']:continue
+        stones+=1
+        var tr:Transform3D=row[1]
+        var matching:=false
+        for obs:Vector4 in a.tops:
+            if obs.x!=tr.origin.x or obs.y!=tr.origin.z:continue
+            if obs.z>.54*row[3] and absf(a.tops[obs]-tr.origin.y-.95*row[3])<.0001:matching=true;break
+        if not matching:terraced=false;break
+    expect(terraced,'full-size boulders have finite tops '+marker)
 
 func climate(chart,c:Vector2i):
     regions[chart.biome(c)]=true

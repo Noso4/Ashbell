@@ -72,7 +72,7 @@ def main():
         run(
             "Weather fronts, gate elevations and inhabited rooms",
             ["-s", "../Forge/countryside.gd"],
-            "891 / 891  errors: 0",
+            "1180 / 1180  errors: 0",
         )
         walks = ["-s", "../Forge/expedition.gd"]
         run("Sandbox: seven voices and two worlds", walks, "252 / 252  errors: 0")
