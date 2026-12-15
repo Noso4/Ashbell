@@ -29,13 +29,11 @@ static func connect_rooms(h,e:Dictionary,restoring:=false) -> bool:
     w.levels[inner.zone].transform=anchor
     w.joint={"outer":outer,"inner":inner,"clear":restoring,"width":wide,"height":high}
     w.chart_for(w.zone);w.show_charts()
-    # The moving leaves are one pair, seen from either side, never two
-    # opposing pairs clipping through each other.
-    if not w.jamb_mat:
-        w.jamb_mat=w.material(1).duplicate()
-        w.jamb_mat.set_shader_parameter("jamb",Vector4.ZERO)
-    for m in inner.panels:m.hide()
-    for m in outer.panels:m.material_override=w.jamb_mat
+    # Use the painted face on the observer's side. Both local hinge sets
+    # share an axis, with reversed handedness. Never substitute the black
+    # back of the exterior for the inside door on its last moving frame.
+    for door in [outer,inner]:
+        for m in door.panels:m.material_override=w.material(1,w.HINGE,Vector4.ZERO,door.zone!=0)
     h.moving={} if restoring else w.sill
     h.closing=false
     h.progress=1. if restoring else .0
@@ -55,9 +53,12 @@ static func connect_rooms(h,e:Dictionary,restoring:=false) -> bool:
     return true
 
 static func panels(w,t:float):
-    var e:Dictionary=w.joint.outer
     var angle:=smoothstep(0.,1.,t)*PI*.503
-    for j in range(2):e.panels[j].rotation.y=e.bearing+(angle if j else -angle)
+    for e in [w.joint.outer,w.joint.inner]:
+        for j in range(2):
+            var m:MeshInstance3D=e.panels[j]
+            m.visible=e.zone==w.zone
+            m.rotation.y=e.bearing+(angle if j else -angle)*(-1. if e.zone else 1.)
 
 static func unhook(h):
     var w=h.world
@@ -140,6 +141,7 @@ static func stride(h,previous:Vector2,dv:Vector2) -> Vector2:
     g.yaw=wrapf(g.yaw+change.basis.get_euler().y,-PI,PI)
     g.life.last_noise=twin.xy+rotated(g.life.last_noise-e.xy,change.basis)
     w.set_zone(twin.zone);w.camera.transform=eye
+    panels(w,h.progress)
     g.combat.leave_effects(true)
     g.sync_entities();g.watch.arrive(true)
     if w.frontier:g.atlas.walked_through(entering)

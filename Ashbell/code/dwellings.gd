@@ -41,6 +41,13 @@ func place(e:Dictionary):
         var axis:=Vector2(e.door[2],e.door[3])
         e.out=axis
         e.bearing=atan2(axis.x,axis.y)
+        # Each floor owns half of a stone threshold. Lap the two returns
+        # beyond the hinge plane, overlap the stiles and bury the apron
+        # into uneven ground. They stay put even with the door shut.
+        var block:=world.model("ashlar29",p+Vector3(axis.x*.238,-.405,axis.y*.238),1.,e.zone) as MeshInstance3D
+        block.scale=Vector3(w+.192,.458,.556)
+        block.rotation.y=e.bearing
+        e.threshold=block
         e.panels=[]
         for i in range(2):
             var edge:=Vector3(axis.y,0.,-axis.x)*w*(i-.5)

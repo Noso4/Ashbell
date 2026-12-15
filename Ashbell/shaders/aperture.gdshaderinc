@@ -14,7 +14,9 @@ bool hidden_side(vec3 eye,vec3 p) {
     float s=dot(f.xz,reveal.xy);
     float d=dot(b.xz,reveal.xy);
     if(s<-.011)return reveal.w<.0;
-    if(d>=.0)return reveal.w<.0 || (d<.154 && in_frame(b));
+    // Cut through the vertical wall reveal, not the walking surface! The
+    // old 154 mm cut punched out the entire front edge of each floor too.
+    if(d>=.0)return reveal.w<.0 || (d<.154 && b.y>.071 && in_frame(b));
     // No projection near-plane singularity when standing on the threshold.
     float side=max(.0,s);
     bool through=in_frame(mix(f,b,side/max(.000001,side-d)));

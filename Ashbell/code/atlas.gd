@@ -266,6 +266,7 @@ func _drop(key:String):
         g.entity_by_id.erase(e.id);g.entities.erase(e)
         if e.has("door"):
             g.houses.doors.erase(e)
+            e.threshold.queue_free()
             for m in e.panels:m.queue_free()
         for m in [e.node,e.ray,e.extra]:
             if m:m.queue_free()
@@ -343,6 +344,7 @@ func _slide(next:Vector2i):
     for e in g.entities+g.names.stones.values():
         e.spot+=jump;e.xy+=delta
         for leaf in e.get("panels",[]):leaf.position+=jump
+        if e.has("threshold"):e.threshold.position+=jump
         for m in [e.node,e.get("ray"),e.get("extra")]:
             if m:m.position+=jump
     for light in w.wick_index.values():

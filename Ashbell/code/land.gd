@@ -20,7 +20,7 @@ const INNER:=10000
 var joint:Dictionary={}
 var sill:Dictionary={}
 var indoor_page:ImageTexture
-var jamb_mat:ShaderMaterial
+const HINGE:=89
 var dust_inside:=ShaderMaterial.new()
 var shade_inside:=ShaderMaterial.new()
 var data: Dictionary
@@ -977,7 +977,9 @@ func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.)
         var mat:ShaderMaterial=surface[key]
         var peek:bool=inner!=(zone!=0)
         if peek and not joint:continue
-        _reveal(mat,peek,window,normal)
+        # The actual leaves swing through the cut. Only those two meshes
+        # are exempt from it. Their light and survey still match their room.
+        _reveal(mat,peek,Vector4.ZERO if key%INNER==1+100*HINGE else window,normal)
         mat.set_shader_parameter("cycle",interior if inner else air)
         if key%INNER in [14,15]:continue
         if inner:mat.set_shader_parameter("survey",back)
@@ -992,10 +994,6 @@ func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.)
     _reveal(dust_inside,not zone,window,normal)
     dust_mat.set_shader_parameter("cycle",air)
     dust_inside.set_shader_parameter("cycle",interior)
-    if jamb_mat and joint:
-        jamb_mat.set_shader_parameter("cycle",air)
-        jamb_mat.set_shader_parameter("shine",tint)
-        jamb_mat.set_shader_parameter("torches",indoor_page if zone else light_page)
     atmosphere.set_shader_parameter("cycle",air if joint else light_cycle)
     atmosphere.set_shader_parameter("sunset",tint.w)
     if frontier:atmosphere.set_shader_parameter("weather",weather)

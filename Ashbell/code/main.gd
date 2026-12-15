@@ -1104,6 +1104,10 @@ func _process(delta:float):
     if not started:_title_view()
     elif mode=="play":adventure(dt)
     elif mode in ["talk","epilogue"]:clock+=dt*.33
+    # Finish hinge motion (including a possible detach) BEFORE synchronising
+    # the depth masks and lighting tables for this frame. A stale aperture
+    # used to discard the fully shut door for exactly one rendered frame.
+    houses.tick(dt)
     animate_entities()
     land.world_beat(clock)
     var cool:=.83 if combat.ward else .0
@@ -1115,6 +1119,5 @@ func _process(delta:float):
         reach_time=maxf(.0,reach_time-dt)
         bag.banner_time=maxf(.0,bag.banner_time-dt)
         if bag.observed!=flags.size():bag.settle()
-    houses.tick(dt)
     if mode!="talk":toast_time=maxf(0.,toast_time-dt)
     ui.queue_redraw()
