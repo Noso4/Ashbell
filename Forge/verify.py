@@ -26,11 +26,11 @@ def main():
         env = dict(os.environ, XDG_DATA_HOME=tmp, ASHBELL_SAVE_QA="1")
         base = [exe, "--headless", "--path", str(ROOT / "Ashbell")]
 
-        def run(label, command, expected=None):
+        def run(label, command, expected=None, *, profile=None):
             print(f"\n=== {label} ===", flush=True)
             p = subprocess.run(
                 base + command,
-                env=env,
+                env=dict(env, XDG_DATA_HOME=os.path.join(tmp, profile)) if profile else env,
                 check=False,
                 text=True,
                 encoding="utf-8",
@@ -92,8 +92,12 @@ def main():
         run("Preferences from before the studio", brushes, "7 / 7  errors: 0")
         run("Cold restart: four renderer profiles", brushes + ["--", "reload"], "32 / 32  errors: 0")
         gates = ["-s", "../Forge/passages.gd"]
-        run("Enter homes, workrooms and secondary stairways", gates, "369 / 369  errors: 0")
+        run("Enter homes, workrooms and secondary stairways", gates, "1671 / 1671  errors: 0")
         run("Cold restart: inhabited room", gates + ["--", "reload"], "7 / 7  errors: 0")
+        run("Density, doors, two-way destination addresses and pier levels",
+            ["-s", "../Forge/charters.gd"], "9186 / 9186  errors: 0")
+        run("Flags, rowing, passage, guild registry, stairs and clock on reload",
+            ["-s", "../Forge/waterways.gd"], "134 / 134  errors: 0", profile="maritime")
         run(
             "Stereo capture",
             ["--audio-driver", "Dummy", "-s", "../Forge/panning.gd"],

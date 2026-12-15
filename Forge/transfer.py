@@ -1,7 +1,7 @@
-"""Exercise the actual old save writers and the 10.0 loader. Linux; no network.
+"""Exercise the actual old save writers and the 11.0 loader. Linux; no network.
 
-Use trusted 6.0/7.0/8.0 source trees, optionally 9.0, not exports or player data. Run from a
-checkout of 10.0. A fresh, disposable user:// is used for each source release.
+Use trusted 6.0/7.0/8.0 source trees, optionally 9.0/10.0, not exports or player data. Run from a
+checkout of 11.0. A fresh, disposable user:// is used for each source release.
 """
 import argparse
 import os
@@ -31,6 +31,7 @@ def main():
     parser.add_argument('--seven', required=True, type=Path, help='7.0 Ashbell/ directory')
     parser.add_argument('--eight', required=True, type=Path, help='8.0 Ashbell/ directory')
     parser.add_argument('--nine', type=Path, help='9.0 Ashbell/ directory')
+    parser.add_argument('--ten', type=Path, help='10.0 Ashbell/ directory')
     args = parser.parse_args()
     if not sys.platform.startswith('linux'):
         raise SystemExit('Linux is required for XDG_DATA_HOME isolation.')
@@ -38,7 +39,9 @@ def main():
     if not godot:
         raise SystemExit('Specify --godot /path/to/Godot_v4.4.1-stable_linux.x86_64')
     projects = {6: application(args.six, 6), 7: application(args.seven, 7),
-                8: application(args.eight, 8), 10: application(HERE.parent / 'Ashbell', 10)}
+                8: application(args.eight, 8), 11: application(HERE.parent / 'Ashbell', 11)}
+    if args.ten:
+        projects[10] = application(args.ten, 10)
     if args.nine:
         projects[9] = application(args.nine, 9)
     # Import only copies; neither project nor user data should be changed.
@@ -64,9 +67,9 @@ def main():
             shutil.copytree(path, root / str(n), ignore=shutil.ignore_patterns('.godot', '.git'))
             run(n, 'editor', '--import')
         total = 0
-        for old in sorted(set(projects) - {10}):
-            print(f'{old}.0 → 10.0 → 10.0', flush=True)
-            for phase, version in enumerate((old, 10, 10)):
+        for old in sorted(set(projects) - {11}):
+            print(f'{old}.0 → 11.0 → 11.0', flush=True)
+            for phase, version in enumerate((old, 11, 11)):
                 log = run(version, f'from-{old}', '--quit-after', '15', '-s', str(TEST),
                           '--', str(phase), str(old))
                 print(log.strip(), flush=True)

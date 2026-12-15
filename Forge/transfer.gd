@@ -1,6 +1,6 @@
 extends SceneTree
 ## Run via transfer.py. Phase 0 runs inside the *older* project and uses
-## its actual API. Phases 1 and 2 run in independent 10.0 processes, with
+## its actual API. Phases 1 and 2 run in independent 11.0 processes, with
 ## only the user directory shared. Never open an existing player profile.
 const Chart=preload('res://code/strata.gd')
 var phase:=0
@@ -47,7 +47,7 @@ func road():
     test(w.valid(g.pos,.31,false,w.support(g.pos),true), 'safe hero '+b.headline)
     test(g.land.zone==0 or not w.hall.links or w.hall.links.has(Vector2i(roundi(g.pos.x/12),roundi(g.pos.y/12))),'no absent chambers')
     test(Chart.parse('3.-7:11')==Vector2i(3,-7),'room syntax')
-    if phase==2:test(b.latest(b.current).survey==9,'survey9')
+    if phase==2:test(b.latest(b.current).survey==11,'survey11')
 
 func commit():
     if phase==1:
@@ -55,7 +55,7 @@ func commit():
         var before=FileAccess.get_sha256(sibling)
         g.clock=473.75
         save()
-        test(FileAccess.get_sha256(sibling)==before and b.latest(b.current).survey==9,'old generation retained')
+        test(FileAccess.get_sha256(sibling)==before and b.latest(b.current).survey==11,'old generation retained')
     if phase==2:test(abs(g.clock-473.75)<.001,'reloaded new time')
     g.command('title')
 
@@ -165,11 +165,11 @@ func go():
     var root_path:=OS.get_environment('XDG_DATA_HOME')
     if OS.get_environment('ASHBELL_SAVE_QA')!='1' or not 'ashbell-test-renew-' in root_path or not OS.get_user_data_dir().begins_with(root_path+'/'):
         quit(5);return
-    if args.size()!=2 or not args[0] in ['0','1','2'] or not args[1] in ['6','7','8','9']:
+    if args.size()!=2 or not args[0] in ['0','1','2'] or not args[1] in ['6','7','8','9','10']:
         quit(5);return
     phase=int(args[0]);release=int(args[1])
     var v=ProjectSettings.get_setting('application/config/version')
-    if v!=(str(release)+'.0' if phase==0 else '10.0'):
+    if v!=(str(release)+'.0' if phase==0 else '11.0'):
         quit(6);return
     var receipt='user://old.json'
     if phase==0 and (FileAccess.file_exists(receipt) or FileAccess.file_exists('user://ashbell_1.save') or DirAccess.dir_exists_absolute('user://marches')):
@@ -178,7 +178,7 @@ func go():
     seed(77359)
     g=load('res://valley.tscn').instantiate();g.testing=true
     root.add_child(g);g.set_process(false);b=g.book;b.staged=false;a=g.atlas
-    test(v==(str(release)+'.0' if phase==0 else '10.0'),'version')
+    test(v==(str(release)+'.0' if phase==0 else '11.0'),'version')
     g.begin(phase!=0)
     if not phase:
         g.story.interact(g.entity_by_id.chest0)

@@ -55,7 +55,7 @@ func tour(id:String):
     var e:Dictionary=g.entity_by_id[id]
     var offset:=Chart.vector(e.site.cell,w.origin)
     var address:String=e.get('room','')
-    var layer:String=e.site.id+(':'+address if address else '')
+    var layer:String=Chart.address(e.get('bank',e.site.cell))+(':'+address if address else '')
     var gate:int=e.get('gate',0)
     var spot:Vector2=e.landing+offset
     expect(w.valid(spot) and not w.valid(e.xy-.374*e.out,.311,true,e.spot.y+1.2),'solid, usable threshold '+id)
@@ -77,13 +77,25 @@ func tour(id:String):
     for q in g.entities:
         if q.k=='escape' and q.gate==next:door=q;break
     expect(not door.is_empty() and w.valid(g.pos) and g.pos.distance_to(Vector2(gate_room(gate))*12.)<=(10. if not w.hall.links else 4.51),'landing '+id)
+    var remote:bool=door.has('bank')
+    var dest_cell:Vector2i=door.get('bank',e.site.cell)
+    if remote:
+        var top:float=w.ground(door.xy)
+        var descent:=true;var prev:=top;var risers:=0
+        for i in 48:
+            var y:float=w.ground(door.xy+door.out*(i*.1))
+            if y>prev+.001 or prev-y>.159:descent=false
+            if prev>y+.1:risers+=1
+            prev=y
+        expect(descent and risers==11 and prev<.01 and top>1.6,'matching stone stair '+id)
+        expect(dest_cell.distance_to(e.site.cell)>6. and w.chart.passage(w.chart.site(dest_cell),next,true).cell==w.hall.site.cell,'two-way distant address '+id)
     if door and use(door,door.xy+door.out*1.86) and not w.zone:
         var exit_at:Vector2=e.xy+e.out*minf(1.73,spot.distance_to(e.xy))
         if not address:
             for dest in g.entities:
-                if dest.k=='entry' and dest.site.id==e.site.id and dest.get('gate',-1)==next:
+                if dest.k=='entry' and dest.site.cell==dest_cell and dest.get('gate',-1)==next:
                     exit_at=dest.xy+dest.out*1.73;break
-        expect(g.pos.distance_to(exit_at)<.048 and (next==gate or g.pos.distance_to(spot)>8.),'paired exit '+id)
+        expect(g.pos.distance_to(exit_at)<.048 and (w.origin==dest_cell if remote else next==gate),'paired exit '+id)
     else:
         expect(false,'no return '+id)
         if w.zone:return
@@ -201,6 +213,7 @@ func run():
             for e in g.entities:
                 if e.k=='entry' and e.site.cell==c:ids.append(e.id)
             for id in ids:
+                if w.origin!=c:a._slide(c)
                 tour(id)
                 await process_frame
         a._slide(Vector2i.ZERO)

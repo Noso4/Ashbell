@@ -97,7 +97,7 @@ func field():
         coverage+=count
         if count!=bed.count or bed.lod[0].mesh.surface_get_array_index_len(0)<=bed.lod[1].mesh.surface_get_array_index_len(0):grouped=false
     print('Survey of Veyra: ',coverage,' roots, ',w.beds.size(),' species: ',w.beds.keys())
-    check(coverage==53834 and w.beds.size()==15 and grouped,'all fifteen species keep their transforms and a lighter distant solid')
+    check(coverage==53810 and w.beds.size()==15 and grouped,'all fifteen species keep their transforms and a lighter distant solid')
     locate(g.START)
     var normal:=field_load()
     check(normal.x>90 and normal.y>normal.x and normal.z<80000,'both tiers and triangle budget in the village')
@@ -162,7 +162,9 @@ func travel():
             g.walk(step,dt)
             high=maxf(high,g.feet)
         check(g.pos.x< -5.65 and high-w.ground(src)<1.32 and g.landed,'clear a fence; no double jump at %d Hz'%hz)
-        locate(Vector2(-75.,37.))
+        # The old swim line now walks onto the ferry pier. Enter the same
+        # lake through the unobstructed ford beside the skiff.
+        locate(Vector2(-79.74,37.))
         g.pad.axes=Vector2.UP
         wait_for(5.2,dt)
         check(g.swimming and g.pos.y<25. and w.camera.position.y>.34 and w.camera.position.y<.8,'ford to lake transition')

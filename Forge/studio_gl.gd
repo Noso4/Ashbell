@@ -2,6 +2,8 @@ extends SceneTree
 ## Real GL, no post-processing in the capture script. Check the high-res scene
 ## before the canvas shader, then the plate, the settings and the actual wipe.
 ## Optionally pass -- store=/absolute/path to keep the lossless gallery exposures.
+const Chart=preload('res://code/strata.gd')
+const Walk=preload('strides.gd')
 var g
 var w
 var a
@@ -35,6 +37,7 @@ func portrait(id:String,place:int,at:Vector2,turn:float,tilt:float,hour:float,la
         g.pos=at;g.yaw=turn;g.pitch=tilt;g._snap_view()
     else:g._relocate(place,at,turn,tilt)
     w.time_of_day=hour;w.camera.position.y+=rise
+    g.sail.tide()
     for actor in g.watch.local:g.watch._pose(actor)
     g.menu('debug');g.lab.hidden=true
     var eye:Transform3D=w.camera.global_transform
@@ -125,24 +128,39 @@ func run():
     await adjustments();await wipe()
     await portrait('lamps',0,Vector2(-.64,101.),-.025,.1,22.15)
     await portrait('crypt',1,Vector2(.0,21.),.0,.083,10.1)
-    await portrait('hall',2,Vector2(0.,12.83),.0,.0,12.1)
-    await portrait('candle',1,Vector2(-1.,20.),.23,-.15,22.5,true)
+    await portrait('blue',0,Vector2(-75.41,39.),-.228,.15,13.074,false,1.4)
     g.command('pixels');await portrait('swift',0,g.START,-.019,.07,14.5)
     g.command('pixels');await portrait('fine',0,g.START,-.019,.07,14.5)
     g.command('pixels')
     g.menu('title');g.book.create('Равенна','Равенна');w=g.land
     for i in 28:g._process(.05)
     await portrait('market',0,g.atlas.START,.0,.108,9.598)
-    await portrait('orange',0,g.atlas.START,.0,.108,22.58)
-    await portrait('plaza',0,Vector2(.4,9.),-.21,-.136,11.65)
     await portrait('country',0,Vector2(-28.,-37.),-.36,-.514,14.33,false,28.)
-    await portrait('road',0,Vector2(4.,-38.),.0,-.04,11.86)
     g.atlas._slide(Vector2i.UP)
     while w.pending:w.look_ahead()
     var span:=Vector2(w.chart.bridge_x(),2.)
     await portrait('citadel',0,span,-.012,.181,12.6)
-    await portrait('dusk',0,span,-.012,.181,6.35)
-    await portrait('moon',0,span,-.012,.109,22.5)
+    var ship:Dictionary=g.sail.piers.filter(func(p):return p.id=='0.-1')[0]
+    await portrait('boarding',0,ship.at+Vector2(-3.,18.08),-.369,.181,8.33,false,1.)
+    g.atlas._slide(Chart.NORTH)
+    while w.pending:w.look_ahead()
+    var at:Vector2=w.chunks[w.origin].site.p
+    await portrait('castle',0,at+Vector2(3.,-41.),PI-.12,-.283,13.,false,17.)
+    await portrait('fair',0,at+Vector2(-2.,35.),-.04,.19,13.)
+    var door:Dictionary=g.houses.doors.filter(func(e):return e.site.cell==Chart.NORTH and e.get('gate',-1)==0 and not e.has('room'))[0]
+    g.pos=door.landing;g.yaw=.0;g.pitch=.02;g._snap_view()
+    if not Walk.open(g,door):print('FAIL stair threshold');quit(1);return
+    g.houses.Sill.unhook(g.houses)
+    var rise:Dictionary=g.entity_by_id[w.hall.exits[1].id]
+    await portrait('stairs',1,rise.xy+rise.out*6.73,atan2(rise.out.x,rise.out.y),.098,13.074)
+    g.menu('title');g.book.create('99','99');w=g.land
+    while w.pending:w.look_ahead()
+    await portrait('ice',0,Vector2(2.,19.68),.262,-.062,11.576)
+    g.menu('title');g.book.create('Ярь','Ярь');w=g.land
+    g.atlas._slide(Chart.NORTH)
+    while w.pending:w.look_ahead()
+    at=w.chunks[w.origin].site.p
+    await portrait('mill',0,at+Vector2(3.,19.),-.231,.365,9.6)
     check(scenes==15,'plate count')
     print('Studio GL: ',scenes*4,' captures, ',checks-errors,' / ',checks,'  errors: ',errors)
     g.free();quit(1 if errors else 0)

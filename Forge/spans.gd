@@ -91,6 +91,12 @@ func clear(lot:Dictionary,a:Vector2,b:Vector2) -> bool:
     var hi:=a.max(b)
     for obstacle:Vector4 in lot.walls:
         var p:=Vector2(obstacle.x,obstacle.y)
+        if a==b and lot.axes.has(obstacle):
+            var h:Vector4=lot.axes[obstacle]
+            var out:=Vector2(h.x,h.y)
+            var d:=Vector2(absf(out.cross(a-p))-h.z,absf(out.dot(a-p))-h.w)
+            if d.max(Vector2.ZERO).length()<.31:return false
+            continue
         var delta:Vector2=abs(p-p.clamp(lo,hi))
         if obstacle.w>0.:
             if delta.x<obstacle.z+.31 and delta.y<obstacle.w+.31:return false

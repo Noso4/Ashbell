@@ -86,7 +86,7 @@ js = js.replace("</script", "<\\/script")
 html = (
     '''<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"><meta name="theme-color" content="#0c0a18">
-<title>Пепельный ветер · 10.0</title><link rel="icon" href="'''
+<title>Пепельный ветер · 11.0</title><link rel="icon" href="'''
     + inline("icon.png")
     + '''">
 <style>
