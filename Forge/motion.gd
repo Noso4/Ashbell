@@ -1,19 +1,22 @@
-# 7.0 · Ten live takes at 24 Hz. The locations and hours are set at each
+# 8.0 · Ten live takes at 24 Hz. The locations and hours are set at each
 # cut; the player moves at normal speed with the controller. Only the last
 # sunrise is accelerated. No profile on disk is read or changed.
 # godot --path Ashbell --write-movie /absolute/path/take.png --fixed-fps 24 -s ../Forge/motion.gd
 extends SceneTree
 
 const DT := 1.0 / 24.0
-const FRAMES := [59, 85, 63, 68, 72, 70, 62, 83, 72, 86]
+const FRAMES := [69, 62, 54, 64, 69, 100, 57, 83, 85, 77]
 var game
 var world
 var proof := ""
 var problems := 0
-var cargo: Dictionary
+var animal: Dictionary
+var walked := false
+var sight: Vector3
 var goal: Vector2
 var met := false
-var switched := false
+const Feet = preload("strides.gd")
+const Chart = preload("res://code/strata.gd")
 
 func _init():
     run.call_deferred()
@@ -22,7 +25,7 @@ func place(address: Vector2i):
     game.combat.cancel()
     game.watch.clear_record()
     game.menu("play")
-    if world.zone: game.atlas.cross(find_item("escape"))
+    assert(not world.zone)
     if world.origin != address: game.atlas._slide(address)
     while world.pending: world.look_ahead()
 
@@ -50,101 +53,101 @@ func stand(point: Vector2, yaw: float, tilt: float, hour: float, photo := true):
     game.fade = 0.0
     game._detect()
 
+# At a cut only. The door sequence in shots 5–6 is driven by E and
+# forward input. Keep the global camera and the same occupants throughout.
+func glance():
+    var delta: Vector2 = animal.p - game.pos
+    var deer: bool = animal.kind == "fallow"
+    var h: float = world.ground(animal.p) + 0.78 if deer else 0.174
+    game.yaw = lerp_angle(game.yaw, atan2(-delta.x, -delta.y), 0.157)
+    game.pitch = lerpf(game.pitch, atan2(h - world.camera.position.y, delta.length()) + 0.043, 0.123)
+
 func begin_take(take: int):
     match take:
         0:
-            game.command("title")
-            game.begin(false)
             world = game.land
-            game._relocate(0, Vector2(3.0, 33.72), 0.0, 0.126, true)
-            stand(game.pos, 0.0, 0.126, 10.30)
+            place(Vector2i.ZERO)
+            game.clock = 12.0
+            stand(Vector2(0.0, -20.91), -0.074, 0.063, 13.7)
         1:
-            game._relocate(0, Vector2(0.43, 75.4), 1.67, -0.21, true)
-            stand(game.pos, 1.67, -0.21, 14.6)
-        2:
-            game.command("resume")
-            game.command("title")
-            game.book.create("Дорога в Кернталь", "Равенна")
-            world = game.land
-            stand(game.atlas.START, 0.0, 0.12, 17.32)
-        3:
-            cargo = game.entity_by_id["crates0.0~load/1"]
-            stand(cargo.xy + Vector2(1.946, 0.0), PI * 0.5, -0.48, 21.57, false)
-        4:
-            var door: Dictionary = {}
-            for e in game.entities:
-                if e.k == "entry" and e.site.cell == Vector2i.ZERO and e.get("room", "") == "1": door = e
-            stand(door.landing, atan2(door.out.x, door.out.y), -0.017, 19.06, false)
-        5:
-            place(Vector2i(3, -1))
-            game.clock = 3.0
-            stand(Vector2(-8.0, 19.31), -0.173, 0.174, 16.9)
-        6:
-            place(Vector2i(3, -4))
-            game.clock = 66.0
-            stand(Vector2(1.27, 10.02), -0.155, 0.147, 13.1)
-        7:
             place(Vector2i.UP)
-            game.atlas.cross(find_item("entry"))
+            game.clock = 42.0
+            animal = world.fauna.packs[world.origin].filter(func(e): return e.kind == "fallow")[0]
+            stand(Vector2(-31.735, 29.09), -2.65, 0.23, 11.87)
+            for j in range(21): glance()
+        2:
+            animal = world.fauna.packs[world.origin].filter(func(e): return e.kind == "mallard")[0]
+            stand(Vector2(-5.17, -1.325), 0.0, -0.118, 11.9)
+            for j in range(21): glance()
+        3:
+            stand(Vector2(world.chart.bridge_x(), 14.31), 0.031, 0.063, 16.62)
+        4:
+            place(Chart.NORTH)
+            stand(Vector2(0.0, 38.0), 0.013, 0.178, 15.76)
+        5:
+            place(Vector2i.ZERO)
+            var door: Dictionary = find_item("entry")
+            stand(door.xy + door.out * 2.24, atan2(door.out.x, door.out.y), -0.05, 15.13, false)
+            sight = world.camera.global_position
+        6:
+            game.yaw = PI
+            game.pitch = -0.053
+            game.vel = Vector2.ZERO
+            game.photo = true
+        7:
+            place(Chart.NORTH)
+            var door: Dictionary = find_item("entry")
+            stand(door.xy + door.out * 1.8, atan2(door.out.x, door.out.y), -0.08, 18.04)
+            if not Feet.open(game, door):
+                problems += 1
+                return
             goal = Vector2(world.hall.goal) * 12.0
-            # The eastern arch connects to the citadel's innermost room.
             stand(goal + Vector2(8.947, 0.43), 1.757, 0.104, 18.04, false)
         8:
-            place(Vector2i.ZERO)
-            game.clock = 4.0
-            stand(Vector2(0.23, -19.65), 0.013, 0.289, 17.39)
-        9:
+            game.command("return_title")  # Leave unsaved combat at the cut.
+            game.begin(false)
             world = game.land
-            stand(game.atlas.START, 0.0, 0.13, 5.05)
+            game._relocate(0, Vector2(0.43, 75.4), 1.67, -0.21, true)
+            stand(game.pos, 1.67, -0.21, 14.6)
+        9:
+            game.command("resume")
+            game._relocate(0, Vector2(3.0, 33.72), 0.0, 0.126, true)
+            stand(game.pos, 0.0, 0.126, 5.03)
 
 func play_take(take: int, i: int):
     var u: float = float(i) / (FRAMES[take] - 1)
     var s := smoothstep(0.0, 1.0, u)
     match take:
         0:
-            game.yaw = 0.021 - 0.046 * s
-            game.pitch = 0.13 + 0.062 * s
-            game.pad.axes = Vector2.UP * 0.832
+            game.yaw = -0.132 + 0.179 * s
+            game.pitch = -0.091 + 0.178 * s
+            game.pad.axes = Vector2.UP * 0.605
         1:
-            if i > 40: return
-            var d: Vector2 = game.pos - game.entity_by_id.roadkeeper.xy
-            game.yaw = atan2(d.x, d.y)
-            game.pitch = -0.216 + 0.052 * s
-            var speed := 1.0 - smoothstep(0.31, 0.47, u)
-            game.pad.axes = Vector2(-0.673 * speed, (2.55 - d.length()) * 0.61)
-            if i == 38: game.photo = false
-            if i == 40:
-                game.play_action(KEY_E)
-                met = game.mode == "talk" and game.story.portrait == "roadkeeper"
+            glance()
+            game.pad.axes = Vector2.UP * (0.623 - 0.35 * s)
         2:
-            game.yaw = -0.065 + 0.124 * s
-            game.pitch = 0.127 + 0.047 * s
-            game.pad.axes = Vector2.UP * 0.722
+            glance()
+            game.pad.axes = Vector2(-0.101, -0.178)
         3:
-            game.pitch = -0.311 - 0.213 * smoothstep(0.0, 0.37, u) + 0.325 * smoothstep(0.74, 1.0, u)
-            game.yaw = PI * 0.5 + 0.17 * (1.0 - smoothstep(0.0, 0.39, u)) + 0.56 * smoothstep(0.76, 1.0, u)
-            if i == 4: game.play_action(KEY_F)
-            if i == 32:
-                game.play_action(KEY_Z); game.combat.held = false
+            game.yaw = 0.031 - 0.16 * s
+            game.pitch = -0.084 + 0.195 * s
+            game.pad.axes = Vector2.UP * 0.876
         4:
-            if i < 13: return
-            if i == 13:
-                game.play_action(KEY_E)
-                game.fade = 0.0
-            game.pad.axes = Vector2.UP * 0.71 * smoothstep(0.19, 0.35, u)
-            game.yaw = -0.312 * s
-            game.pitch = 0.032 - 0.131 * s
+            game.pitch = 0.145 + 0.137 * s
+            game.pad.axes = Vector2.UP * 0.974
         5:
-            game.yaw = -0.228 + 0.372 * s
-            game.pitch = 0.116 + 0.219 * s
-            game.pad.axes = Vector2.UP * 0.511
+            if i == 12: game.play_action(KEY_E)
+            if i == 21: game.photo = true
+            if i == 28: walked = world.joint and world.joint.clear and world.zone == 0 and world.camera.global_position.distance_to(sight) < 0.1
+            if i >= 29: game.pad.axes = Vector2.UP * 0.61 * smoothstep(0.28, 0.43, u)
+            game.pitch = -0.05 + 0.099 * s
         6:
-            game.pad.axes = Vector2.UP * 0.354
-            game.pitch = 0.143 + 0.082 * s
-            game.yaw = -0.438 + 0.487 * s
+            game.yaw = PI + 1.41 * smoothstep(0.55, 1.0, u)
+            game.pad.axes = Vector2.UP * 0.731
+            game.pitch = -0.037 + 0.123 * s
         7:
             for foe in game.combat.units:
-                if foe.k != "lord": continue
+                if foe.k != "lord" or foe.area != world.zone: continue
                 var d: Vector2 = game.pos - foe.p
                 game.yaw = lerp_angle(game.yaw, atan2(d.x, d.y), 0.125)
                 game.pitch = atan2(0.512, maxf(d.length(), 1.0))
@@ -155,36 +158,35 @@ func play_take(take: int, i: int):
                 game.combat.held = false
             if i == 54: game.combat.start_ward()
         8:
-            game.pitch = 0.289 + 0.041 * s
-            if i == 29: game.command("pause")
-            if i == 33: game.command("w:list")
-            if i == 45: game.ui.change_focus(1)
-            if i == 69:
-                switched = game.mode == "worlds" and game.book.rows.size() == 2
-                game.command("w:open:1")
-                world = game.land
-                game.photo = true
-                game.place_time = 0.0
-                game.fade = 0.0
-                world.time_of_day = 5.05
+            if i > 40: return
+            var d: Vector2 = game.pos - game.entity_by_id.roadkeeper.xy
+            game.yaw = atan2(d.x, d.y)
+            game.pitch = -0.216 + 0.052 * s
+            var speed := 1.0 - smoothstep(0.31, 0.47, u)
+            game.pad.axes = Vector2(-0.673 * speed, (2.55 - d.length()) * 0.61)
+            if i == 38: game.photo = false
+            if i == 40:
+                game.play_action(KEY_E)
+                met = game.mode == "talk" and game.story.portrait == "roadkeeper"
         9:
-            world.time_of_day = 5.05 + 3.34 * smoothstep(0.052, 0.82, u)
-            game.pitch = 0.13 + 0.061 * s
-            game.pad.axes = Vector2.UP * 0.45
+            world.time_of_day = 5.05 + 4.92 * smoothstep(0.052, 0.82, u)
+            game.yaw = 0.021 - 0.046 * s
+            game.pitch = 0.13 + 0.062 * s
+            game.pad.axes = Vector2.UP * 0.83
 
 func check_take(take: int):
     var ok: bool = game.mode == "play"
     match take:
-        0: ok = ok and game.pos.y < 29.0 and not world.frontier
-        1: ok = met and game.entity_by_id.roadkeeper.node.visible
-        2: ok = ok and game.book.current == 2 and game.pos.y < 13.0
-        3: ok = ok and game.lamp and game.flags.has(cargo.id) and not cargo.active
-        4: ok = ok and world.zone == 1 and world.hall.get("trade", -1) == 1 and game.pos.y < 2.1
-        5: ok = ok and world.chunks[world.origin].site.kind == 9 and game.pos.y < 17.0
-        6: ok = ok and world.weather.x > 0.57 and game.pos.y < 8.1
+        0: ok = ok and game.pos.y < -25.71 and world.chunks[world.origin].site.kind == 0
+        1: ok = ok and animal.node.visible and animal.step > 2.7
+        2: ok = ok and animal.node.visible and game.swimming
+        3: ok = ok and not game.swimming and absf(game.feet - 0.713) < 0.063
+        4: ok = ok and world.chunks[world.origin].site.kind == 1 and game.pos.y < 30.8
+        5: ok = ok and walked and world.zone == 1 and world.joint and game.pos.y < 4.57 and game.fade == 0.0
+        6: ok = ok and not world.zone and world.joint and game.fade == 0.0
         7: ok = ok and game.lamp and world.hall.links.size() >= 21 and world.hall.exits.size() >= 3 and game.combat.boss.get("hp", 672) < 672
-        8: ok = ok and switched and game.book.current == 1
-        9: ok = ok and world.night < 0.14 and game.book.word == "99"
+        8: ok = met and game.entity_by_id.roadkeeper.node.visible
+        9: ok = ok and world.night < 0.14 and not world.frontier and game.pos.y < 29.0
     print("take ", take, " area ", world.zone, " position ", game.pos, " mode ", game.mode, " result ", ok)
     if not ok: problems += 1
 
@@ -200,15 +202,15 @@ func run():
     game.set_process(false)
     game.sound.silent = not proof.is_empty() or DisplayServer.get_name() == "headless"
     game.book.no_disk = true
-    # Let Godot submit the first world before parking it. Avoid retiring
+    # Let Godot submit the first world. Avoid retiring
     # unsubmitted render resources on GL. preview.py skips the setup frame.
-    game.book.create("Снежные зубцы", "99")
+    game.book.create("Дорога через луг", "Равенна")
     await process_frame
     if DisplayServer.get_name() != "headless": await RenderingServer.frame_post_draw
     await process_frame
     for take in range(FRAMES.size()):
         begin_take(take)
-        if not world.valid(game.pos):
+        if not world.valid(game.pos, 0.31, false, game.feet, take == 2):
             print("Obstructed start for take ", take, " at ", game.pos)
             problems += 1
         for i in range(FRAMES[take]):
