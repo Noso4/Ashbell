@@ -80,7 +80,7 @@ static func unhook(h):
             m.material_override=w.material(1,0,Vector4.ZERO,e.zone!=0)
     if w.zone==0:w.levels[w.joint.inner.zone].transform=Transform3D.IDENTITY
     w.joint={};w.sill={};w.show_charts()
-    if w.frontier and w.zone==0:h.g.atlas.shut()
+    if w.frontier:h.g.atlas.shut()
     h.rebuild_blocks()
 
 static func swing(h,e:Dictionary):
@@ -133,7 +133,6 @@ static func stride(h,previous:Vector2,dv:Vector2) -> Vector2:
     var twin:Dictionary=w.joint.inner if entering else w.joint.outer
     var change:Transform3D=w.levels[twin.zone].transform.affine_inverse()*w.tripod.transform
     var eye:Transform3D=change*w.camera.transform
-    if w.frontier:g.atlas._pack()
     g.pos=twin.xy+rotated(next,change.basis)
     g.vel=rotated(g.vel,change.basis)
     g.combat.roll_vector=rotated(g.combat.roll_vector,change.basis)

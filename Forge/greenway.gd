@@ -1,0 +1,178 @@
+extends SceneTree
+## Survey 8: the cadastral number is not the physical address. Stress both
+## signs, cycles in the footpaths, home ownership, ajar saves and the live
+## controller during a pursuit. All files stay in memory.
+const Chart=preload('res://code/strata.gd')
+const Ledgers=preload('res://code/renewal.gd')
+const Feet=preload('strides.gd')
+var checks:=0
+var errors:=0
+var g
+var a
+var w
+func _init():run.call_deferred()
+func expect(ok:bool,key:String):
+    checks+=1
+    if ok:return
+    if errors<14:print('FAIL ',key)
+    errors+=1
+
+func books():
+    for word in ['Ярь','Равенна','Липовые луга','Москва','Долина']:
+        var chart:=Chart.new(word)
+        var old:=Ledgers.new(chart,6)
+        var recent:=Ledgers.new(chart,7)
+        var types:=true
+        var ids:=true
+        var connected:=true
+        var bridges:=true
+        for j in range(-7,8):
+            for i in range(-7,8):
+                var q:=Vector2i(i,j)
+                var p:=chart.anchor(q)
+                var k:=chart.inscription(q,true)
+                if Chart.region(p)!=q or chart.kind(p)==-1 or recent.location(q).uid!=Chart.address(q):ids=false
+                if k not in [7,8,9] and old.location(q).kind!=k:types=false
+                var d:=q
+                for n in range(35):
+                    if d==Vector2i.ZERO:break
+                    var next:Vector2i=chart.roads.parent(chart,d)
+                    if chart.roads._rank(chart,next)>=chart.roads._rank(chart,d):connected=false
+                    d=next
+                if d!=Vector2i.ZERO:connected=false
+        for c in [Vector2i(-5418178,63451231),Vector2i(-119887112,4456715),Vector2i(89188190,-7)]:
+            if Chart.region(chart.anchor(c))!=c:ids=false
+        var bank:=chart.bridge_x()
+        var bed:=chart.terrain(chart.site(Vector2i.UP))
+        for dx in [-1.,.0,1.]:
+            for z in [-12.4,12.4]:
+                var p:=Vector2(bank+dx,z)
+                if absf(Chart.sample(bed,p)-.713)>.31:bridges=false
+            if Chart.sample(bed,Vector2(bank+dx,0))>-.8:bridges=false
+        expect(bridges,'bridge bank and river '+word)
+        expect(ids,'inverse, district and serial '+word)
+        expect(types,'moved story site and habitable hall '+word)
+        expect(connected,'downhill road tree '+word)
+        var state:={"survey":7,"address":"0.-1","here":[.0,4.,.2,.3],"under":"0.-1:2","flags":{"seen_0.-1":true,"entered_0.-1:2":true,"commission/folkd0.-1:2~0":true},"hero":{"bag":{"awarded":{"entered_0.-1:2":true}}},"halls":{"0.-1":{"1.-2":true}},"dropped":{"supply_water":[1,"0.-1:2",.0,.0,1.]}}
+        var fixed:=recent.migrate(state)
+        expect(state.under=='0.-1:2' and state.survey==7 and fixed.survey==8 and fixed.under=='0.-2:2','copy before write')
+        expect(fixed.flags.has('commission/folkd0.-1:2~0') and fixed.flags.has('seen_0.-2') and fixed.hero.bag.awarded.has('entered_0.-2:2'),'payment keys')
+        expect(fixed.dropped.supply_water[1]=='0.-2:2' and fixed.halls['0.-2'].has('1.-2'),'disjoint addresses')
+        expect(old._entity('commission/folkd0.-1:2~0')=='commission/folkd'+old.location(Vector2i.UP).uid+':2~0','sixth survey remaps household')
+
+func face(e:Dictionary,dist:=2.):
+    g.pos=e.xy+e.out*dist;g.yaw=atan2(e.out.x,e.out.y);g.pitch=-.047
+    g._snap_view();g.interact_cool=.0;g._detect()
+
+func hands():
+    var e:Dictionary=g.entity_by_id['entrys0.0~room/1']
+    face(e)
+    expect(Feet.open(g,e) and w.zone,'entered workshop')
+    var pane:String=a.under
+    var jar:Dictionary=g.life.cargo.supply_water
+    var drop:=Vector3(.0,.0,g.pos.y-.583)
+    expect(g.life.supply('water') and g.life.place(drop),'jar on floor')
+    var where:Vector3=jar.spot
+    var outside:Vector2=e.landing
+    var out:Dictionary=w.sill
+    face(out)
+    var reach:=outside.distance_to(e.xy)
+    expect(Feet.open(g,out,reach) and w.zone==0 and w.joint and jar.node.is_visible_in_tree() and jar.zone==1,'view the jar from outside')
+    expect(g.save_game(),'save outside open door')
+    var slot:int=g.book.current
+    var book:Dictionary=g.book.latest(slot)
+    expect(book.dropped.has(jar.id) and book.dropped[jar.id][1]==pane and not book.living.cargo.has(jar.id),'single jar receipt')
+    g.command('title');await process_frame
+    g.book.open(slot);a=g.atlas;w=g.land;jar=g.life.cargo.supply_water
+    expect(w.joint and not w.zone and jar.zone==1 and jar.node.is_visible_in_tree() and jar.spot.is_equal_approx(where),'ajar restart')
+    var other:Dictionary=g.entity_by_id['entrys0.0~room/2']
+    g.houses.Sill.unhook(g.houses)
+    expect(jar.spent and a.left_behind.has(jar.id),'unlit and packed')
+    face(other,1.52)
+    expect(Feet.open(g,other) and jar.spent and a.under!=pane,'neighbour cannot inherit the vessel')
+    out=w.sill;face(out)
+    expect(Feet.open(g,out,other.landing.distance_to(other.xy)) and not w.zone,'step back out')
+    g.houses.Sill.unhook(g.houses)
+    e=g.entity_by_id['entrys0.0~room/1'];face(e)
+    expect(Feet.open(g,e) and not jar.spent and jar.spot.is_equal_approx(where),'recover in first workshop')
+    g.life.cooldown=.0;g.life.take(jar);face(w.sill,1.47);g.life.throw_item();g.life._fly(.214)
+    expect(g.life.thrown and g.life.thrown[0].zone==0 and jar.node.get_parent()==w.levels[0],'throw out into street')
+    g.houses.Sill.unhook(g.houses)
+    expect(not g.life.thrown and jar.spent and not jar.flight and g.flags.has('gone/'+jar.id),'foreign impact on close')
+    expect(w.zone==1 and g.life.bound==1 and w.hall and g.watch.zone==1,'no accidental crossing')
+
+func pursuit():
+    var door:Dictionary={}
+    for e in g.entities:
+        if e.site.cell==Vector2i.ZERO and e.k=='entry' and not e.has('room'):door=e;break
+    face(door,2.13);g.fade=.0
+    var v=g.watch
+    var guard:Dictionary=v.local.filter(func(e):return e.guard)[0]
+    expect(v.crime(g.pos,2,guard),'alarm')
+    g.combat.danger=7.
+    for i in 3:g._process(.021)
+    expect(g.prompt.get('id','')==door.id and v.hunting,'offered in chase')
+    var initial:Vector2=g.pos;var pos:Vector3=w.camera.global_position
+    g.play_action(KEY_E)
+    for i in 21:g._process(.02)
+    expect(w.joint and w.joint.clear and g.pos==initial and v.hunting and w.zone==0,'E is just a latch')
+    var entered:=false;var returned:=false;var steady:=true
+    var far:=.0
+    for j in range(119):
+        var before:Vector3=w.camera.global_position
+        g.pad.axes=Vector2.UP if j<53 else Vector2.DOWN
+        g._process(.02)
+        if w.zone:
+            entered=true
+            far=maxf(far,w.sill.xy.distance_to(g.pos))
+        if entered and not w.zone:returned=true
+        if not v.hunting or not v.heat or g.combat.danger<=0. or g.fade>0. or g.mode!='play' or w.camera.global_position.distance_to(before)>.099:steady=false
+    g.pad.reset()
+    print('Controller ',entered,'/',returned,' depth ',far,' pursuit ',v.hunting,' mode ',g.mode,' delta ',w.camera.global_position-pos)
+    expect(entered and returned and far>.636,'live walk and live reverse')
+    expect(steady,'interleaved chase and combat; no cut or fade')
+    v.clear_record();g.combat.cancel();g.houses.Sill.unhook(g.houses)
+
+func groves():
+    var old:Dictionary=w.fauna.packs[Vector2i.UP].filter(func(e):return e.kind=='fallow')[0]
+    var place:Vector2=old.p
+    a._slide(Vector2i.UP)
+    expect(place.is_equal_approx(old.p) and w.fauna.packs.has(Vector2i.UP) and w.fauna.packs.size()==9,'animals keep their range across an origin shift')
+    var at:Vector2=w.free_spot(place+Vector2.DOWN*4.)
+    g.pos=at;g._snap_view()
+    var contacts:=true
+    for j in range(64):
+        w.fauna.tick(w,g.clock+j*.05)
+        for animal in w.fauna.packs[Vector2i.UP]:
+            if not animal.node.visible or animal.kind=='swift':continue
+            var h:float=w.ground(animal.p)
+            if animal.kind=='mallard' and h>=.0:contacts=false
+            if animal.kind=='fallow' and absf(h-animal.node.position.y)>.002:contacts=false
+    expect(contacts and old.p.distance_to(place)>2.3,'diving ducks, startled deer and terrain contact')
+    var dry:=true;var crowns:=0;var flowers:={};var bushes:=0
+    var deck:=Rect2(w.chart.bridge_x()-2.,-12.4,4.,24.8)
+    for v in w.homes:
+        for stem in v.beds:
+            flowers[stem[0]]=true
+            var p:Vector3=stem[1].origin
+            if v.site.cell==Vector2i.UP and deck.has_point(Vector2(p.x,p.z)):dry=false
+        for item in v.grove:
+            if item[0]=='bramble':bushes+=1
+            elif not item[0].begins_with('rock'):crowns+=1
+    print('River plots: ',crowns,' stems, ',bushes,' underbrush, ',flowers.size(),' wayside species')
+    expect(dry and flowers.has('bulrush') and flowers.has('pondleaf'),'keep growth off deck')
+    expect(flowers.size()>=10 and crowns>=810 and bushes>=810,'layers of vegetation')
+
+func run():
+    seed(573)
+    books()
+    g=load('res://valley.tscn').instantiate();g.testing=true
+    root.add_child(g);g.set_process(false);g.book.staged=false;g.book.no_disk=true
+    a=g.atlas;g.book.create('Переправа','Равенна');w=g.land
+    pursuit();await hands()
+    g.command('title');await process_frame
+    g.book.create('Возвращение','Равенна');w=g.land
+    groves()
+    g.free()
+    print('GREENWAY: ',checks-errors,' / ',checks,'  errors: ',errors)
+    quit(1 if errors else 0)

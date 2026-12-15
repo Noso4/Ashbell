@@ -4,6 +4,7 @@ extends RefCounted
 ## catalogue: a torn index cannot hide intact worlds. Never touch ashbell_1.
 const ROOT="user://marches/"
 const FORMAT=1
+const Renewal=preload("res://code/renewal.gd")
 const Chart=preload("res://code/strata.gd")
 const Builder=preload("res://code/architect.gd")
 const ROWS=4
@@ -82,8 +83,10 @@ func scan():
         var chart:=Chart.new(data.word)
         var layer:String=data.get("under","")
         var c:=Chart.parse(layer if layer else data.address)
-        var location:Dictionary=chart.site(chart.anchor(c) if data.get("survey",6)<8 else c)
+        var survey:=int(data.get("survey",6))
+        var location:Dictionary=chart.site(c) if survey>=Renewal.VERSION else Renewal.new(chart,survey).location(c)
         var label:String=data.get("room_title",Builder.PLACES.get(location.kind,location.title)) if layer else location.title
+        if survey<Renewal.VERSION:label+="   ·   новая карта"
         rows.append({"id":id,"title":data.title,"word":data.word,"time":data.hero.get("elapsed",.0),"count":data.opened.size(),"place":label,"bio":location.bio,"stamp":data.get("stamp",0)})
     rows.sort_custom(func(a,b):return a.stamp>b.stamp if a.stamp!=b.stamp else a.id>b.id)
     page=clampi(page,0,pages()-1)

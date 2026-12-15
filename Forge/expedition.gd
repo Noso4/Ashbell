@@ -208,7 +208,7 @@ func journey():
     var jar:Vector3=g.life.cargo.supply_water.spot
     use(find('entry','0.0'))
     check(w.zone==1 and w.hall.links.is_empty() and g.watch.local.size()==3,'open tavern')
-    check(a.left_behind.has('supply_water') and g.life.cargo.supply_water.spent,'vessel remains outside')
+    check(g.life.cargo.supply_water.zone==0 and g.life.cargo.supply_water.node.visible and not g.life.cargo.supply_water.spent,'vessel remains visible outside')
     step(14)
     var keeper:Dictionary=g.watch.people['folkd0.0~0']
     look(keeper.p+Vector2.DOWN*2.16,keeper.node.position+Vector3.UP*1.33)

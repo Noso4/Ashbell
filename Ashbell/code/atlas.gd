@@ -3,6 +3,7 @@ extends RefCounted
 ## and layer, not position in an active array. Only choices, wounds, named
 ## stones, surveyed places, camps and the player's state need saving.
 const March=preload("res://code/marches.gd")
+const Renewal=preload("res://code/renewal.gd")
 const Chart=preload("res://code/strata.gd")
 const KEEP:=["land","entities","entity_by_id","houses","combat","watch","life","names","pact"]
 const START:=Vector2(.0,18.38)
@@ -40,7 +41,9 @@ var address:=Vector2i.ZERO
 
 func start(data:Dictionary):
     incoming=data
-    address=Chart.parse(data.get("address","0.0"))
+    if data and data.get("survey",6)<Renewal.VERSION:
+        incoming=Renewal.new(Chart.new(g.book.word),int(data.get("survey",6))).migrate(data)
+    address=Chart.parse(incoming.get("address","0.0"))
     strip=-2
     g.menu("passage")
     # Movie Maker and deterministic screenshots can consume exactly the
@@ -55,7 +58,18 @@ func assemble():
         w.first_row(address,strip)
     elif strip==5:
         w.centre(address)
-        if under:w.interior(Chart.parse(under),under.get_slice(":",1) if ":" in under else "")
+        if under:
+            var flat:=under.get_slice(":",1) if ":" in under else ""
+            var cell:=Chart.parse(under)
+            var lot:Dictionary=w.chunks.get(cell,{})
+            if lot and lot.items.any(func(e):return e.k=="entry" and e.get("room","")==flat):
+                w.interior(cell,flat)
+            else:
+                # A particular annex no longer exists. Keep the belongings
+                # and put the traveller in daylight instead of an empty floor.
+                under=""
+                incoming.here=[.0,18.38,.0,.108]
+                incoming.renewed=true
     elif strip==6:
         _settle(incoming)
         incoming={}
@@ -114,10 +128,13 @@ func _settle(data:Dictionary):
     g.houses.restore_door(data.get("ajar",""))
     _unpack()
     g.started=true
+    var renewal:bool=data.get("renewed",false)
+    if renewal:g.pos=_resting(g.pos,.31)
     _arrive(g.pos,spawn[2],spawn[3])
     g.landmark(g.book.headline,"ПЕСОЧНИЦА   ·   "+("ПРОДОЛЖЕНИЕ" if data else "ПОХИЩЕННАЯ ЗАРЯ"))
     g.tip_timer=0. if data else 16.7
-    g.dirty=false;g.since_save=.0
+    g.dirty=renewal;g.since_save=.0
+    if renewal:g.toast("Земли обновлены. Записи и вещи перенесены.",4.1)
     if not data and not g.save_game():g.toast("Мир открыт на этот сеанс. Сохранение недоступно.",4.)
 
 func leave():
@@ -150,7 +167,14 @@ func _remember(a:Dictionary):
 func store() -> bool:
     for a in g.names.cast.values():_remember(a)
     var hero:={"clock":g.clock,"hp":g.hp,"mana":g.mana,"lamp":g.lamp,"vials":g.vials,"elapsed":g.elapsed,"time":w.time_of_day,"bag":g.bag.state(),"power":g.power,"relics":g.relics,"ash":g.ash,"low":g.low,"waypoint":[g.waypoint.x,g.waypoint.y],"tracking":g.tracking if g.has_mark else ""}
-    return g.book.write({"survey":8,"room_title":w.hall.get("title","") if w.zone else "","ajar":g.houses.held_door(),"dropped":left_behind,"address":Chart.address(w.origin),"here":[g.pos.x,g.pos.y,g.yaw,g.pitch],"under":under,"exit":[outside.x,outside.y],"hero":hero,"home":home,"flags":g.flags,"watch":g.watch.state(),"living":g.life.state(),"scars":scars,"opened":opened,"walked":walked,"tents":tents,"camp_serial":camp_serial,"places":places,"chapters":chapters,"loss":loss_count,"halls":halls})
+    # Records use physical ground / room addresses even with both sides of
+    # a door visible. Never let a jar in one house appear in the next one.
+    var stock:Dictionary=g.life.state()
+    var dropped:=left_behind.duplicate(true)
+    for e in g.life.cargo.values():
+        if not g.life.loose(e):continue
+        dropped[e.id]=_parcel(e);stock.cargo.erase(e.id)
+    return g.book.write({"survey":Renewal.VERSION,"room_title":w.hall.get("title","") if w.zone else "","ajar":g.houses.held_door(),"dropped":dropped,"address":Chart.address(w.origin),"here":[g.pos.x,g.pos.y,g.yaw,g.pitch],"under":under,"exit":[outside.x,outside.y],"hero":hero,"home":home,"flags":g.flags,"watch":g.watch.state(),"living":stock,"scars":scars,"opened":opened,"walked":walked,"tents":tents,"camp_serial":camp_serial,"places":places,"chapters":chapters,"loss":loss_count,"halls":halls})
 
 func _shift(c:Vector2i) -> Vector3:
     var d:=Chart.vector(c,w.origin)
@@ -180,7 +204,11 @@ func _attach(lot:Dictionary):
         a.p=w.free_spot(a.p,.238)
         a.node.position=Vector3(a.p.x,w.ground(a.p),a.p.y)
         var loss:Array=scars.get(a.id,[]).duplicate()
-        if loss:loss[1]+=offset.x;loss[3]+=offset.y
+        if loss:
+            loss[1]+=offset.x;loss[3]+=offset.y
+            if not lot.area and g.names.gone(a.id):
+                var stone:=_resting(Vector2(loss[1],loss[3]),.17)
+                loss=[.0,stone.x,w.ground(stone),stone.y]
         g.names.enlist(a,loss)
         if a.alive:g.watch.local.append(a);g.watch._pose(a)
     for src in lot.foes:
@@ -256,6 +284,9 @@ func _join():
     var active:Array=w.homes.duplicate()
     if w.hall:active.append(w.hall)
     var current:int=w.zone
+    if under and w.hall.links and halls.has(under):
+        for id in halls[under].keys():
+            if not w.hall.links.has(Chart.parse(id)):halls[under].erase(id)
     var keep:={}
     for lot in active:keep[lot.id]=true
     for key in present.keys():
@@ -294,6 +325,7 @@ func _fires():
 # progress. No teleport, save, reload, velocity reset or camera resnap here.
 func _slide(next:Vector2i):
     g.houses.Sill.unhook(g.houses)
+    _pack(0)
     var delta:=Chart.vector(w.origin,next)
     var jump:=Vector3(delta.x,.0,delta.y)
     for key in present.keys():
@@ -395,31 +427,69 @@ func mark(p:Vector2,label:String):
     g.has_mark=true;g.waypoint=p;g.tracking=label;g.dirty=true
     g.menu("play");g.toast("Отмечено: "+label)
 
-# One reserve vessel of each sort. Save a placed vessel by layer and site
-# rather than duplicating it on every visit to an inn at the same local x,z.
-func _pack():
+# Re-seat only obsolete positions, searching in widening rings. A chamber
+# missing from a sheared maze is *not* valid even inside its bounding box.
+func _usable(p:Vector2,r:float,bonfire:bool) -> bool:
+    if w.zone and w.hall.links and not w.hall.links.has(Vector2i(roundi(p.x/12.),roundi(p.y/12.))):return false
+    if not w.valid(p,r):return false
+    if w.zone:return true
+    if w.ground(p)<(.451 if bonfire else .145):return false
+    if bonfire:
+        for d in Chart.CARDINAL:
+            if absf(w.ground(p+Vector2(d)*.75)-w.ground(p))>.256:return false
+    return true
+
+func _resting(p:Vector2,r:float,bonfire:=false) -> Vector2:
+    if _usable(p,r,bonfire):return p
+    if w.zone:return w.hall.landing
+    for i in range(1,56):
+        for j in range(29):
+            var v:=p+Vector2.from_angle(j*TAU/29.)*(i*.66)
+            if _usable(v,r,bonfire):return v
+    var s:Dictionary=w.chunks[w.origin+Chart.offset(p)].site
+    return w.free_spot(Chart.vector(s.cell,w.origin)+s.p+Vector2.DOWN*8.1,r)
+
+func _room_code() -> String:
+    var lease:String=w.hall.id
+    return w.hall.site.id+(":"+lease.get_slice(":",1).trim_suffix("~") if ":" in lease else "")
+
+func _parcel(e:Dictionary) -> Array:
+    var off:=Vector2i.ZERO if e.zone else Chart.offset(e.xy)
+    var where:String=_room_code() if e.zone else Chart.address(w.origin+off)
+    var local:Vector2=e.xy-Vector2(off)*96.
+    return [e.zone,where,local.x,e.spot.y,local.y,e.hot,e.wet]
+
+func _pack(area:=-1):
+    if area<0:area=w.zone
     for e in g.life.cargo.values():
-        if e.zone!=w.zone or not g.life.loose(e):continue
-        var off:=Chart.offset(e.xy) if not under else Vector2i.ZERO
-        var where:String=under if under else Chart.address(w.origin+off)
-        var local:Vector2=e.xy-Vector2(off)*96.
-        left_behind[e.id]=[w.zone,where,local.x,e.spot.y,local.y]
+        if e.zone!=area or not g.life.loose(e):continue
+        left_behind[e.id]=_parcel(e)
         e.spent=true;g.life._show(e,false)
 
-func _unpack():
+func _unpack(area:=-1):
+    if area<0:area=w.zone
+    if area and not w.hall:return
+    var active:int=w.zone
+    w.chart_for(area)
     for id in left_behind.keys():
+        if not g.life.cargo.has(id):continue
         var e:Dictionary=g.life.cargo[id]
         if not e.spent or g.flags.has("gone/"+id):left_behind.erase(id);continue
         var row:Array=left_behind[id]
-        if w.zone!=int(row[0]):continue
-        if under and row[1]!=under:continue
-        var offset:=Vector2.ZERO if under else Chart.vector(Chart.parse(row[1]),w.origin)
+        if area!=int(row[0]):continue
+        if area and row[1]!=_room_code():continue
+        var offset:=Vector2.ZERO if area else Chart.vector(Chart.parse(row[1]),w.origin)
         if offset.length_squared()>148.*148.:continue
-        e.spent=false;e.wet=.0;e.hot=.0
-        g.life._at(e,w.zone,Vector3(row[2]+offset.x,row[3],row[4]+offset.y))
-        g.life._show(e,true)
-        if not g.life.nearby.has(e):g.life.nearby.append(e)
+        var pt:=Vector2(row[2],row[4])+offset
+        var h:float=row[3]
+        if row.size()>7 and row[7]:
+            pt=_resting(pt,.21);h=w.ground(pt)
+        e.spent=false;e.hot=row[5] if row.size()>5 else .0;e.wet=row[6] if row.size()>6 else .0
+        g.life._at(e,area,Vector3(pt.x,h,pt.y));g.life._show(e,true)
+        if area==active and not g.life.nearby.has(e):g.life.nearby.append(e)
         left_behind.erase(id)
+    w.chart_for(active)
+    g.life.rebuild()
 
 func _discard_ephemera():
     # Only transient effects expire on a change of floor, not possessions.
@@ -439,6 +509,7 @@ func opposite(e:Dictionary) -> Array:
         if e.zone:return []
         w.interior(e.site.cell,flat,false)
         _join()
+    _unpack(1-w.zone)
     for a in g.houses.doors:
         if a.get("gate",0)!=gate or a.site.id!=e.site.id:continue
         if a.k=="escape":inner=a
@@ -447,11 +518,9 @@ func opposite(e:Dictionary) -> Array:
     return [outer,inner]
 
 func shut():
-    if not w.hall or w.zone:return
-    for e in g.life.cargo.values():
-        if e.zone!=1 or not g.life.loose(e):continue
-        left_behind[e.id]=[1,w.hall.site.id+(":"+w.hall.id.get_slice(":",1).trim_suffix("~") if ":" in w.hall.id else ""),e.spot.x,e.spot.y,e.spot.z]
-        e.spent=true;g.life._show(e,false)
+    if not w.hall:return
+    _pack(1-w.zone)
+    if w.zone:return
     for p in g.life.pools.duplicate():
         if p.zone==1:g.life._erase_pool(p);g.life.pools.erase(p)
     _drop(w.hall.id);w.clear_hall()
@@ -498,7 +567,15 @@ func interact(e:Dictionary):
 func _hearth(id:String,lot:Dictionary):
     var a:Array=tents[id]
     var p:=Vector2(a[1],a[2])
-    var h:=Chart.sample(lot.field,p)
+    if a.size()>4:
+        var shift:=Chart.vector(lot.site.cell,w.origin)
+        var fixed:=_resting(p+shift,.71,true)-shift
+        if places.has(id):
+            var row:Array=places[id]
+            var rest:=_resting(fixed+shift+(Vector2(row[1],row[2])-p).limit_length(2.1),.31)-shift
+            row[1]=rest.x;row[2]=rest.y
+        a[1]=fixed.x;a[2]=fixed.y;a.resize(4);p=fixed
+    var h:float=w.ground(p+Chart.vector(lot.site.cell,w.origin))
     var src:={"id":id,"k":"camp","name":"Привал · "+str(a[3]),"spot":Vector3(p.x,h,p.y),"model":"pit","size":.81,"turn":.0,"zone":0,"site":lot.site,"book":lot.id}
     _prop(src,_shift(lot.site.cell))
 
@@ -547,6 +624,6 @@ func travel(id:String,fallen:=false):
     home=id
     _join();_discard_ephemera()
     g.vials=g.capacity();g.hp=g.max_hp();g.mana=g.max_mana()
-    _arrive(g.pos,.0,.04)
+    _arrive(_resting(Vector2(row[1],row[2]),.31),.0,.04)
     g.landmark(row[3],"СВЕТ ВЕРНУЛСЯ" if fallen else "ПЕРЕХОД")
     g.sound.play("travel",.54);g.save_game()
