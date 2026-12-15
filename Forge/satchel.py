@@ -475,59 +475,7 @@ def stores():
     end(29)
 
 
-def tailoring():
-    """Re-dye existing ink, respecting the stitching, brass and leather.
-    Keep the top 54 px separate so five pendants (including the bare staff)
-    can combine with five coats without twenty-five full-size copies.
-    """
-    sheets = Image.new("RGBA", (5 * 162, 215 + 249 * 2))
-    for start, file, cut in [
-        (0, "dusk_staff", 105),
-        (215, "grasp", 71),
-        (464, "draught", 71),
-    ]:
-        base = Image.open(ART / (file + ".png")).convert("RGBA")
-        for j in range(5):
-            m = base.copy()
-            pixels = m.load()
-            for y in range(m.height):
-                for x in range(m.width):
-                    r, g, b, a = pixels[x, y]
-                    if a == 0:
-                        continue
-                    if not start and y < 54 and b > r + 9 and g > r + 6:
-                        new = [
-                            (r, g, b),
-                            (
-                                b,
-                                min(255, round(0.64 * r + 0.29 * g)),
-                                round(0.55 * r + 0.28 * g),
-                            ),
-                            (round(0.76 * g + 0.24 * r), round(0.87 * g), b),
-                            (round(0.86 * g + 0.14 * r), round(0.34 * g + 0.57 * r), b),
-                            (
-                                round((r + b) * 0.32),
-                                round((g + b) * 0.36),
-                                round(0.75 * b),
-                            ),
-                        ][j]
-                    elif y >= cut and b >= r + 4 and b >= g + 4:
-                        new = [
-                            (b * 1.50, g * 0.94, r * 1.11),
-                            (r * 1.19, g, b * 1.12),
-                            (b * 1.28, b * 1.37, b * 1.54),
-                            (r * 0.56, b * 1.27, b * 1.17),
-                            (r, g, b),
-                        ][j]
-                    else:
-                        continue
-                    pixels[x, y] = tuple(max(0, min(255, round(c))) for c in new) + (a,)
-            sheets.alpha_composite(m, (j * 162, start))
-    sheets.save(ART / "linings.png", optimize=True)
-
-
 if __name__ == "__main__":
-    tailoring()
     for i in range(4):
         pendant(i)
         mantle(i)

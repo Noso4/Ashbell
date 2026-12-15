@@ -1,10 +1,8 @@
 extends Control
-## All UI and the first-person hands are drawn separately from the world at 2x its resolution.
+## All illuminated manuscript and cut-paper layers use a fixed 1152 x 648 page.
 const FACE=preload("res://fonts/pixel.ttf")
 const BOOK=preload("res://fonts/book.ttf")
-const CARRY=preload("res://art/carried.png")
 const LININGS=preload("res://art/linings.png")
-const LAMP=preload("res://art/handlamp.png")
 const DRINK=preload("res://art/vial.png")
 const FIG=preload("res://art/things.png")
 const CREST=preload("res://art/sigil.png")
@@ -44,36 +42,17 @@ func prepare(game):
     texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
     mouse_filter=Control.MOUSE_FILTER_IGNORE
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    _dais()
     reset_focus()
 
-# A real close-up of the *same* animated mesh, not another set of profile
-# drawings. A separate tiny transparent stage can frame the speaker even
-# when the player stands with their back against a wall or a shop counter.
-var stage:=SubViewport.new()
-var bust:=MeshInstance3D.new()
-var lens:=Camera3D.new()
-func _dais():
-    stage.size=Vector2i(128,176)
-    stage.gui_disable_input=true
-    stage.transparent_bg=true
-    stage.own_world_3d=true
-    stage.render_target_update_mode=SubViewport.UPDATE_DISABLED
-    add_child(stage)
-    stage.add_child(lens)
-    stage.add_child(bust)
-    lens.current=true
-    lens.near=.03
-    lens.position=Vector3(.0,.812,.772)
-    lens.rotation.x=-.041
-    lens.fov=35.
-
+# Cut-paper speaking cels. No duplicate 3D stage or invisible light rig.
+const SITTERS=preload("res://art/sitters.png")
+var sittings:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://art/sittings.json"))
 func _likeness(key:String,y:float):
-    bust.mesh=g.land.shape(key)
-    g.land.gesture(bust,"speak",floori(t*4.),23)
-    bust.rotation.y=.33+.15*sin(t*1.13)
-    stage.render_target_update_mode=SubViewport.UPDATE_ONCE
-    draw_texture_rect(stage.get_texture(),Rect2(75,y,256,352),false)
+    var rows:Array=sittings.get(key,sittings.enna)
+    var f:Array=rows[floori(t*(9. if rows.size()>4 else 3.))%rows.size()]
+    var scale:float=331./f[6]
+    var where:=Rect2(roundf(203.-f[4]*scale),roundf(y+339.-f[5]*scale),roundf(f[2]*scale),roundf(f[3]*scale))
+    draw_texture_rect_region(SITTERS,where,Rect2(f[0],f[1],f[2],f[3]))
 
 func reset_focus():
     selected=0
@@ -288,7 +267,7 @@ func _gauges():
 
 func _sleeve(pos:Vector2,drinking:bool,tint:Color):
     var cloth:int=g.bag.slots[1]-4 if g.bag.slots[1]>=4 else 4
-    draw_texture_rect_region(LININGS,Rect2(pos,Vector2(162,249)),Rect2(cloth*162,464 if drinking else 215,162,249),tint)
+    draw_texture_rect_region(LININGS,Rect2(pos,Vector2(128,192)),Rect2(cloth*128,384 if drinking else 192,128,192),tint)
 
 func _hands():
     var b=g.combat
@@ -301,7 +280,7 @@ func _hands():
             var above:float=snappedf((.52+.5*cos(phase))*g.pace,.083)
             var hand:=Vector2(576.+side*(348.-145.*reach),642.-110.*above+19.*sin(cycle*2.))
             draw_set_transform(hand,side*(.25+.53*reach),Vector2(-side,1.)*1.76)
-            _sleeve(Vector2(-112,-54),false,Color(.65,.813,1.))
+            _sleeve(Vector2(-89,-71),false,Color(.65,.813,1.))
             draw_set_transform(Vector2.ZERO)
             for j in range(7):
                 _rect(hand.x+side*(10*j-36),609.-above*(48+j*7),float(4+j%3*5),3.,Color(CYAN,.82*above))
@@ -319,6 +298,10 @@ func _hands():
     var dusk:float=maxf(g.land.night,g.land.curse*.68)
     if g.land.zone>0:dusk=.76
     var tint:=Color.WHITE.lerp(Color(.71,.739,.874),dusk)
+    for source:Vector4 in g.land._closest:
+        var span:float=g.land.camera.position.distance_to(Vector3(source.x,source.y,source.z))
+        var bounce:=1.-smoothstep(.0,absf(source.w),span)
+        tint=tint.lerp(Color(1.19,.89,.71) if source.w>0. else Color(.7,1.07,1.17),bounce*.46)
     tint=tint.lerp(Color(1.15,.905,.726),warm*.53)
     var pulse:float=sin(b.roll*PI/.285)
     var sx:=roundf((872.+k-(84. if g.pad.enabled else 0.)-106.*cast-98.*ward+36.*pulse+23.*reach)*.5)*2.
@@ -333,47 +316,52 @@ func _hands():
     if absf(angle)>.01:draw_set_transform(mid,angle,Vector2.ONE)
     var p:=Vector2(sx,sy) if absf(angle)<=.01 else Vector2(-73,-74)
     var cloth:int=g.bag.slots[1]-4 if g.bag.slots[1]>=4 else 4
-    draw_texture_rect_region(LININGS,Rect2(p-Vector2(69,0),Vector2(471,162)),Rect2(jewel*162,0,157,54),tint)
-    draw_texture_rect_region(LININGS,Rect2(p+Vector2(-69,162),Vector2(471,483)),Rect2(cloth*162,54,157,161),tint)
+    var cloth_origin:=p-Vector2(105,0)
+    draw_texture_rect_region(LININGS,Rect2(cloth_origin,Vector2(384,156)),Rect2(jewel*128,0,128,52),tint.lerp(Color.WHITE,.33))
+    draw_texture_rect_region(LININGS,Rect2(cloth_origin+Vector2(0,156),Vector2(384,420)),Rect2(cloth*128,52,128,140),tint)
     if absf(angle)>.01:draw_set_transform(Vector2.ZERO)
     _glow(mid.x+5,mid.y-5,123.,Color(gleam,.183+ward*.26+cast*.39))
-    for i in range(8):
+    for i in range(4):
         var phase:=fposmod(cycle*(.39+.036*i)+i*1.284,1.)
         var dx:=sin(phase*4.5+i*1.73)*58.
         _rect(mid.x+dx,mid.y+34-131.*phase,2.+2.*(i%2),3,gleam*Color(1.,1.,1.,sin(phase*PI)*.87))
     if g.life.hand:
         var item:int=["water","oil","cedar"].find(g.life.hand.k)
-        var x:=snappedf((55. if not g.pad.enabled else 153.)+k*.64,3.)
-        var y:=snappedf((366. if item==2 else 398.)-h*.86+216.*reach+12.*pulse,3.)
+        var x:=snappedf((-80. if not g.pad.enabled else 1.)+k*.64,3.)
+        var y:=snappedf((346. if item==2 else 339.)-h*.86+216.*reach+12.*pulse,3.)
         if g.lamp:_glow(x+142.,y+138.,393.,Color(1.,.54,.19,.38))
-        draw_texture_rect_region(CARRY,Rect2(x,y,360,498),Rect2(item*120,0,120,166),tint)
+        draw_texture_rect_region(LININGS,Rect2(x,y,384,576),Rect2(cloth*128,(4+item)*192,128,192),tint)
     elif warm>.002:
-        var x:=roundf((60.+.53*k+cos(cycle*2.)*6.)*.5)*2.
-        var y:=roundf((368.-h+(1.-warm)*369.+pulse*52.+389.*smoothstep(0.,.61,reach))*.5)*2.
-        _glow(x+118,y+83,346.,Color(1.,.61,.22,.32))
-        draw_texture_rect(LAMP,Rect2(x,y,168,324),false)
-        _glow(x+118,y+83,227.,Color(1.,.65,.32,.27+.05*sin(cycle*.872)))
+        var x:=snappedf(-110.+.53*k+cos(cycle*2.)*6.+(78. if g.pad.enabled else 0.),3.)
+        var y:=roundf((318.-h+(1.-warm)*369.+pulse*52.+389.*smoothstep(0.,.61,reach))*.5)*2.
+        _glow(x+286,y+193,429.,Color(1.,.55,.21,.31))
+        draw_texture_rect_region(LININGS,Rect2(x,y,384,576),Rect2(cloth*128,576,128,192),tint.lerp(Color.WHITE,.82))
+        _glow(x+286,y+193,229.,Color(1.,.63,.26,.28+.073*sin(cycle*2.3)))
     if reach>.01 and (not g.life.hand or drinking):
         var hand_x:=snappedf(227.+reach*(229. if drinking else 245.),2.)
         var hand_y:=snappedf(789.-reach*(358. if drinking else 345.),2.)
         var tilt:=snappedf((.353 if drinking else -.173)*reach,.048)
         if drinking:_glow(hand_x,hand_y-30.,218.,Color(1.,.29,.1,.3*reach))
-        draw_set_transform(Vector2(hand_x,hand_y),tilt,Vector2.ONE*(2.47 if drinking else 2.))
-        _sleeve(Vector2(-101,-52),drinking,tint)
+        draw_set_transform(Vector2(hand_x,hand_y),tilt,Vector2.ONE*(2.85 if drinking else 2.22))
+        _sleeve(Vector2(-83,-62),drinking,tint)
         draw_set_transform(Vector2.ZERO)
     if ward>.5:
         var c:Color=CYAN if b.perfect<=0. else HONEY
-        var r:=113.+2.*sin(cycle*3.7)
-        for i in range(16):
-            var offset:=i*TAU/16.+cycle*.134
-            var q:=MID+Vector2.from_angle(offset)*r
-            _diamond(q.x,q.y,4.+2.*(i%2),Color(c,.91),false)
-            draw_arc(MID,r-8.,offset,offset+.34,5,Color(c,.72),2.)
-            draw_arc(MID,r+2.,offset+.056,offset+.286,5,Color(c,.41),2.)
+        # Split heraldic wings leave the centre of the reticle clear.
+        for side in [-1.,1.]:
+            for j in range(6):
+                var x:float=576.+side*(67.+j*11.)
+                var y:float=387.-j*18.+2.*sin(cycle*3.7+j)
+                var tint2:=Color(c,.79-.083*j)
+                _diamond(x,y,4.,tint2,false)
+                draw_line(Vector2(x,y),Vector2(x+side*(24.+j*4.),y-36.),tint2,2.)
         _glow(MID.x,MID.y,315.,Color(.11,.67,.78,.114))
     if b.resonance>0.:
-        var r:float=646.*(1.05-b.resonance/.76)
-        for i in range(3):draw_arc(MID,r+7.*i,0.,TAU,60,Color(CYAN,b.resonance*.92/(1.+i)),3.)
+        var spread:float=1.-b.resonance/.76
+        for i in range(24):
+            var ray:=Vector2.from_angle(i*2.41)
+            var d:=MID+ray*(112.+spread*(322.+float(i%5)*63.))
+            draw_line(d,d+ray*(37.+i%7*9.),Color(CYAN,b.resonance*.82),float(1+i%4))
 
 func _compass():
     if g.land.zone!=0 or g.place_time>.26:return

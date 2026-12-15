@@ -3,7 +3,7 @@
 import numpy as np
 import random
 from math import cos, pi, sin
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw
 from paint import pal
 from mesh import B, D, H, R, U, art, pick, rng, road_image, ss
 
@@ -180,22 +180,6 @@ def regalia():
     d.polygon([(47, 27), (47, 39), (44, 39)], "#cfffe8")
     d.point((49, 39), "#ffeb94")
     m.save(art / "sigil.png")
-    # Lift a second gauntlet with an amber light instead of a crystal.
-    s = Image.open(art / "staff.png").convert("RGBA")
-    l = Image.open(art / "lantern.png")
-    m = Image.new("RGBA", (84, 162))
-    d = ImageDraw.Draw(m)
-    d.line((25, 54, 26, 89), p[0], 8)
-    d.line((24, 53, 23, 89), p[3], 4)
-    d.line((23, 53, 22, 89), p[5])
-    d.rectangle((17, 53, 31, 64), p[1], p[0])
-    d.line((18, 61, 31, 61), p[4], 2)
-    d.rectangle((18, 67, 29, 72), p[2], p[0])
-    d.line((19, 69, 28, 69), p[4], 2)
-    m.alpha_composite(l, (4, 0))
-    m.alpha_composite(s.crop((0, 105, 79, 195)), (0, 74))
-    m = ImageOps.mirror(m)
-    m.save(art / "handlamp.png")
 
 
 def skyfire():
@@ -241,115 +225,6 @@ def skyfire():
     img.save(art / "storm.png")
 
 
-# The sleeve continues beyond the old crop, so the arm also reaches the edge when blocking.
-def guard():
-    a = Image.open(art / "staff.png")
-    m = Image.new("RGBA", (236, 322))
-    d = ImageDraw.Draw(m)
-    off = 35
-    random.seed(11)
-    p = pal(
-        "100d1b 181125 211831 31223d 3a2d49 473756 514568 6d5364 8d5934 c1873d e7aa62"
-    )
-    for y in range(164, 322):
-        w = y - 191
-        x1 = round(43 + w * 0.52)
-        x2 = round(93 + w * 0.78)
-        r = x2 - x1
-        if y < 178:
-            x2 = min(x2, 78)
-        for x in range(x1, x2):
-            u = x - x1
-            t = u / r
-            k = round(
-                (1 + 3.3 * sin(pi * t * 0.82))
-                * (0.78 + 0.18 * sin(t * 29 + 0.25 * cos(y * 0.074)))
-                + U(-0.66, 0.66)
-            )
-            if x >= x2 - 2 or x == x1:
-                k = 0
-            if x >= x2 - 6:
-                k = max(0, k - 2)
-            if abs(x - 73 - w * 0.73) < 3:
-                k = pick([8, 9, 4]) if (y % 10 in [1, 2, 3, 6, 7]) else 1
-            if 2 < abs(x - 73 - w * 0.73) < 4 and y % 11 < 6:
-                k = pick([8, 9, 10])
-            if y > 183 or x > 75:
-                d.point((x + off, y), p[min(10, max(0, k))])
-    for i in range(26):
-        y = R(182, 313)
-        x = R(45, 79) + round((y - 191) * 0.57)
-        d.line((x + off, y, x + off + 3, y + 4), pick(p[:4]))
-    for j in range(193, 321):
-        x = round(5.3 - (j - 193) * 0.221)
-        d.line((off + x - 5, j, off + x + 5, j), "#150d14")
-        d.line((off + x - 3, j, off + x + 2, j), "#30191d")
-        d.line((off + x, j, off + x + 1, j), "#412219")
-        d.point((off + x + 4, j), "#543021")
-    m.alpha_composite(a, (off, 0))
-    m.save(art / "sleeve.png")
-    # Amber grip behind the fist
-    hand = Image.open(art / "handlamp.png")
-    base = Image.new("RGBA", hand.size)
-    d = ImageDraw.Draw(base)
-    d.rectangle((53, 54, 64, 111), "#281419")
-    d.rectangle((54, 58, 60, 111), "#572626")
-    d.line((55, 64, 56, 96), "#cb8448")
-    base.alpha_composite(hand)
-    base.save(art / "handlamp.png")
-
-
-def grasp():
-    """Gloved forearm passing across the frame to lift a latch or take a draught."""
-    a = ImageOps.mirror(Image.open(art / "sleeve.png").convert("RGBA")).crop(
-        (74, 73, 236, 322)
-    )
-    d = ImageDraw.Draw(a)
-    clear = (0, 0, 0, 0)
-    d.polygon(
-        [
-            (0, 0),
-            (162, 0),
-            (162, 31),
-            (106, 32),
-            (108, 37),
-            (102, 35),
-            (98, 36),
-            (85, 41),
-            (0, 41),
-        ],
-        clear,
-    )
-    d.polygon(
-        [(107, 72), (112, 70), (162, 70), (162, 249), (87, 249), (91, 88), (105, 78)],
-        clear,
-    )
-    d.line([(94, 38), (99, 36), (104, 36), (109, 39)], "#291319", 2)
-    d.line([(99, 37), (103, 37), (108, 40)], "#aa5427")
-    d.line([(105, 72), (111, 70), (117, 69)], "#1f1017", 2)
-    a.save(art / "grasp.png")
-    # Amethyst glass, pale cork, the last glint of light through the red tincture.
-    vial = Image.new("RGBA", a.size)
-    d = ImageDraw.Draw(vial)
-    edge = "#190f22"
-    d.rounded_rectangle((94, 8, 111, 36), 3, "#785662", edge, 2)
-    d.rectangle((92, 6, 112, 11), "#c48248", edge, 2)
-    d.line((95, 8, 107, 8), "#ffd082")
-    d.rectangle((94, 13, 111, 19), "#8b4534", edge)
-    d.line((96, 15, 109, 15), "#eda859", 2)
-    d.rounded_rectangle((79, 21, 128, 69), 19, "#352337", edge, 3)
-    d.ellipse((83, 25, 123, 63), "#755175")
-    d.pieslice((83, 18, 125, 60), -3, 187, "#ae233e")
-    d.ellipse((83, 35, 125, 43), "#f36b5f")
-    d.arc((84, 23, 123, 64), 182, 266, "#dfa1a3", 2)
-    d.ellipse((89, 29, 96, 33), "#ffeed7")
-    d.ellipse((86, 34, 88, 37), "#ffb999")
-    d.arc((88, 22, 127, 63), 291, 360, "#c3795d", 2)
-    d.line((99, 20, 104, 20), "#c89692")
-    vial.alpha_composite(a)
-    vial.save(art / "draught.png")
-
-
 def adaptive_icon():
     # Android crops adaptive icons to several different masks. Leave an 84 px gutter.
     cache = art.parent / "icons"
@@ -377,6 +252,4 @@ if __name__ == "__main__":
     chart()
     regalia()
     skyfire()
-    guard()
-    grasp()
     adaptive_icon()
