@@ -117,6 +117,26 @@ void vertex(){
         VERTEX.y*=.379+.62*sin(3.14*t);
         VERTEX.xz+=vec2(.71,-.46)*t*UV.y;
     }
+    if(mode==28 && meta.y!=.0){
+        float breeze=seed(floor(anchor.xz*6.));
+        if(meta.y<.0){
+            float billow=sin(2.41*cycle.x+anchor.z*.43+VERTEX.x*1.72+VERTEX.z*2.53);
+            vec3 wind=vec3(.117,-.024,.056)*billow+vec3(.081,.0,.027);
+            VERTEX-=meta.y*wind;
+        }else{
+            // A flue emits at the pot, not on the ground. The last
+            // flakes of smoke pinch away before the cycle wraps.
+            float u=fract(meta.y+cycle.x*.142+breeze);
+            float pulse=smoothstep(.674,.96,u);
+            float strength=(1.-pulse)*(.271+.921*u+.109*sin(u*41.+breeze));
+            vec3 wind=vec3(3.768*u*u,6.41*u,-1.037*u*u);
+            wind.x+=sin(cycle.x*.754+13.*u+breeze*2.)*u*.836;
+            wind.z+=cos(cycle.x*.531+11.*u+breeze*2.)*u*.81;
+            VERTEX=root+(VERTEX-root)*strength+wind*MODEL_MATRIX[1].y;
+            p=VERTEX;
+            center=u;
+        }
+    }
     if(mode==22){
         float variety=floor(INSTANCE_CUSTOM.r*64.+.49);
         spread=seed(floor(anchor.xz*9.));
@@ -130,9 +150,12 @@ void vertex(){
         if(meta.y>5.5)tips=1.-smoothstep(22.+spread*4.,33.+spread*7.8,range);
         // A separate, seeded taper for the low arching fringe. No
         // surviving vein changes either its topology or its pigment.
-        if(UV.x>1.51){
+        if(UV.x>3.51){
+            UV.x-=4.;
+            tips*=1.-smoothstep(12.37+spread*2.1,17.9+spread*3.37,range);
+        }else if(UV.x>1.51){
             UV.x-=2.;
-            tips*=1.-smoothstep(7.+spread*2.,11.62+spread*3.71,range);
+            tips*=1.-smoothstep(6.7+spread*1.72,10.24+spread*2.99,range);
         }
         p=root;
         if(tips>0.){
@@ -395,6 +418,8 @@ void fragment(){
             stones=mix(stones,slate,.39+.33*bog+.38*dusk);
             stones=mix(stones,vec3(.718,.821,.946),snow*smoothstep(.392,.716,stroke));
             float gravel=smoothstep(.583,.917,center+stroke*.421-.274*mark.g);
+            float moss=(1.-smoothstep(.347,.622,stroke+.33*broad.r))*(1.-smoothstep(.79,.97,center));
+            stones=mix(stones,vec3(.186,.367,.136)*(.81+.726*mark.g),.72*moss*(1.-snow));
             turf=mix(turf,stones,gravel*(.739+.188*step(.36,broad.r)));
         }
         base.rgb=mix(turf,cliff,crest);
@@ -654,6 +679,10 @@ void fragment(){
         // UV/UV2 contain face ink, not a reference to a view-dependent atlas.
         base.rgb=vec3(UV,meta.x);
         lightness=1.05;
+        if(mode==28 && meta.y>.0){
+            base.rgb=mix(base.rgb*.66,vec3(.82,.802,.741),center);
+            lightness=.914+.188*center;
+        }
         if(mode==6)lightness=spread<.38?.865:1.061;
         if(mode==5||mode==12){emit=1.;}
         if(mode==11){base.rgb+=vec3(.056,.168,.16);emit=.98;}

@@ -450,6 +450,13 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
             var road:=lane
             var core:=.0
             if town:
+                # A broad laid street with broken grassy edges, not a
+                # stone rectangle that stops at the edge of every house.
+                if s.kind==0 and s.layout!=5:
+                    var tongue:=absf(dx+1.071*sin(dz*.471+.617*s.style))
+                    var offset:=absf(dz)+2.16*sin(dx*.411+.93*s.layout)
+                    var forecourt:=.49*distance+.51*maxf(tongue*3.19,offset)
+                    distance=maxf(distance,forecourt+2.163*r)
                 if not (s.kind==0 and s.layout==5):road=maxf(lane,(.69 if urban else .36)*(1.-smoothstep(.39*pad,pad*.996,distance)))
                 if urban:
                     core=1.-smoothstep(pad*.51,pad+.21,distance)

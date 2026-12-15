@@ -5,6 +5,7 @@ extends RefCounted
 const Byways=preload("res://code/byways.gd")
 const Crypt=preload("res://code/catacombs.gd")
 const Housing=preload("res://code/tenements.gd")
+const Yard=preload("res://code/doorstep.gd")
 const Wrights=preload("res://code/wrights.gd")
 const Chart=preload("res://code/strata.gd")
 const WOMEN:=["Лея","Руна","Эрса","Айлин","Эльва","Ясна","Севера","Лада","Сибилла","Веста","Нива","Оса","Сольвейг","Тала","Злата","Марена"]
@@ -134,6 +135,7 @@ func pack(x:float,z:float,scale:=1.,turn:=.0,model:="cask",y:=.0):
 func finish() -> Dictionary:
     if not inside:
         Housing.entrances(self)
+        if s.hold or s.kind in [0,9,11,12,15,16]:Yard.new(self).dress()
         Byways.bearing(self)
         Crypt.surface(self)
         Byways.outskirts(self)

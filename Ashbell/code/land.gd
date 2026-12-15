@@ -521,6 +521,7 @@ var last_lens:=-1.
 var blades:=[]
 var tuft:ArrayMesh
 var stems:ArrayMesh
+var tips:ArrayMesh
 var patches:=[]
 var sward_count:=0
 # The same indexed tuft grows on both sides of the frontier. Each shoot has
@@ -550,7 +551,7 @@ func rye(count_blades:=19) -> ArrayMesh:
             var h:=length*(u*(1.13-.13*u) if upright else u*(1.739-.84*u))
             var stem:=p+lean*reach*u*u+outward*.047*u
             var edge:=n.rotated(Vector3.UP,.918*u)*wide*(1.07-.93*u*u)
-            var v:=.126+light+u*.827+(2. if i>=9 else .0)
+            var v:=.126+light+u*.827+(2. if i>=9 else (4. if i>=5 else .0))
             for half in [-1,1]:
                 points.append(stem+edge*half+Vector3.UP*h)
                 ink.append(Vector2(v+.048*half,h))
@@ -564,13 +565,14 @@ func rye(count_blades:=19) -> ArrayMesh:
     arrays[Mesh.ARRAY_INDEX]=weave
     var mesh:=ArrayMesh.new()
     mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+    mesh.set_meta("faces",weave.size()/3)
     return mesh
 
 func _sow():
     var file:=FileAccess.get_file_as_bytes('res://world/sward.dat')
     var bytes:=file.slice(4).decompress(file.decode_u32(0),FileAccess.COMPRESSION_ZSTD)
     assert(bytes.slice(0,4).get_string_from_ascii()=='SOD1')
-    tuft=rye();stems=rye(9)
+    tuft=rye();stems=rye(9);tips=rye(5)
     var offset:=4
     while offset<bytes.size():
         var count:=bytes.decode_u32(offset)
@@ -662,21 +664,25 @@ func _field_cull(eye:Vector3,gaze:Vector3,fov:float,scale_factor:float):
         high.visible_instance_count=n
         low.visible_instance_count=m
 
-# The short outer leaves have *already* tapered into the soil in
-# world.gdshader before they leave the index buffer. 13 m bounds an
-# 18 m patch even at a corner. Include the full motion guard as well.
+# Closest horizontal root in this square, plus the full 1.45 m motion
+# guard. Discard a tier only *after* all its blades have tapered to the
+# ground in world.gdshader. The remaining blades share exactly the same
+# indices, colour and orientation on either side of a tier change.
 func _pasture(eye:Vector2,scale_factor:float):
-    var near:=14.53+15.33/scale_factor
+    var half_span:=Vector2.ONE*(8. if frontier else 9.)
+    var bands:=[tuft,stems,tips]
+    var near:=13.26/scale_factor+1.52
+    var middle:=21.3/scale_factor+1.52
     for row in patches:
-        var d2:=eye.distance_squared_to(row[0])
-        var active:=14.53+(.0 if not frontier else .74)+(40. if row[3] else 33.)/scale_factor
-        var tier:=2 if d2>active*active else (0 if d2<=near*near else 1)
+        var d2:=((eye-Vector2(row[0])).abs()-half_span).max(Vector2.ZERO).length_squared()
+        var active:float=(40.83 if row[3] else 33.03)/scale_factor+1.52
+        var tier:=3 if d2>active*active else (2 if d2>middle*middle else (1 if d2>near*near else 0))
         if tier==row[2]:continue
         var batch:MultiMesh=row[1]
-        if tier==2:batch.visible_instance_count=0
+        if tier==3:batch.visible_instance_count=0
         else:
-            batch.mesh=tuft if tier==0 else stems
-            if row[2]==2 or row[2]==-1:batch.visible_instance_count=row[4]
+            batch.mesh=bands[tier]
+            if row[2] in [-1,3]:batch.visible_instance_count=row[4]
         row[2]=tier
 
 func _tree_cull():

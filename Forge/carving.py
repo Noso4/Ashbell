@@ -661,6 +661,8 @@ def create_library():
                 distance_model(key, far)
     from arboretum import veterans
     veterans()
+    import doorstep
+    doorstep.make()
 
 
 def place(zone, key, x, h, z, size, angle=0, palette=0):

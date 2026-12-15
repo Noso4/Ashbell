@@ -61,7 +61,7 @@ func create(book,word:String):
     for key in book.carvings:
         var src:Dictionary=book.carvings[key]
         carvings[key]={"mesh":src.mesh,"kind":src.kind,"reach":src.reach,"material":material(src.kind)}
-    tuft=rye();stems=rye(9)
+    tuft=rye();stems=rye(9);tips=rye(5)
     for j in range(48):
         for i in range(48):
             var k:=j*49+i
@@ -168,6 +168,7 @@ func _root(lot:Dictionary):
         var obj:=MultiMeshInstance3D.new()
         obj.multimesh=patch;obj.material_override=material(shape_data.kind,0,Vector4.ZERO,lot.area!=0)
         obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        if key=="woodsmoke":obj.extra_cull_margin=8.
         if not lot.area:obj.visibility_range_end=shape_data.reach+13.
         parent.add_child(obj)
     for p:Vector3 in lot.spins:
@@ -313,6 +314,11 @@ func _woods(lot:Dictionary):
         var basis:=Basis(Vector3.UP,row[4]).scaled(Vector3.ONE*row[2])
         lot.grove.append([FOREST[row[0]],Transform3D(basis,row[1]),Color(row[3]/16.,.54,0.,1.),row[2]])
         _dapple(field,Vector2(row[1].x,row[1].z),row[2])
+    if site.kind==0 or site.hold:
+        for key in ["applepale","kale","pippins","rowanward","well","trestle","rick","torchpost"]:
+            for tr:Transform3D in lot.parts.get(key,[]):
+                var feet:=Vector2(tr.origin.x,tr.origin.z)
+                _dapple(field,feet,.192 if key in ["pippins","torchpost","kale"] else .384)
     Copse.new().plant(self,lot)
     var drifts:=PackedVector2Array()
     for j in range(278):

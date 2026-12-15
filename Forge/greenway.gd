@@ -213,13 +213,13 @@ func groves():
         var indices:=0;var close:=0;var ok:=true
         for row in w.patches:
             var batch:MultiMesh=row[1]
-            if row[2]==2:continue
+            if row[2]==3:continue
             if row[2]==0:close+=1
-            if batch.mesh!=(w.tuft if row[2]==0 else w.stems):ok=false
-            indices+=row[4]*(88 if row[2]==0 else 42)
+            if batch.mesh!=[w.tuft,w.stems,w.tips][row[2]]:ok=false
+            indices+=row[4]*batch.mesh.get_meta('faces')
         cost.append(indices if close and ok else -1)
     print('Grass upper bound, no frustum: ',cost)
-    expect(cost[2]==cost[0] and cost[1]>0 and cost[1]<.73*cost[0] and cost[0]<1536000,'trim far roots and restore the fine tips')
+    expect(cost[2]==cost[0] and cost[1]>0 and cost[1]<.73*cost[0] and cost[0]<780000,'trim far roots and restore the fine tips')
 
 # Build in two orders and at both ends of a cell edge. The road, the
 # lip of the spray and entries to each lease have right of way over trees.

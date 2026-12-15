@@ -4,6 +4,8 @@ extends RefCounted
 ## coordinates. A stream crossing or a turn must not re-roll the group.
 const IDLE:="fallow"
 const FLOCK:="ewe"
+const HEN:="redhen"
+const BROOD:="poult"
 const POND:="mallard"
 const WING:="swift"
 var packs:Dictionary={}
@@ -12,6 +14,9 @@ var last:=.0
 static func _room(w,kind:String,p:Vector2) -> bool:
     var height:float=w.ground(p)
     if kind==POND:return height<-.146 and w.valid(p,.22,true,.0)
+    if kind in [HEN,BROOD]:
+        if height<.471 or height-w._base_ground(p)>.086 or w.mouth(p,.311):return false
+        return w.valid(p,.317,true,height)
     if height<.37 or not w.valid(p,.476,true,height):return false
     if kind==FLOCK:return w.tone_at(p).r<.731
     return w.tone_at(p).r<.49
@@ -26,6 +31,11 @@ static func _glade(w,r:RandomNumberGenerator,at:Vector2,kind:String,near:Vector2
 
 static func _add(w,pack:Array,dice:RandomNumberGenerator,kind:String,root:Vector2,pt:Vector2,size:float,order:int):
     var m=w.model(kind+"0",Vector3.ZERO,size,0)
+    if kind in [HEN,BROOD,FLOCK,IDLE]:
+        var shadow:MeshInstance3D=w.shadow_marker(Vector3.ZERO,1.,0)
+        shadow.reparent(m,false)
+        shadow.position=Vector3.UP*.027
+        shadow.scale=Vector3(.786,1.,1.071) if kind in [HEN,BROOD] else Vector3(1.14,1.,1.934)
     m.hide() # do not gather unposed animals at the origin on a room restart
     var phase:=dice.randf_range(.0,TAU)
     pack.append({"kind":kind,"p":pt,"home":root,"node":m,"order":order,"phase":phase,"v":Vector2.from_angle(phase),"flee":.0,"step":.0,"pause":.0,"frame":-1})
@@ -76,6 +86,32 @@ func _populate(w,tile:Vector2i,at:Vector2,dice:RandomNumberGenerator,open:bool):
             _add(w,pack,dice,WING,air,air,dice.randf_range(.86,1.28),i)
             pack.back().altitude=(11.8 if tow else 22.14)+maxf(.0,w.ground(at+air))+i*1.3
 
+    if w.frontier:_yard(w,tile,at,pack)
+
+# A mother and her brood peck in an open yard. The nest is in the
+# *rotated* world plan. Lambs, deer and swimmers have independent rolls.
+static func _yard(w,tile:Vector2i,at:Vector2,pack:Array):
+    var site:Dictionary=w.chunks[tile].site
+    if site.hold not in [1,2,3,4] and site.kind not in [0,9,11,12,15]:return
+    var rng:RandomNumberGenerator=w.chart.random(tile,137022)
+    if tile!=Vector2i.ZERO and rng.randf()<.287:return
+    var fold:=Vector2.INF
+    var number:=0
+    var cap:=rng.randi_range(3,5)
+    for i in range(42):
+        var pos:=Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(.61,2.89)
+        if fold.is_finite():pos+=fold
+        elif tile==Vector2i.ZERO and i<18:pos+=Vector2(-1.031,10.977)
+        else:pos+=Vector2(site.p)
+        if not _room(w,HEN,pos+at):continue
+        if absf(w.ground(pos+at)-site.h)>.371:continue
+        if pack.any(func(a):return pos.distance_squared_to(a.p)<.641):continue
+        if not fold.is_finite():fold=pos
+        var chick:=number>0 and number<4
+        _add(w,pack,rng,BROOD if chick else HEN,fold,pos,rng.randf_range(.38,.531) if chick else rng.randf_range(.841,1.074),number)
+        number+=1
+        if number==cap:return
+
 func habitat(w):
     var centre:Vector2i=w.origin if w.frontier else Vector2i.ZERO
     var extent:=1 if w.frontier else 2
@@ -102,12 +138,14 @@ static func _step(w,a:Dictionary,at:Vector2,eye:Vector2,t:float,dt:float,neighbo
     var gap:=threat.length_squared()
     var beat:float=t+a.phase*13.1
     var ewe:bool=a.kind==FLOCK
-    var distance:=23. if swimmer else (6.34 if ewe else 56.)
+    var bird:bool=a.kind in [HEN,BROOD]
+    var distance:=23. if swimmer else (10.81 if bird else (6.34 if ewe else 56.))
     if gap<distance:a.flee=1.76 if swimmer else 1.58
     a.flee=maxf(.0,a.flee-dt);a.pause=maxf(.0,a.pause-dt)
     var alert:bool=a.flee>.01
     var pace:=0.
     if swimmer:pace=1.69 if alert else .283
+    elif bird:pace=2.674 if alert else (.743 if fmod(beat,4.64)<1.419 else .0)
     elif ewe:pace=2.69 if alert else (.493 if fmod(beat,10.64)<3.76 else .0)
     elif alert:pace=5.49
     elif fmod(beat,15.28)<2.41:pace=.746
@@ -118,6 +156,16 @@ static func _step(w,a:Dictionary,at:Vector2,eye:Vector2,t:float,dt:float,neighbo
     if home.length_squared()>57.6:wish=home.normalized()
     if alert and home.length_squared()<366.:wish=threat.normalized()
     if ewe and home.length_squared()>10.83:wish=home.normalized()
+    if bird:
+        if a.kind==BROOD and not alert:
+            for other in neighbours:
+                if other.kind!=HEN:continue
+                var to_hen:Vector2=other.p-a.p
+                if to_hen.length_squared()>2.97:
+                    wish=to_hen.normalized()
+                    if not a.pause:speed=1.183
+                break
+        if home.length_squared()>18.:wish=home.normalized()
     if speed>.01 and dt>.0:
         velocity=velocity.rotated(clampf(velocity.angle_to(wish),-dt*6.,dt*6.))
         var motion:=dt*speed
@@ -126,18 +174,22 @@ static func _step(w,a:Dictionary,at:Vector2,eye:Vector2,t:float,dt:float,neighbo
             var path:=velocity.rotated(turn)
             var next:Vector2=a.p+path*motion
             if maxf(absf(next.x),absf(next.y))>45.7:continue
-            if ewe:
+            if ewe or bird:
                 if next.distance_squared_to(a.home)>27.:continue
                 var clear:=true
                 for other in neighbours:
-                    if is_same(other,a) or other.kind!=FLOCK:continue
-                    if next.distance_squared_to(other.p)<1.66:clear=false;break
+                    if is_same(other,a) or other.kind in [POND,WING]:continue
+                    var gap2:=1.66 if ewe or other.kind==FLOCK else (.278 if other.kind==HEN or a.kind==HEN else .132)
+                    if next.distance_squared_to(other.p)<gap2:clear=false;break
                 if not clear:continue
-            if not _room(w,a.kind,at+next) or not _room(w,a.kind,at+next+path*(.35 if swimmer else .86)):continue
+            if not _room(w,a.kind,at+next) or not _room(w,a.kind,at+next+path*(.35 if swimmer or bird else .86)):continue
             if not swimmer and absf(w.ground(at+next)-w.ground(at+a.p))>.413:continue
             a.step+=motion;a.p=next;a.v=path;moved=true;break
         if not moved:a.pause=.371
     if swimmer:return 2 if not alert and fmod(beat,9.26)<1.31 else mini(a.order,1)
+    if bird:
+        if speed>.01 and not a.pause:return 2+int(a.step*8.23)%4
+        return 0 if not alert and fmod(beat*2.731,3.54)<1.31 else 1
     if speed>.01 and not a.pause:return 2+int(a.step*3.21)%6
     if ewe:return 1 if alert or gap<15.9 or sin(beat*.97)>.72 else 0
     return 1 if alert or gap<206. or sin(beat*1.139)>.531 else 0
@@ -166,7 +218,7 @@ func tick(w,t:float):
                 m.rotation.z=cos(turn)*.41
                 pose=[0,1,2,1,0,1,2,1,1,1][int((t+a.phase)*13.)%10]
             else:
-                m.visible=eye.distance_squared_to(at+a.p)<(56.*56. if a.kind==POND else 79.*79.)
+                m.visible=eye.distance_squared_to(at+a.p)<(44.*44. if a.kind in [HEN,BROOD] else (56.*56. if a.kind==POND else 79.*79.))
                 if not m.visible:continue
                 pose=_step(w,a,at,eye,t,dt,packs[c])
                 h=.013*sin(t*3.88+a.phase) if a.kind==POND else w.ground(at+a.p)
