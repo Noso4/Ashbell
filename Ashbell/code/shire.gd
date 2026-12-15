@@ -65,6 +65,7 @@ func holding_fields(book,c:Vector2i) -> Array:
     var site:Dictionary=book.site(c)
     var extra:int=site.hold
     var pioneer:=c==Vector2i.ZERO
+    var profile:int=(book.key>>16)&3
     var crops:bool=extra in [2,3,4] or site.kind in [0,9,11,15,16]
     var mild:bool=site.bio in [0,1,6,7,8,9]
     if crops or (mild and site.kind in [2,5,12,17]):
@@ -86,6 +87,16 @@ func holding_fields(book,c:Vector2i) -> Array:
             if pioneer and k<2:
                 centre=Vector2((1. if k%2 else -1.)*r.randf_range(21.,29.),-43.)
                 depth=r.randf_range(22.,30.)
+                if profile==0:
+                    side=side.rotated(.61 if k else -.46)
+                    depth*=.73
+                    centre.x*=1.37
+                if profile==2:
+                    side=side.rotated(-1.126)
+                    centre.y+=7.63 if k else -2.774
+                if profile==3:
+                    centre.x*=1.62 if k else .817
+                    depth*=1.17 if k else .789
             var span:=r.randf_range(7.6,14.2)
             var n:=r.randi_range(3,5)
             var seed:int=(r.randi()+site.county.crop)%8
@@ -93,6 +104,7 @@ func holding_fields(book,c:Vector2i) -> Array:
             for j in range(n):
                 var grade:float=FURROW[(j+seed)%8]
                 if pioneer and k<2:grade=FURROW[(j+seed)%6]
+                if pioneer and profile!=1 and (seed+j)%5==0:grade=.0
                 runs.append(Vector3(depth*r.randf_range(.68,1.03),depth*r.randf_range(.59,1.08),grade))
             plots.append({"centre":centre,"side":side.orthogonal(),"ahead":side,"width":span,"extent":span*n*.5,"bow":r.randf_range(-4.4,4.4),"rows":runs,"limit":depth*1.09,"home":site.p,"gap":site.pad+1.42})
     if _plans.size()>196:_plans.clear()

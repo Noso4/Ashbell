@@ -324,6 +324,7 @@ func _knots(s:Dictionary) -> Array:
             var b:=field(x,z,10,2973)
             var rain:=field(x,z,3,1235)
             var d:=noise(x,z,1592)
+            y=relief.shoulder(self,x,z,y,f,b,rain)
             var crown:=clampf(.43*f+.411*b+.168*d,.0,1.)
             var shade:=climate+Vector2(f-.5,b-.5)*.096
             soil[j*13+i]=Vector3(y,shade.x,shade.y)
@@ -383,21 +384,26 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
     var main:bool=c==Vector2i.UP
     for j in range(side):
         var z:float=j*step-HALF
-        var iz:=mini(11,j*step/8)
+        # At +48 take the next knot directly. Float32 lerp(a,b,1)
+        # can differ by a bit from b, enough to split a bowed crop at
+        # the shared boundary even when both heights match exactly.
+        var iz:=j*step/8
+        var south:=13 if iz<12 else 0
         var fz:=float(j*step)/8.-iz
         for i in range(side):
             var n:=j*side+i
             var x:float=i*step-HALF
             var p:=Vector2(x,z)
-            var ix:=mini(11,i*step/8)
+            var ix:=i*step/8
+            var east:=1 if ix<12 else 0
             var fx:=float(i*step)/8.-ix
             var k:=iz*13+ix
-            var v:=lattice[k].lerp(lattice[k+1],fx).lerp(lattice[k+13].lerp(lattice[k+14],fx),fz)
-            var seedbed:=forest[k].lerp(forest[k+1],fx).lerp(forest[k+13].lerp(forest[k+14],fx),fz)
+            var v:=lattice[k].lerp(lattice[k+east],fx).lerp(lattice[k+south].lerp(lattice[k+south+east],fx),fz)
+            var seedbed:=forest[k].lerp(forest[k+east],fx).lerp(forest[k+south].lerp(forest[k+south+east],fx),fz)
             var r:=noise(c.x*48+i*step/2-24,c.y*48+j*step/2-24,92)-.5
             # A broken face follows the strata. Do not add loose noise to
             # a walking surface or corrugate fields and beaches.
-            var incline:=lerpf(lerpf(talus[k],talus[k+1],fx),lerpf(talus[k+13],talus[k+14],fx),fz)
+            var incline:=lerpf(lerpf(talus[k],talus[k+east],fx),lerpf(talus[k+south],talus[k+south+east],fx),fz)
             var natural:=v.x+r*.096
             natural+=(r*1.43+.29*sin(v.x*1.783))*incline*smoothstep(.0,2.8,v.x)
             var bed:=natural

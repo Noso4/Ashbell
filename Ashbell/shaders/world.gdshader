@@ -128,6 +128,12 @@ void vertex(){
         float range=distance(root,CAMERA_POSITION_WORLD)*tier_scale;
         float tips=1.-smoothstep(15.+spread*4.,24.+spread*9.,range);
         if(meta.y>5.5)tips=1.-smoothstep(22.+spread*4.,33.+spread*7.8,range);
+        // A separate, seeded taper for the low arching fringe. No
+        // surviving vein changes either its topology or its pigment.
+        if(UV.x>1.51){
+            UV.x-=2.;
+            tips*=1.-smoothstep(7.+spread*2.,11.62+spread*3.71,range);
+        }
         p=root;
         if(tips>0.){
             // Custom BA contains both the x and z local derivatives.
@@ -360,10 +366,10 @@ void fragment(){
         if(world.y<.47+.473*mark.g)turf=mix(vec3(.184,.282,.266),vec3(.669,.548,.391),step(.475,stroke));
         float road=UV.x+.579*stroke+.081*speckle;
         if(road>.784 && slope>.591){
-            vec3 pack=mix(vec3(.751,.557,.351),vec3(.576,.639,.722),snow);
+            vec3 pack=mix(vec3(.676,.526,.346),vec3(.576,.639,.722),snow);
             pack=mix(pack,vec3(.891,.736,.504),salt);
             if(road<.942)pack=mix(pack,turf,.67);
-            if(mark.b>.73)pack*=1.29;
+            if(mark.b>.73)pack*=1.17;
             if(pool.g<.21)pack*=.75;
             // At carriage width two broken ruts follow the signed road
             // coordinate through bends. A pack trail has only one groove.
@@ -804,7 +810,7 @@ void fragment(){
         float blue=1.-smoothstep(.118,.551,L);
         float noon=(1.-night)*(1.-gloom)*(1.-.81*emit);
         bool growing=mode==22||mode==6||mode==24||(mode==16&&meta.x>.5);
-        float chroma=growing?1.128:((mode==3||mode==26)?1.17:.937);
+        float chroma=growing?1.061:((mode==3||mode==26)?1.17:.937);
         vec3 dry=mix(vec3(L),color,chroma);
         dry*=mix(vec3(1.021,1.,.958),vec3(.879,.958,1.04),blue);
         dry+=vec3(.008,.022,.038)*blue;
@@ -878,10 +884,10 @@ void fragment(){
     }
     color=min(color,vec3(.831))+.185*(1.-exp(-max(color-.831,vec3(0.))*5.37));
     if(room<.5 && domain.z>.5 && dist>134. && range_eye.z>11.){
-        float ridge=smoothstep(11.,37.,range_eye.z)*(1.-smoothstep(.011,.104,d.y));
+        float ridge=low_mask(d.y);
         // Break long low-detail banks into their own silhouettes before
         // reaching the edge of the loaded valley, including from above.
-        float far_ink=smoothstep(134.,241.,dist);
+        float far_ink=smoothstep(163.,253.,dist);
         color=mix(color,low_ranges(d,night,shine.w,weather.w,gloom),ridge*far_ink);
     }
     if(mode==23)color=floor(42.*base.rgb+.5)/42.;

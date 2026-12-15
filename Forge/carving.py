@@ -659,6 +659,8 @@ def create_library():
         if models[key].mode == 16:
             for far in (True, False):
                 distance_model(key, far)
+    from arboretum import veterans
+    veterans()
 
 
 def place(zone, key, x, h, z, size, angle=0, palette=0):

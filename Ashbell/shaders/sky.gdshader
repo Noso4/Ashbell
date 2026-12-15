@@ -11,6 +11,7 @@ uniform float sunset;
 uniform vec4 weather;
 #include "foothills.gdshaderinc"
 uniform vec2 parallax;
+uniform vec3 march;
 
 float noise2(vec2 p){
     vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -26,7 +27,7 @@ void sky(){
     float night=cycle.y;
     float drift=floor(1536.*sin(floor(cycle.x)*.009)*.018)/1536.;
     float veil=smoothstep(.07,.87,cycle.z);
-    vec2 p=vec2(u+.5,(256.-v*244.46)/304.);
+    vec2 p=vec2(u+.5+march.x,(256.-v*244.46)/304.);
     float crown=smoothstep(.69,1.012,v);
     vec2 disc_uv=ray.xz/(1.+max(ray.y,0.));
     vec2 cup=vec2(.5)+disc_uv*.931;
@@ -37,9 +38,15 @@ void sky(){
     float distant=texture(ridges,vec2(u+.49*slide,.5)).r/1.84-.034;
     float mid=texture(ridges,vec2(u+.74*slide,.5)).g/1.84;
     float near_line=(texture(ridges,vec2(u+1.22*slide,.5)).a-.24)/1.84;
+    float descent=max(.0,range_eye.z-7.);
+    distant-=.00036*descent;
+    mid-=.00073*descent;
+    line.b-=.00142*descent;
+    near_line-=.00208*descent;
     float c=texture(heavens,vec2(fract(p.x+drift),p.y)).r;
     float silk=texture(heavens,vec2(fract(p.x-drift*1.75),p.y)).b;
     c=mix(c,high_cloud.r*.855,crown);
+    c=clamp(c+(march.z-.55)*.237*step(.00001,march.x)*(1.-crown),.0,1.);
     silk=mix(silk,.656*wisp,crown);
     float roof=ceil(smoothstep(-.13,1.01,v)*12.)/12.;
     // Luminous air at the skyline; colder and more saturated towards the
@@ -51,6 +58,11 @@ void sky(){
     noon=mix(noon,vec3(1.,.879,.623),fringe*.844);
     noon=mix(noon,vec3(.955,.521,.34),sunset*step(.31,c)*(1.-step(.67,c))*.763);
     day=mix(day,vec3(1.,.569,.193)*(1.217-roof*.813)+vec3(.023,.058,.152),sunset);
+    if(march.x>.0){
+        vec3 tone=march.y<.5?vec3(.213,.68,.721):(march.y<1.5?vec3(.346,.61,.86):(march.y<2.5?vec3(.483,.437,.716):vec3(.943,.627,.37)));
+        day=mix(day,tone,.262*(1.-sunset));
+        noon=mix(noon,tone,.217*(1.-sunset)*(1.-fringe));
+    }
     vec3 indigo=mix(vec3(.309,.275,.609),vec3(.119,.169,.39),smoothstep(.015,.44,roof));
     indigo=mix(indigo,vec3(.027,.026,.118),smoothstep(.24,.985,roof));
     vec3 nights=mix(vec3(.072,.054,.19),vec3(.246,.242,.531),floor(smoothstep(.14,.919,c)*5.+.28)*.2);
@@ -107,21 +119,25 @@ void sky(){
         float warm=smoothstep(.63,1.,max(.0,1.-.813*r))*(1.-night);
         if(v<distant){
             float cut=distant-v;
-            float ledge=(.36-v)*.082+.008*broken;
+            vec2 ore=texture(zenith,vec2(fract(u0*12.+v*.41),fract(.89-v*3.31))).rg;
+            float crevice=.48*ore.r+.52*ore.g;
+            float ledge=(.36-v)*.082+.018*broken+.009*(crevice-.51);
             float l=texture(ridges,vec2(u0+ledge-.004,.5)).r;
             float h=texture(ridges,vec2(u0+ledge+.004,.5)).r;
-            float glint=smoothstep(-.048,.063,h-l+broken*.086);
+            float glint=smoothstep(-.061,.079,h-l+broken*.116+.081*(crevice-.466));
             float cornice=smoothstep(.239,.363,v+.066*glint+.042*broken);
-            float snow=cornice*step(.19,(1.-smoothstep(.03,.152,cut))*glint+broken*.114);
-            color=mix(shoulder,cold,.312+.592*glint);
+            float snow=cornice*step(.234,(1.-smoothstep(.02,.122,cut))*glint+broken*.318);
+            float talus=.139*step(.47,crevice)+.127*step(.619,ore.r);
+            color=mix(shoulder,cold,.114+.705*glint+talus);
+            if(h-l<-.051)color=mix(color,wood,.16+.291*step(.39,crevice));
             color=mix(color,mix(vec3(.93,.912,.769),firelight,sunset*.648),snow*(1.-night));
             color=mix(color,cold,.219*smoothstep(.0,.087,cut));
             color+=vec3(.184,.068,.012)*warm;
         }
         if(v<mid){
             float spur_line=texture(ridges,vec2(u+slide*.74+.012-v*.084,.5)).g/1.84;
-            float notch=step(v+.043*broken,spur_line-.028);
-            color=mix(shoulder,cold,.202*smoothstep(.024,.124,mid-v)+.133*notch);
+            float notch=step(v+.063*broken,spur_line-.028-.00073*descent);
+            color=mix(shoulder,cold,.172*smoothstep(.024,.124,mid-v)+.284*notch);
             color+=vec3(.142,.081,.019)*warm;
         }
         if(v<line.b){
@@ -149,7 +165,7 @@ void sky(){
     wet*=mix(vec3(1.),vec3(.25,.29,.44),night);
     color=mix(color,wet,weather.w*(.61+.29*rain_cloud));
     color=mix(color,eclipse,veil);
-    float look=smoothstep(11.,37.,range_eye.z)*(1.-smoothstep(.011,.104,v));
+    float look=low_mask(ray.y);
     if(look>.0)color=mix(color,low_ranges(ray,night,sunset,weather.w,veil),look);
     if(cycle.w>.5)color=vec3(.024,.016,.057);
     COLOR=color;

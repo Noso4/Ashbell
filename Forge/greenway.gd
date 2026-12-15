@@ -1,5 +1,5 @@
 extends SceneTree
-## Survey 8: the cadastral number is not the physical address. Stress both
+## Surveys 8–9: the cadastral number is not the physical address. Stress both
 ## signs, cycles in the footpaths, home ownership, ajar saves and the live
 ## controller during a pursuit. All files stay in memory.
 const Chart=preload('res://code/strata.gd')
@@ -175,6 +175,7 @@ func groves():
     expect(w.chunks[Vector2i.UP].sod.get_child(0).visibility_range_end==55.,'restore full meadow at once')
     var dry:=true;var crowns:=0;var flowers:={};var bushes:=0
     var deck:=Rect2(w.chart.bridge_x()-2.,-12.4,4.,24.8)
+    var positions:=PackedVector2Array();var squares:={};var veterans:=[]
     for v in w.homes:
         for stem in v.beds:
             flowers[stem[0]]=true
@@ -182,14 +183,98 @@ func groves():
             if v.site.cell==Vector2i.UP and deck.has_point(Vector2(p.x,p.z)):dry=false
         for item in v.grove:
             if item[0]=='bramble':bushes+=1
-            elif not item[0].begins_with('rock'):crowns+=1
+            elif not item[0].begins_with('rock'):
+                crowns+=1
+                var base:Vector3=item[1].origin
+                var p:=Vector2(base.x,base.z)+Chart.vector(v.site.cell,Vector2i.UP)
+                if deck.has_point(p):dry=false
+                var cell:=Vector2i(floori(p.x/16.),floori(p.y/16.))
+                positions.append(p);squares[cell]=squares.get(cell,0)+1
+                if item[0] in ['elder','watchfir']:veterans.append(item)
     print('River plots: ',crowns,' stems, ',bushes,' underbrush, ',flowers.size(),' wayside species')
     expect(dry and flowers.has('bulrush') and flowers.has('pondleaf'),'keep growth off deck')
-    expect(flowers.size()>=10 and crowns>=810 and bushes>=810,'layers of vegetation')
+    expect(flowers.size()>=10 and bushes>=810,'layers of vegetation')
+    var families:=0
+    for p in positions:
+        var others:=0
+        for q in positions:
+            if p!=q and p.distance_squared_to(q)<64.:others+=1
+            if others==3:break
+        if others==3:families+=1
+    # A wall of evenly spaced trees or a few very crowded nurseries both
+    # fail. Count the negative space as well as the number of trunks.
+    print('Open quadrats ',324-squares.size(),'/324, clustered ',families,'/',crowns)
+    expect(crowns>=241 and crowns<639 and squares.size()<181,'open hay meadows')
+    expect(families>.67*crowns and squares.values().count(1)<.53*squares.size(),'small stands, not solitary saplings')
+    expect(veterans.size()==1 and veterans[0][0]=='elder' and veterans[0][3]>2.26,'the old oak stays alone')
+    var cost:=[]
+    for reach in [1.,1.68,1.]:
+        w._pasture(Vector2(.0,33.),reach)
+        var indices:=0;var close:=0;var ok:=true
+        for row in w.patches:
+            var batch:MultiMesh=row[1]
+            if row[2]==2:continue
+            if row[2]==0:close+=1
+            if batch.mesh!=(w.tuft if row[2]==0 else w.stems):ok=false
+            indices+=row[4]*(88 if row[2]==0 else 42)
+        cost.append(indices if close and ok else -1)
+    print('Grass upper bound, no frustum: ',cost)
+    expect(cost[2]==cost[0] and cost[1]>0 and cost[1]<.73*cost[0] and cost[0]<1536000,'trim far roots and restore the fine tips')
+
+# Build in two orders and at both ends of a cell edge. The road, the
+# lip of the spray and entries to each lease have right of way over trees.
+func slopes():
+    const World=preload('res://code/marches.gd')
+    var land:=World.new()
+    for word in ['Равенна','Иней','Туман','Ярь']:
+        land.chart=Chart.new(word)
+        var stems:=0;var rough:=0;var lawn:=0;var count:=0;var high:=''
+        var clean:=true;var tip:=true;var stable:=true
+        var stamp:=[]
+        var cells:=[Vector2i.UP]
+        for z in range(-3,2):
+            for x in range(-2,3):cells.append(Vector2i(x,z))
+        for cell:Vector2i in cells:
+            var site:Dictionary=land.chart.site(cell)
+            var lot:=World.Joiner.new(land.chart,site).build()
+            var f:Dictionary=land.chart.terrain(site)
+            lot.field=f;lot.pin=land.chart.guide(site);lot.grove=[]
+            land._spurs(lot,f);land._woods(lot)
+            if cell==Vector2i.UP:
+                if not stamp:stamp=lot.grove;continue
+                stable=stamp==lot.grove
+            for j in range(1,48):
+                for i in range(1,48):
+                    var k:=j*49+i
+                    if f.v[k].y<.16 or f.ink[k].x>.25:continue
+                    var grade:=Chart.incline(f,k)
+                    if grade>.26:rough+=1
+                    if grade<.13:lawn+=1
+                    count+=1
+            for row in lot.grove:
+                if row[0]=='bramble' or row[0].begins_with('rock'):continue
+                var at:Vector3=row[1].origin
+                if lot.stands.any(func(tree):return at==tree[1]):continue
+                var p:=Vector2(at.x,at.z)
+                var radius:float=row[3]*World.BOLE[World.FOREST.find(row[0])]
+                stems+=1
+                if at.y+.164<.12 or Chart.tone(f,p).x>.021 or World.Cascade.wet(f,p,radius):clean=false
+                for door in lot.items:
+                    if door.k=='entry' and door.landing.distance_to(p)<1.89+radius:clean=false
+                if row[0] in ['elder','watchfir']:
+                    if cell==Vector2i.UP:high=row[0]
+                    if row[3]<2.27 or row[1].basis.y.y<2.13:tip=false
+        print(word,' slopes ',rough,' meadow ',lawn,'/',count,' trunks ',stems,' first ',high)
+        expect(count>21500 and rough>count*.18 and lawn>count*.09,word+' slopes and grazing land')
+        expect(stems>721 and stems<2816,word+' density across 25 lots')
+        expect(stable,word+' address germination order')
+        expect(clean,word+' clear crossings')
+        expect(tip and high==('watchfir' if word=='Туман' else 'elder'),word+' living landmark')
+    land.camera.free();land.tripod.free();land.free()
 
 func run():
     seed(573)
-    books()
+    books();slopes()
     g=load('res://valley.tscn').instantiate();g.testing=true
     root.add_child(g);g.set_process(false);g.book.staged=false;g.book.no_disk=true
     a=g.atlas;g.book.create('Переправа','Равенна');w=g.land

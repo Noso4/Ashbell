@@ -147,6 +147,65 @@ static func trails(_book,_c:Vector2i,shapes:Array,step:int) -> PackedVector4Arra
                     path[i]=Vector4(h,1.-smoothstep(2.,8.94,d),track,d if delta.cross(line)>.0 else -d)
     return path
 
+# The primary drainage map still chooses settlements, leases and pass
+# heights. A second, shorter wavelength relief is carved between them.
+# All phases below are integer locations on the shared eight-metre mesh;
+# even the oblique coordinates retain precision at the end of the map.
+static func shoulder(book,x:int,z:int,y:float,f:float,grove:float,rain:float) -> float:
+    if y<=-.17:return y
+    var district:float=book.field(x,z,37,8722)
+    var strike:int=(book.key>>13)&3
+    var u:=x;var v:=z
+    if strike&1:u=z;v=x
+    if strike&2:v=-v
+    var spine:float=book.field(u-v,2*u+v,14,6390)
+    var bowl:float=book.field(x+z,x-z,13,3173)
+    var fold:=1.-absf(2.*spine-.972+.44*(f-.5))
+    var wet:=smoothstep(-.17,4.738,y)
+    # Rounded grazing downs, rock steps with a long dip slope, narrow
+    # ribs in the lee of the watershed. Each district mixes two profiles.
+    var grass:=smoothstep(.157,.921,.618*bowl+.427*f)
+    var slope:=.726*spine+.24*bowl+.184*(rain-.41)
+    var bluff:=smoothstep(.416,.713,slope)
+    var tooth:=smoothstep(.26,.967,fold)*smoothstep(.09,.77,bowl+.184*(grove-.5))
+    var roll:=grass*(8.93+4.22*grove)-2.81+3.24*(rain-.5)
+    var terrace:=bluff*(12.23+6.28*grove)+3.11*(bowl-.662)+2.652*(rain-.5)
+    var spur:=tooth*(11.46+11.22*bowl)+3.64*(f-.535)+2.191*(rain-.5)
+    var lift:=lerpf(roll,terrace,smoothstep(.233,.53,district))
+    lift=lerpf(lift,spur,smoothstep(.538,.818,district))
+    var wall:=smoothstep(.58,.926,grove+.211*(bowl-.42))
+    lift+=wall*(4.72+8.16*tooth)
+    if absi(x)<22 and absi(z+12)<32:
+        # Keep the approach open in front of the inn and at the piers.
+        # Break the two banks into uneven brows. The shoulder at the back
+        # of the north settlement makes its roofs stand off the sky.
+        var across:=absf(x*8.-book.bridge_x())
+        var north:=-float(z*8+96)
+        var cut:=1.-smoothstep(22.,82.,across)
+        var near:=1.-smoothstep(96.,151.,absf(north))
+        lift*=1.-cut*near*.86
+        var bank:=smoothstep(9.,49.,absf(north))*(1.-smoothstep(97.,164.,absf(north)))
+        var ledge:=smoothstep(24.,71.,across)*(1.-smoothstep(97.,145.,across))
+        lift+=bank*ledge*(3.69+12.31*bluff+3.13*f)
+        var arc:=smoothstep(79.,146.,north)*(1.-smoothstep(162.,241.,north))
+        lift+=arc*(1.-smoothstep(78.,155.,across))*(4.87+11.49*bowl+13.9*tooth)
+        # Unequal coves beneath a chalk lip, a pair of rock bastions
+        # behind the roofs or one sunlit, long ridge over the towpath.
+        var profile:int=(book.key>>16)&3
+        if profile==0:
+            var estuary:=smoothstep(13.,51.,across)*(1.-smoothstep(67.,148.,across))
+            lift-=estuary*(1.-smoothstep(13.,49.,absf(north)))*(3.+4.*bowl)
+            lift+=estuary*bank*smoothstep(.309,.741,spine)*16.
+        elif profile==2:
+            var sharp:=smoothstep(18.,53.,across)*(1.-smoothstep(82.,141.,across))
+            var jaw:=smoothstep(13.,46.,north)*(1.-smoothstep(87.,139.,north))
+            lift+=sharp*jaw*(10.38+22.35*bluff+8.26*tooth)
+        elif profile==3:
+            var heather:=smoothstep(21.,54.,across)*(1.-smoothstep(82.,141.,across))
+            lift+=heather*(smoothstep(7.,41.,-north)-smoothstep(54.,108.,-north))*(7.+14.*bowl)
+    var power:=.513+.413*smoothstep(.194,.872,grove)
+    return y+wet*maxf(-.542*y,lift*power)
+
 static func runnel(f:Dictionary,z:float) -> float:
     return sin(z*.174+f.phase)*f.hand*minf(3.13,absf(z)*.162)
 

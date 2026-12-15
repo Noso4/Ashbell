@@ -128,8 +128,10 @@ static func plate(a:Dictionary) -> Image:
     for tree in a.grove:
         if tree[0] in ["bramble","rock0","rock1"]:continue
         var tr:Transform3D=tree[1]
-        var narrow:bool=tree[0] in ["aspen","pine0","pine1","cypress"]
-        stamp(height,tr.origin,(2.122 if narrow else 3.376)*tree[3],(10.91 if narrow else 8.163)*tr.basis.y.y)
+        var narrow:bool=tree[0] in ["aspen","pine0","pine1","cypress","watchfir"]
+        var peak:=12.95 if tree[0]=="watchfir" else 10.91 if narrow or tree[0]=="elder" else 8.163
+        var span:=4.966 if tree[0]=="elder" else 2.122 if narrow else 3.376
+        stamp(height,tr.origin,span*tree[3],peak*tr.basis.y.y)
     for key:String in a.parts:
         var size:=Vector2.ZERO
         if key.begins_with("hip"):size=Vector2(4.726,3.492)

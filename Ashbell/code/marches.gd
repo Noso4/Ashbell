@@ -6,11 +6,12 @@ const Chart=preload("res://code/strata.gd")
 const Joiner=preload("res://code/architect.gd")
 const RING:=3
 const Beacon=preload("res://code/beacons.gd")
+const Copse=preload("res://code/copse.gd")
 const Rock=preload("res://code/escarpment.gd")
 const Cascade=preload("res://code/cataract.gd")
 const Fronts=preload("res://code/fronts.gd")
-const FOREST:=["oak0","oak1","pine0","pine1","ash0","ash1","bramble","rock0","rock1","aspen","plum","willow","cypress"]
-const BOLE:=[.562,.562,.335,.335,.562,.562,.0,.0,.0,.284,.415,.492,.487]
+const FOREST:=["oak0","oak1","pine0","pine1","ash0","ash1","bramble","rock0","rock1","aspen","plum","willow","cypress","elder","watchfir"]
+const BOLE:=[.562,.562,.335,.335,.562,.562,.0,.0,.0,.284,.415,.492,.487,.606,.439]
 # (x,z,radius,top) of the exposed stones in carving.hedges, in the
 # unscaled and unrotated model. Small buried chips share a bigger support.
 const BOULDERS:=[
@@ -31,7 +32,6 @@ var chunks:Dictionary={}
 var pending:Array[Vector2i]=[]
 var planting:Array[Vector2i]=[]
 var hall:Dictionary={}
-var meadow_mesh:ArrayMesh
 var terrain_idx:=PackedInt32Array()
 var dist_idx:=PackedInt32Array()
 var erected:=0
@@ -53,13 +53,15 @@ func create(book,word:String):
         add_child(stage);levels.append(stage)
         _buckets.append({});_emitters.append([]);lamps.append([])
     _lens()
+    var belt:=Vector3(chart.noise(0,0,6875),float((chart.key>>16)&3),chart.noise(0,0,37813))
+    atmosphere.set_shader_parameter("march",belt)
     plateau=Image.create_empty(241,241,false,Image.FORMAT_RGH)
     floor_plate=ImageTexture.create_from_image(plateau)
     # Share mesh buffers, never the materials or lighting state of Veyra.
     for key in book.carvings:
         var src:Dictionary=book.carvings[key]
         carvings[key]={"mesh":src.mesh,"kind":src.kind,"reach":src.reach,"material":material(src.kind)}
-    meadow_mesh=rye()
+    tuft=rye();stems=rye(9)
     for j in range(48):
         for i in range(48):
             var k:=j*49+i
@@ -219,7 +221,7 @@ func _sharpen(lot:Dictionary,edge:int):
     lot.soil.mesh=lot.nearby if edge<=1 else lot.horizon
     if edge<=1 and (lot.sod==null or lot.progress<6):_meadow(lot)
     elif edge>2 and lot.sod!=null:
-        lot.sod.queue_free();lot.sod=null;lot.progress=0;lot.beds.clear()
+        lot.sod.queue_free();lot.sod=null;lot.progress=0;lot.beds.clear();lot.bunches.clear()
 
 # Keep real paths to every lintel and enough dry space behind a corner
 # stair. Paint alone cannot reserve a viaduct's end posts or the apron of
@@ -307,23 +309,19 @@ func _woods(lot:Dictionary):
     var r:RandomNumberGenerator=chart.random(c,181)
     var b:int=site.bio
     Rock.hedges(self,lot)
-    var seeds:int=[488,381,434,374,291,378,356,426,381,517][b]
     for row in lot.stands:
         var basis:=Basis(Vector3.UP,row[4]).scaled(Vector3.ONE*row[2])
         lot.grove.append([FOREST[row[0]],Transform3D(basis,row[1]),Color(row[3]/16.,.54,0.,1.),row[2]])
         _dapple(field,Vector2(row[1].x,row[1].z),row[2])
-    var occupied_cells:={}
-    var plots:=seeds+278
-    var ridges:=seeds+229
+    Copse.new().plant(self,lot)
     var drifts:=PackedVector2Array()
-    for j in range(plots):
+    for j in range(278):
         var p:=Vector2(r.randf_range(-47.64,47.64),r.randf_range(-47.64,47.64))
-        var stone:=j>=ridges
-        var shrub:=j>=seeds and not stone
-        var tree:=not shrub and not stone
+        var stone:=j>=229
+        var shrub:=not stone
         # Cut inwards from both lines of the road. A hedge often consists
         # of several low, differently sized crowns from the same root.
-        if shrub and (j-seeds)%4 and not drifts.is_empty():
+        if shrub and j%4 and not drifts.is_empty():
             p=drifts[drifts.size()-1]+Vector2.from_angle(r.randf_range(0.,TAU))*r.randf_range(.42,1.94)
             if maxf(absf(p.x),absf(p.y))>47.64:continue
         var a:Vector2=p-site.p
@@ -340,27 +338,18 @@ func _woods(lot:Dictionary):
         if h<(-.31 if stone else (.04 if shrub else .135)):continue
         if _reserved(lot,p,1.86 if shrub else 2.48):continue
         var risk:=Chart.incline(field,cell)
-        if risk>(.712 if tree else (.86 if stone else 1.19)):continue
+        if risk>(.86 if stone else 1.19):continue
         var soil:Vector3=field.eco[cell]
         var thicket:=smoothstep(.326,.657,soil.x)
         var bank:=1.-smoothstep(.084,1.82,h)
         var verge:=smoothstep(.001,.21,edge)
         var family:=r.randf()
         var size:=r.randf_range(.69,1.255)
-        if tree:
-            if family>.173+thicket*.912+.34*bank+.116*verge:continue
-            if h>37. and family>1.-smoothstep(36.,52.,h):continue
-            if c==Vector2i.ZERO and absf(p.x)<3.78 and absf(p.y)<28.:continue
-            if _on_track(field,p,.91):continue
-            # An opening between two trunks remains large enough to cross.
-            var tile:=Vector2i(floori(p.x*.361),floori(p.y*.361))
-            if occupied_cells.has(tile):continue
-            occupied_cells[tile]=true
         if stone and (_on_track(field,p,1.32) or _reserved(lot,p,size*1.79+.47)):continue
         if shrub:
             if family>.414+.49*thicket+.416*bank+.32*verge:continue
-            if (j-seeds)%4==0 or drifts.is_empty():drifts.append(p)
-        var id:int=7+r.randi()%2 if stone else (6 if shrub else WOODS[b][r.randi()%9])
+            if j%4==0 or drifts.is_empty():drifts.append(p)
+        var id:int=7+r.randi()%2 if stone else 6
         var pigment:int=PIGMENTS[b][r.randi()%8]
         var angle:=r.randf_range(.0,TAU)
         var shape:=Vector3.ONE
@@ -369,31 +358,9 @@ func _woods(lot:Dictionary):
             size=r.randf_range(.043,.117)+.013*thicket
             if r.randf()<.73:pigment=8 if soil.y>.45 else 0
             shape=Vector3(1.37,.88,1.012)
-        else:
-            var age:=r.randf()
-            # Coppice, hedgerow saplings and emergent canopy share a soil
-            # signature. Willow drapes belong to a wet bank, not a summit.
-            if age<.34:size*=.43+age*.974
-            elif age>.89:size*=1.26
-            if bank>.2 and b!=2:
-                id=11 if soil.y<.611 and age>.318 else 9
-                pigment=1 if soil.x>.492 else 11
-            elif id==11 and h>5.:id=1
-            if h>19. and age+smoothstep(19.,37.,h)>.817:
-                id=2 if age<.52 else 3
-                size*=1.31-.585*smoothstep(27.,47.,h)
-            if id==10:
-                size=minf(size,.974)
-                if soil.y>.59:pigment=10 if b in [7,5] else (12 if b==2 else 8)
-            if id==9 and pigment not in [2,11,13,14]:pigment=11 if b!=2 else 13
-            if id in [2,3,12]:pigment=13 if b==2 and age<.49 else (1 if soil.z>.45 else 4)
-            if id in [0,1] and b in [6,7,8,0]:pigment=0 if soil.z>.479 else 1
-            shape.y=r.randf_range(.813,1.242)
-            _dapple(field,p,size*(.54 if id in [2,3,9] else 1.01))
-        var tr:=Transform3D(Basis(Vector3.UP,angle).scaled(shape*size),Vector3(p.x,h-(.176 if tree else .073),p.y))
+        var tr:=Transform3D(Basis(Vector3.UP,angle).scaled(shape*size),Vector3(p.x,h-.073,p.y))
         lot.grove.append([FOREST[id],tr,Color(pigment/16.,r.randf(),0.,1.),size])
-        if tree:lot.walls.append(Vector4(p.x,p.y,BOLE[id]*size,.0))
-        elif stone:
+        if stone:
             for tip:Vector4 in BOULDERS[id-7]:
                 var pt:=tr*Vector3(tip.x,tip.w,tip.y)
                 var ridge:=Vector4(pt.x,pt.z,tip.z*size,.0)
@@ -473,7 +440,7 @@ func set_budget(reduced:bool):
 
 func _meadow(lot:Dictionary,strip:=-1):
     if lot.sod==null:
-        lot.sod=Node3D.new();lot.root.add_child(lot.sod);lot.progress=0
+        lot.sod=Node3D.new();lot.root.add_child(lot.sod);lot.progress=0;lot.bunches=[]
     var root:Node3D=lot.sod
     var bio:int=lot.site.bio
     var field:Dictionary=lot.field
@@ -493,7 +460,9 @@ func _meadow(lot:Dictionary,strip:=-1):
             var count:=across*across
             var patch:=MultiMesh.new()
             patch.transform_format=MultiMesh.TRANSFORM_3D;patch.use_custom_data=true
-            patch.mesh=meadow_mesh;patch.instance_count=count
+            patch.mesh=stems;patch.instance_count=count
+            var has_corn:=false
+            var bottom:=INF;var top:=-INF
             var k:=0
             for line in range(count):
                 var p:=Vector2(x0,z0)+Vector2(line%across+r.randf(),line/across+r.randf())*(16./across)
@@ -530,6 +499,7 @@ func _meadow(lot:Dictionary,strip:=-1):
                 if y>48.+wet.y*9.:continue
                 var grain:float=field.paving[c].a
                 if grain>.21:
+                    has_corn=true
                     variant=7 if grain>.719 else 6
                     height=(.26 if grain<.47 else .69+grain*.54)*r.randf_range(.861,1.115)
                     width*=1.126
@@ -537,6 +507,7 @@ func _meadow(lot:Dictionary,strip:=-1):
                         var b:=Basis(Vector3.UP,r.randf_range(.0,TAU)).scaled(Vector3.ONE*height)
                         lot.beds.append(["wheat",Transform3D(b,Vector3(p.x,y+.017,p.y))])
                 var basis:=Basis(Vector3.UP,r.randf_range(.0,TAU)).scaled(Vector3(width,height,width))
+                bottom=minf(bottom,y);top=maxf(top,y)
                 patch.set_instance_transform(k,Transform3D(basis,Vector3(p.x,y-.049,p.y)))
                 patch.set_instance_custom_data(k,Color((variant*8.+r.randi()%8)/64.,grime.y,sx+.5,sz+.5));k+=1
             if k==0:continue
@@ -544,6 +515,10 @@ func _meadow(lot:Dictionary,strip:=-1):
             var obj:=MultiMeshInstance3D.new();obj.multimesh=patch
             obj.material_override=material(22);obj.visibility_range_end=36. if swift else 55.
             obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            # Unused instances have identity transforms. Don't let them
+            # extend a patch's cull box all the way back to the origin.
+            obj.custom_aabb=AABB(Vector3(x0-1.89,bottom-1.531,z0-1.89),Vector3(19.78,top-bottom+4.71,19.78))
+            lot.bunches.append([Vector2(x0+8,z0+8),patch,has_corn,k])
             root.add_child(obj)
     if strip<0:lot.progress=6
 
@@ -561,7 +536,7 @@ func _survey():
         a.pos.clear();a.bases.clear();a.data.clear();a.radius.clear()
     for a in beds.values():a.cells.clear()
     _buckets[0].clear();_emitters[0].clear();data.zones[0].decks.clear()
-    homes.clear();rotors.clear();lintels[0].clear()
+    patches.clear();homes.clear();rotors.clear();lintels[0].clear()
     for c:Vector2i in chunks:
         var d:=c-origin
         var lot:Dictionary=chunks[c]
@@ -583,6 +558,7 @@ func _survey():
             grove.data.push_back(row[2]);grove.radius.push_back(row[3])
         if _edge(d)>1:continue
         homes.append(lot)
+        for row in lot.bunches:patches.append([p+row[0],row[1],-1,row[2],row[3]])
         for row in lot.beds:
             var cells:Dictionary=beds[row[0]].cells
             var tr:Transform3D=row[1];tr.origin+=v

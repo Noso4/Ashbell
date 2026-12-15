@@ -519,17 +519,20 @@ var last_lens:=-1.
 # SOD1 contains little-endian MultiMesh buffers, grouped into 18 m clumps.
 # A clump is rooted at both ends on the same surface used for walking.
 var blades:=[]
+var tuft:ArrayMesh
+var stems:ArrayMesh
+var patches:=[]
 var sward_count:=0
 # The same indexed tuft grows on both sides of the frontier. Each shoot has
 # its own root, rib, raking edge and bowed tip in model space. A leaf can
 # turn edge-on without dragging the rest of the tuft round with the viewer.
 # UV is (ink along the vein, rise in metres before settling onto the slope).
-func rye() -> ArrayMesh:
+func rye(count_blades:=19) -> ArrayMesh:
     var points:=PackedVector3Array()
     var ink:=PackedVector2Array()
     var weave:=PackedInt32Array()
     var dice:=RandomNumberGenerator.new();dice.seed=27223
-    for i in range(19):
+    for i in range(count_blades):
         var upright:=i%4==0
         var angle:=i*2.39996+dice.randf_range(-.417,.417)
         var outward:=Vector3(sin(angle),.0,cos(angle))
@@ -547,7 +550,7 @@ func rye() -> ArrayMesh:
             var h:=length*(u*(1.13-.13*u) if upright else u*(1.739-.84*u))
             var stem:=p+lean*reach*u*u+outward*.047*u
             var edge:=n.rotated(Vector3.UP,.918*u)*wide*(1.07-.93*u*u)
-            var v:=.126+light+u*.827
+            var v:=.126+light+u*.827+(2. if i>=9 else .0)
             for half in [-1,1]:
                 points.append(stem+edge*half+Vector3.UP*h)
                 ink.append(Vector2(v+.048*half,h))
@@ -567,7 +570,7 @@ func _sow():
     var file:=FileAccess.get_file_as_bytes('res://world/sward.dat')
     var bytes:=file.slice(4).decompress(file.decode_u32(0),FileAccess.COMPRESSION_ZSTD)
     assert(bytes.slice(0,4).get_string_from_ascii()=='SOD1')
-    var brushstroke:=rye()
+    tuft=rye();stems=rye(9)
     var offset:=4
     while offset<bytes.size():
         var count:=bytes.decode_u32(offset)
@@ -577,7 +580,7 @@ func _sow():
         var patch:=MultiMesh.new()
         patch.transform_format=MultiMesh.TRANSFORM_3D
         patch.use_custom_data=true
-        patch.mesh=brushstroke
+        patch.mesh=tuft
         patch.instance_count=count
         patch.buffer=bytes.slice(offset,offset+count*64).to_float32_array()
         offset+=count*64
@@ -589,6 +592,7 @@ func _sow():
         var mid:=_base_ground(Vector2(x+9.,z+9.))
         obj.custom_aabb=AABB(Vector3(x-1.,mid-11.,z-1.),Vector3(20.,23.,20.))
         obj.visibility_range_end=36. if swift else 53.
+        patches.append([Vector2(x+9.,z+9.),patch,0,true,count])
         blades.append(obj)
         levels[0].add_child(obj)
     assert(offset==bytes.size())
@@ -658,6 +662,23 @@ func _field_cull(eye:Vector3,gaze:Vector3,fov:float,scale_factor:float):
         high.visible_instance_count=n
         low.visible_instance_count=m
 
+# The short outer leaves have *already* tapered into the soil in
+# world.gdshader before they leave the index buffer. 13 m bounds an
+# 18 m patch even at a corner. Include the full motion guard as well.
+func _pasture(eye:Vector2,scale_factor:float):
+    var near:=14.53+15.33/scale_factor
+    for row in patches:
+        var d2:=eye.distance_squared_to(row[0])
+        var active:=14.53+(.0 if not frontier else .74)+(40. if row[3] else 33.)/scale_factor
+        var tier:=2 if d2>active*active else (0 if d2<=near*near else 1)
+        if tier==row[2]:continue
+        var batch:MultiMesh=row[1]
+        if tier==2:batch.visible_instance_count=0
+        else:
+            batch.mesh=tuft if tier==0 else stems
+            if row[2]==2 or row[2]==-1:batch.visible_instance_count=row[4]
+        row[2]=tier
+
 func _tree_cull():
     var eye:=camera.global_position
     var gaze:=-camera.global_transform.basis.z
@@ -675,6 +696,7 @@ func _tree_cull():
             tile.far=far
             tile.obj.mesh=tile.horizon if far else tile.nearby
     var scale_factor:=1.68 if swift else 1.
+    _pasture(Vector2(eye.x,eye.z),scale_factor)
     _field_cull(eye,gaze,fov,scale_factor)
     for key in thickets:
         var grove:Dictionary=thickets[key]
