@@ -126,7 +126,7 @@ void vertex(){
         // avoids a screen-door band across distant slopes. Fully retired
         // clumps collapse to one vertex and cost no fragment work.
         float range=distance(root,CAMERA_POSITION_WORLD)*tier_scale;
-        float tips=1.-smoothstep(14.+spread*5.,23.+spread*10.,range);
+        float tips=1.-smoothstep(15.+spread*4.,24.+spread*9.,range);
         if(meta.y>5.5)tips=1.-smoothstep(22.+spread*4.,33.+spread*7.8,range);
         p=root;
         if(tips>0.){
@@ -135,8 +135,11 @@ void vertex(){
             float stalk=MODEL_MATRIX[1].y*center*tips*(.88+.03*mod(variety,8.));
             p.xz+=delta;
             p.y+=stalk+dot(delta,INSTANCE_CUSTOM.ba-.5);
-            float gust=floor(2.5*sin(cycle.x*.793+anchor.x*.46+anchor.z*.381)+.5);
-            p.xz+=vec2(.012,.004)*gust*center;
+            // The ripple travels across the meadow, strongest at a dry
+            // seed head. The buried end of every vein stays at its root.
+            float gust=sin(cycle.x*1.37+anchor.x*.61+anchor.z*.374);
+            gust+=.469*sin(cycle.x*2.19-anchor.x*.407+anchor.z*.718);
+            p.xz+=vec2(.062,.019)*gust*stalk*max(.0,UV.x);
         }
         VERTEX=p;
     }
@@ -306,26 +309,34 @@ void fragment(){
         float rust=smoothstep(.36,.68,west)*smoothstep(.31,.65,green);
         float bog=(1.-smoothstep(.06,.33,distance(climate,vec2(.31,.426))));
         float dusk=1.-smoothstep(.076,.36,distance(climate,vec2(.516,.063)));
-        vec3 turf=mix(vec3(.116,.282,.238),vec3(.439,.619,.241),smoothstep(.331,.584,stroke));
-        turf=mix(turf,vec3(.717,.464,.165),rust);
-        turf=mix(turf,vec3(.13,.399,.355),bog);
-        turf=mix(turf,vec3(.443,.224,.389),dusk);
-        turf=mix(turf,vec3(.732,.417,.268),salt);
-        // Chalk shelves, plum orchards, honey grass and dark fir duff.
+        // The base of the sward stays green in a cut hayfield. It is the
+        // ripeness of the parcel, not a whole climate, that gilds a bank.
+        vec2 leaf_uv=vec2(pt.x-.41*pt.y,pt.y)*vec2(.048,.116);
+        float blade=textureLod(wash,leaf_uv,.0).g;
+        float turf_mark=stroke+.17*(mark.g-.48)+.14*(blade-.5);
+        float light=smoothstep(.29,.692,turf_mark);
+        vec3 turf=mix(vec3(.065,.334,.191),vec3(.475,.748,.196),light);
+        float dry=smoothstep(.522,.716,turf_mark);
+        turf=mix(turf,mix(vec3(.223,.495,.187),vec3(.793,.517,.129),dry),rust);
+        turf=mix(turf,mix(vec3(.062,.315,.225),vec3(.354,.703,.269),light),bog);
+        turf=mix(turf,mix(vec3(.223,.407,.325),vec3(.642,.271,.467),dry),dusk);
+        turf=mix(turf,mix(vec3(.431,.362,.128),vec3(.817,.467,.179),light),salt);
         float fir=1.-smoothstep(.064,.221,distance(climate,vec2(.027,.693)));
         float orchard=1.-smoothstep(.049,.221,distance(climate,vec2(.845,.519)));
         float chalk=1.-smoothstep(.065,.197,distance(climate,vec2(.078,.411)));
         float honey=1.-smoothstep(.069,.284,distance(climate,vec2(.41,.956)));
-        turf=mix(turf,mix(vec3(.078,.18,.189),vec3(.113,.419,.307),stroke),fir);
-        turf=mix(turf,mix(vec3(.242,.329,.222),vec3(.714,.419,.438),smoothstep(.476,.698,stroke)),orchard);
-        turf=mix(turf,vec3(.542,.707,.573),chalk);
-        turf=mix(turf,vec3(.857,.663,.196),honey*(.671+.296*stroke));
+        turf=mix(turf,mix(vec3(.026,.213,.183),vec3(.18,.537,.26),light),fir);
+        turf=mix(turf,mix(vec3(.173,.403,.178),vec3(.543,.694,.242),light),orchard);
+        turf=mix(turf,mix(vec3(.211,.466,.268),vec3(.591,.756,.362),light),chalk);
+        turf=mix(turf,mix(vec3(.106,.407,.168),vec3(.622,.794,.203),light),honey);
+        if(blade>.637)turf+=vec3(.113,.097,.026);
+        if(blade<.338)turf*=vec3(.638,.731,.782);
         if(spread>.03){
             float across=72.*normal_plane.x;
             float stalk=80.*normal_plane.y;
             float stripe=sin(3.01*across+.39*sin(.48*stalk)+.471*pool.g);
             float row=1.-smoothstep(.057,.427,abs(stripe));
-            vec3 grain=mix(vec3(.349,.381,.122),vec3(.986,.757,.315),smoothstep(.31,.967,spread));
+            vec3 grain=mix(vec3(.231,.562,.121),vec3(1.,.731,.227),smoothstep(.31,.967,spread));
             grain*=.939+.16*stroke-.203*row+.113*step(.23,stripe);
             grain*=1.-.191*step(.638,mark.b)*step(.417,broad.g);
             turf=mix(turf,grain,smoothstep(.117,.383,spread+.106*mark.g-.057));
@@ -347,7 +358,7 @@ void fragment(){
         cliff=mix(cliff,stone_face(dyed,normal,salt,chalk),.867);
         float crest=(1.-smoothstep(.621+.054*stria,.871+.087*stria,slope))*(1.-smoothstep(.23,.714,UV.x));
         if(world.y<.47+.473*mark.g)turf=mix(vec3(.184,.282,.266),vec3(.669,.548,.391),step(.475,stroke));
-        float road=UV.x+.66*stroke+.107*speckle;
+        float road=UV.x+.579*stroke+.081*speckle;
         if(road>.784 && slope>.591){
             vec3 pack=mix(vec3(.751,.557,.351),vec3(.576,.639,.722),snow);
             pack=mix(pack,vec3(.891,.736,.504),salt);
@@ -363,7 +374,10 @@ void fragment(){
             pack=mix(pack,pack*vec3(.584,.586,.628)+vec3(.041,.036,.058),rut);
             float chips=seed(floor(pt*vec2(6.62,8.82)+broad.r));
             if(chips>.82 && speckle>.41)pack=mix(pack,chips>.938?vec3(.846,.776,.595):vec3(.389,.314,.351),.46);
-            if(normal_plane.y>.77 && bank<.386 && stroke>.542)pack=mix(pack,turf,.46);
+            if(normal_plane.y>.727 && bank<.504 && center<.34){
+                float median=(1.-smoothstep(.114,.48,bank))*smoothstep(.294,.596,stroke);
+                pack=mix(pack,turf,.841*median);
+            }
             turf=pack;
         }
         turf*=stroke<.378?.74:stroke>.609?1.144:1.;
@@ -374,7 +388,7 @@ void fragment(){
             vec3 slate=stones.bgr*vec3(.728,.77,.913);
             stones=mix(stones,slate,.39+.33*bog+.38*dusk);
             stones=mix(stones,vec3(.718,.821,.946),snow*smoothstep(.392,.716,stroke));
-            float gravel=smoothstep(.517,.84,center+stroke*.461-.19*mark.g);
+            float gravel=smoothstep(.583,.917,center+stroke*.421-.274*mark.g);
             turf=mix(turf,stones,gravel*(.739+.188*step(.36,broad.r)));
         }
         base.rgb=mix(turf,cliff,crest);
@@ -429,20 +443,25 @@ void fragment(){
         lightness=shade<.466?.57:(shade<.728?.789:1.03);
         if(world.y<.1)lightness*=.64;
     }else if(mode==22){
-        vec3 blade=vec3(.339,.557,.243);
-        if(meta.y>.5)blade=vec3(.268,.514,.267);
-        if(meta.y>1.5)blade=vec3(.289,.497,.299);
-        if(meta.y>2.5)blade=vec3(.531,.554,.241);
-        if(meta.y>3.5)blade=vec3(.703,.406,.2);
-        if(meta.y>4.5)blade=vec3(.414,.523,.267);
-        float high=center+UV.x+spread*.18;
-        base.rgb=high<.487?vec3(.097,.213,.203):high<.816?blade*.71:(high<1.113?blade:blade+vec3(.185,.144,.06));
+        // Fescue, fern shadow, sedge, flowering brome, rust and rushes.
+        // The vein UV still reaches the sun on a short, arching leaf.
+        vec3 blade=vec3(.372,.729,.161);
+        if(meta.y>.5)blade=vec3(.19,.628,.224);
+        if(meta.y>1.5)blade=vec3(.362,.584,.247);
+        if(meta.y>2.5)blade=vec3(.586,.7,.137);
+        if(meta.y>3.5)blade=vec3(.816,.455,.158);
+        if(meta.y>4.5)blade=vec3(.331,.557,.199);
+        float high=UV.x+.147*(spread-.36);
         if(meta.y>5.5){
-            vec3 corn=meta.y>6.5?vec3(.807,.581,.202):vec3(.652,.563,.243);
-            base.rgb=mix(vec3(.288,.238,.108),corn*(.861+.214*spread),smoothstep(.314,1.16,high));
-            if(high>1.166)base.rgb+=vec3(.18,.202,.169)*(.53+.53*spread);
+            blade=meta.y>6.5?vec3(.997,.722,.187):vec3(.663,.643,.157);
+            if(spread<.217 && meta.y<6.5)blade=vec3(.402,.62,.163);
         }
-        lightness=meta.x<.53?.56:(meta.x<.73?.81:1.06);
+        vec3 root_ink=meta.y>5.5?vec3(.256,.239,.057):vec3(.041,.226,.12);
+        base.rgb=mix(root_ink,blade,smoothstep(.093,.917,high));
+        base.rgb*=.842+.255*spread;
+        if(high>.918)base.rgb+=vec3(.199,.141,.023)*smoothstep(.906,1.117,high);
+        if(high>1.064 && meta.y>5.5)base.rgb+=vec3(.14,.19,.221);
+        lightness=.801+.329*smoothstep(.489,.885,meta.x);
     }else if(mode==1||mode==25){
         float k=floor(meta.x+.1);
         vec2 tiling=UV;
@@ -540,7 +559,7 @@ void fragment(){
             // planes on a cedar. Ink remains fixed to the bough in wind.
             if((center>9.5 && center<10.5 || center>11.5 && center<12.5) && marks.b>.635 && highlights.r>.516)
                 base.rgb=mix(base.rgb,vec3(1.,.871,.729),.719);
-            lightness=1.04;
+            lightness=1.124;
         }
     }else if(mode==27){
         vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
@@ -592,8 +611,8 @@ void fragment(){
         f=mix(f,.31*f+.21*foam_seed+.48*ripple,1.-smoothstep(.96,6.33,dist));
         float lake=sin(dyed.x*.36+dyed.z*.992+.85*time)*.16;
         float gloom_band=clamp(.53+lake+.43*f+d.y*.38,0.,1.);
-        vec3 low=mix(vec3(.051,.114,.162),vec3(.144,.293,.298),gloom_band);
-        vec3 high=mix(vec3(.237,.309,.334),vec3(.661,.654,.53),gloom_band);
+        vec3 low=mix(vec3(.039,.167,.205),vec3(.109,.392,.363),gloom_band);
+        vec3 high=mix(vec3(.13,.407,.49),vec3(.537,.807,.724),gloom_band);
         float far=smoothstep(-.54,.06,d.y+f*.108+lake*.1);
         base.rgb=mix(low,high,far*.86);
         if(domain.z>.5){
@@ -602,8 +621,8 @@ void fragment(){
             float trees=max(max(banks(world,mirror,3.66),banks(world,mirror,8.64)),.94*banks(world,mirror,14.733));
             trees=max(trees,max(.82*banks(world,mirror,24.72),.66*banks(world,mirror,54.1)));
             float depth=-textureLod(floor_plate,world.xz/482.+.5,.0).r;
-            vec3 water=mix(vec3(.069,.151,.163),vec3(.196,.296,.233),f);
-            vec3 wet=mix(vec3(.184,.183,.122),vec3(.317,.309,.193),f);
+            vec3 water=mix(vec3(.034,.214,.224),vec3(.147,.424,.306),f);
+            vec3 wet=mix(vec3(.166,.286,.171),vec3(.397,.434,.189),f);
             base.rgb=mix(base.rgb,water,trees*.841);
             base.rgb=mix(base.rgb,wet,(1.-smoothstep(.0,.977,depth))*.65);
             if(depth+.227*ripple<.31 && foam_seed>.68)base.rgb+=vec3(.213,.219,.174);
@@ -629,7 +648,7 @@ void fragment(){
         // UV/UV2 contain face ink, not a reference to a view-dependent atlas.
         base.rgb=vec3(UV,meta.x);
         lightness=1.05;
-        if(mode==6)lightness=spread<.38?.765:.965;
+        if(mode==6)lightness=spread<.38?.865:1.061;
         if(mode==5||mode==12){emit=1.;}
         if(mode==11){base.rgb+=vec3(.056,.168,.16);emit=.98;}
         if(mode==19){base.rgb=mix(base.rgb,vec3(1.,.95,.76),.8);emit=.93;}
@@ -677,15 +696,20 @@ void fragment(){
             shade=max(shade,max(.936*lee(world,16.9),.811*lee(world,26.129)));
         }
         float cloud=textureLod(wash,dyed.xz*.00787-vec2(.00071,.00043)*floor(t),2.347).r;
-        float shadow=max(.66*smoothstep(.312,.681,cloud),shade);
+        float shadow=max(.51*smoothstep(.368,.746,cloud),shade);
         if(mode==24 && hill_face.y<.8)shadow*=.481;
         if(mode==27)shadow*=.548;
-        vec3 gold=mix(vec3(1.109,1.049,.887),vec3(.483,.574,.686),shadow);
+        vec3 gold=mix(vec3(1.145,1.067,.895),vec3(.456,.597,.768),shadow);
         // Old gold on the lip, cold blue-white down the plunge. Keep
         // white spray distinct from orange wick and candle particles.
         if(mode==26)gold=mix(gold,vec3(.776,.957,1.17),.49+.416*smoothstep(.12,.7,meta.y));
         amb*=mix(vec3(1.),gold,noon);
-        if(mode==16||mode==22)amb*=mix(vec3(1.),vec3(.89,.901,.83),noon);
+        if(mode==16 && meta.x>.5)amb*=mix(vec3(1.),vec3(.937,.996,.907),noon);
+        if(mode==22||mode==24){
+            // Reflected skylight is cyan, not an extra multiply by the
+            // colour of wet slate. Let gold stay warmer in the sun.
+            amb+=vec3(.006,.063,.021)*shadow*noon;
+        }
     }
     if(room>.5){
         amb=vec3(.206,.211,.414);
@@ -746,6 +770,7 @@ void fragment(){
     // Separate the sunlit side into gold leaf, lilac half-light and blue ink.
     if(room<.5 && (mode==0 || mode==1 || mode==6 || mode==16 || mode==17 || mode==22)){
         float k=smoothstep(.49,1.07,ramp);
+        if(mode==22)k=.57+.43*k;
         amb*=mix(vec3(.593,.606,.831),vec3(1.075,1.023,1.02),k);
         if(mode==1 && (meta.x<16.||meta.x>22.)){
             float eaves=.77+.248*step(.35,textureLod(wash,vec2(world.x+world.z,world.y)*.032,2.).r);
@@ -773,26 +798,30 @@ void fragment(){
     }
     color=mix(color,max(color,base.rgb*1.09),emit);
     if(room<.5 && mode!=23){
-        // Restrict the most saturated accents to gold glass, magic and
-        // the grazing light. Keep different greens on the same bank.
+        // Split toning: cool the stone shadows and keep cloth warm, but
+        // don't push all pigments through grey before the palette lookup.
         float L=dot(color,vec3(.261,.607,.132));
         float blue=1.-smoothstep(.118,.551,L);
         float noon=(1.-night)*(1.-gloom)*(1.-.81*emit);
-        vec3 dry=mix(vec3(L),color,.701);
-        dry*=mix(vec3(1.041,.944,.86),vec3(.842,.893,.953),blue);
-        dry+=vec3(.009,.02,.029)*blue;
+        bool growing=mode==22||mode==6||mode==24||(mode==16&&meta.x>.5);
+        float chroma=growing?1.128:((mode==3||mode==26)?1.17:.937);
+        vec3 dry=mix(vec3(L),color,chroma);
+        dry*=mix(vec3(1.021,1.,.958),vec3(.879,.958,1.04),blue);
+        dry+=vec3(.008,.022,.038)*blue;
+        if(growing)dry+=vec3(.011,.036,.011)*blue;
         color=mix(color,dry,noon);
     }
-    vec3 haze=mix(vec3(.443,.522,.554),vec3(.117,.167,.316),night);
+    vec3 haze=mix(vec3(.247,.511,.625),vec3(.117,.167,.316),night);
     haze=mix(haze,vec3(.76,.498,.525),shine.w*.792);
     haze=mix(haze,vec3(.58,.227,.322),gloom);
     // Reversed depth hierarchy: dark, joined foreground shapes; distant
     // gables, hats and castellations keep their light/dark breaks in the air.
     // Close banks of air overlap in depth, and dissolve at walking distance.
-    float amount=.252*smoothstep(6.,104.,dist)+.316*smoothstep(71.,198.,dist)+.449*smoothstep(163.,294.,dist);
+    float amount=.187*smoothstep(7.,98.,dist)+.312*smoothstep(71.,186.,dist)+.491*smoothstep(166.,291.,dist);
     if(room<.5){
         float close=(1.-smoothstep(2.2,12.,dist))*(1.-.47*night);
-        if(mode==0||mode==24||mode==1&&meta.x<2.)close=.48;
+        if(mode==0||mode==24||mode==1&&meta.x<2.)close=.233;
+        if(mode==6||mode==16||mode==22)close*=.29;
         float paper=dot(base.rgb,vec3(.27,.59,.14));
         if(mode==1||mode==16||mode==6||mode==22||mode==24||mode==25||mode==0){
             float weight=close*(1.-emit)*(.87-.52*step(.58,paper));
@@ -820,13 +849,16 @@ void fragment(){
         float mist=clamp(.235*cover+.343*weather.x+.41*weather.y+.52*weather.z,0.,.82);
         amount+=mist*smoothstep(1.85,42.,dist)*(.48+.52*outlook);
         float hollow=(1.-smoothstep(1.,29.,max(.0,world.y)))*smoothstep(14.,78.,dist);
-        amount+=.113*hollow*(1.-.6*cover)*outlook;
-        haze=mix(haze,mix(vec3(.676,.638,.549),vec3(.171,.224,.367),night),.121+hollow*.11);
+        amount+=.068*hollow*(1.-.6*cover)*outlook;
+        // Deep green-blue on the close shore, glacial blue high up.
+        // Each slope keeps its value grouping through the intervening air.
+        vec3 falloff=mix(vec3(.113,.446,.417),vec3(.318,.594,.756),smoothstep(56.,238.,dist));
+        haze=mix(haze,falloff,.684*(1.-night)*(1.-shine.w)*(1.-gloom)*(1.-cover));
         amount=mix(amount,min(1.,amount*(.516+.237*outlook)+.008),1.-smoothstep(149.,259.,dist));
     }
     if(room<.5 && mode==16){
         // Fade to the same air as the slope before silhouette retirement.
-        amount+=.227*smoothstep(108.,194.,dist*tier_scale);
+        amount+=.407*smoothstep(122.,194.,dist*tier_scale);
     }
     amount=min(.977,amount);
     float local_glow=emit*(1.-smoothstep(69.,182.,dist));
@@ -841,7 +873,7 @@ void fragment(){
         fog*=smoothstep(.68,9.36,dist);
         // Daylight burns holes in the banks. Keep the first wisps close
         // without turning every dry noon by a stream into white weather.
-        if(room<.5 && domain.z>.5)fog*=(.339+.318*night+.248*cover)*(.36+.64*outlook);
+        if(room<.5 && domain.z>.5)fog*=(.267+.331*night+.288*cover)*(.36+.64*outlook);
         color=mix(color,haze+vec3(.124,.17,.167),fog*.72*(1.-.72*emit));
     }
     color=min(color,vec3(.831))+.185*(1.-exp(-max(color-.831,vec3(0.))*5.37));

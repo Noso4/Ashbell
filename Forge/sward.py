@@ -1,7 +1,7 @@
 """Author pigment masks, short brush strokes and the near meadow layer.
 
 Run after vaults.py. Positions are sampled from the *shipped* height data with
-its exact diagonal. Instance data for the closed solids in land.gd. No
+its exact diagonal. Instance data for the bent blades in land.gd. No
 geometry is rerolled as the camera turns. The grid is only for frustum culling.
 """
 

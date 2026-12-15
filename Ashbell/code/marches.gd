@@ -444,7 +444,7 @@ func _sow_banks(lot:Dictionary,x:int,z:int,r:RandomNumberGenerator):
             if absf(p.x)>47.98 or absf(p.y)>47.98:continue
             var cell:=roundi((p.y+48.)*.5)*49+roundi((p.x+48.)*.5)
             var shade:Vector2=t.ink[cell]
-            if shade.x>.41 or lot.bare[cell] or t.paving[cell].a>.11 or Chart.incline(t,cell)>.93:continue
+            if (shade.x>.41 or (shade.x>.001 and Chart.wear(t,p)>.28)) or lot.bare[cell] or t.paving[cell].a>.11 or Chart.incline(t,cell)>.93:continue
             var gap:Vector2=abs(p-lot.site.p)
             var garden:bool=village and maxf(gap.x,gap.y)<lot.site.pad
             if garden and (shade.x>.301 or gap.x<3.4 or _reserved(lot,p,1.67)):continue
@@ -487,19 +487,24 @@ func _meadow(lot:Dictionary,strip:=-1):
         for i in range(6):
             var x0:=i*16-48;var z0:=j*16-48
             _sow_banks(lot,x0,z0,r)
-            var count:=int(397*rate)
+            # Stratified pockets on the meadow, rather than a sparse lottery
+            # which can leave two metres of bare earth beside fat clumps.
+            var across:=roundi(22.*sqrt(rate))
+            var count:=across*across
             var patch:=MultiMesh.new()
             patch.transform_format=MultiMesh.TRANSFORM_3D;patch.use_custom_data=true
             patch.mesh=meadow_mesh;patch.instance_count=count
             var k:=0
             for line in range(count):
-                var p:=Vector2(x0+r.randf()*16.,z0+r.randf()*16.)
+                var p:=Vector2(x0,z0)+Vector2(line%across+r.randf(),line/across+r.randf())*(16./across)
                 var c:=roundi((p.y+48.)*.5)*49+roundi((p.x+48.)*.5)
                 var grime:Vector2=field.ink[c]
-                if grime.x>.392 or lot.bare[c]:continue
+                if lot.bare[c] or grime.x>.679:continue
+                var wear:=Chart.wear(field,p)
+                if wear>.496 or (wear>.294 and r.randf()<.51):continue
                 var gap:Vector2=abs(p-lot.site.p)
                 var garden:bool=(lot.site.kind>=0 or lot.site.hold>0) and maxf(gap.x,gap.y)<lot.site.pad
-                if garden and (gap.x<3.54 or grime.x>.294):continue
+                if garden and (gap.x<2.38 or wear>.368):continue
                 var y:=Chart.sample(field,p)
                 if y<-.073:continue
                 var ci:=clampi(c,49,2351)
@@ -507,7 +512,7 @@ func _meadow(lot:Dictionary,strip:=-1):
                 ci=ci/49*49+di
                 var sx:float=(field.v[ci+1].y-field.v[ci-1].y)*.25
                 var sz:float=(field.v[ci+49].y-field.v[ci-49].y)*.25
-                if absf(sx)+absf(sz)>.727:continue
+                if sx*sx+sz*sz>.619:continue
                 var wet:Vector3=field.eco[c]
                 var ripe:=smoothstep(.27,.683,wet.y)
                 var verge:=smoothstep(.001,.182,grime.x)
@@ -515,19 +520,24 @@ func _meadow(lot:Dictionary,strip:=-1):
                 if grime.y<.681:variant=1
                 elif ripe>.718 and bio in [6,1]:variant=3
                 elif y<.49:variant=5
-                var width:=r.randf_range(.839,1.69)
-                var height:=r.randf_range(.34,.712)*(.77+.525*ripe+.33*verge)
-                if garden:height*=.593
+                var width:=r.randf_range(1.014,1.621)
+                var height:=r.randf_range(.322,.657)*(.65+.593*ripe+.189*verge)
+                var trim:=smoothstep(.042,.477,wear)
+                height*=1.-.734*trim
+                width*=1.-.427*trim
+                if garden:height*=.68
+                if bio==2 or y>38.:height*=.61
+                if y>48.+wet.y*9.:continue
                 var grain:float=field.paving[c].a
                 if grain>.21:
                     variant=7 if grain>.719 else 6
                     height=(.26 if grain<.47 else .69+grain*.54)*r.randf_range(.861,1.115)
-                    width*=1.24
+                    width*=1.126
                     if grain>.459 and r.randf()<.363:
                         var b:=Basis(Vector3.UP,r.randf_range(.0,TAU)).scaled(Vector3.ONE*height)
                         lot.beds.append(["wheat",Transform3D(b,Vector3(p.x,y+.017,p.y))])
                 var basis:=Basis(Vector3.UP,r.randf_range(.0,TAU)).scaled(Vector3(width,height,width))
-                patch.set_instance_transform(k,Transform3D(basis,Vector3(p.x,y-.058,p.y)))
+                patch.set_instance_transform(k,Transform3D(basis,Vector3(p.x,y-.049,p.y)))
                 patch.set_instance_custom_data(k,Color((variant*8.+r.randi()%8)/64.,grime.y,sx+.5,sz+.5));k+=1
             if k==0:continue
             patch.visible_instance_count=k

@@ -2,7 +2,7 @@ extends RefCounted
 ## Angular relief outside the simulation. Nothing interactive lives here;
 ## slopes, trails, buildings and the trees in the near valley are real.
 ## Fourier bands divide the circumference, including the very last texel.
-const WIDTH:=2048
+const WIDTH:=4096
 
 static func paint(s:int) -> ImageTexture:
     var r:=RandomNumberGenerator.new();r.seed=s
@@ -20,10 +20,19 @@ static func paint(s:int) -> ImageTexture:
                 var flute:=sin(x*n+phase+.653*cos(2.*x+offset))
                 var v:=flute if layer==2 else 2.*absf(flute)-1.307
                 ridge[j][layer]+=amp*v
+    # Small irregular ranks of conifers and breaks on the two lower lips.
+    # Add the whole height of a tree, including its flanks, on the cylinder.
+    var trees:=PackedFloat32Array();trees.resize(WIDTH)
+    for i in range(673):
+        var centre:=r.randi_range(0,WIDTH-1)
+        var h:=r.randf_range(.009,.039)*smoothstep(-.056,.027,ridge[centre].z+.059)
+        var width:=r.randi_range(1,4)
+        for k in range(-width,width+1):
+            var ix:=posmod(centre+k,WIDTH)
+            trees[ix]=maxf(trees[ix],h*(1.-.818*absf(float(k)/width)))
     for j in range(WIDTH):
         var p:=ridge[j]
-        var fir:=r.randf()*r.randf()*.024
-        var ink:=Color(.297+p.x,.183+p.y,.088+p.z+fir,.013+.69*p.w+fir*.67)
+        var ink:=Color(.316+p.x*1.184,.187+p.y,.089+.879*p.z+trees[j],.031+.763*p.w+trees[(j+711)%WIDTH])
         canvas.set_pixel(j,0,Color(ink.r*1.84,ink.g*1.84,ink.b*1.84,ink.a*1.84+.24))
     return ImageTexture.create_from_image(canvas)
 

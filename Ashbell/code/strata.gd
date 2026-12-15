@@ -486,6 +486,16 @@ static func incline(t:Dictionary,n:int) -> float:
     var dz:=maxf(absf(v[i+c].y-v[i].y),absf(v[i-c].y-v[i].y))
     return maxf(dx,dz)/t.step
 
+# The very same diagonal for sowing as for walking. Using just the
+# nearest 2 m vertex can put tall tufts right in a passing wagon's rut.
+static func wear(t:Dictionary,p:Vector2) -> float:
+    var x:=clampf((p.x+HALF)*.5,.0,47.9999)
+    var z:=clampf((p.y+HALF)*.5,.0,47.9999)
+    var n:=int(x)+int(z)*49
+    var tex:PackedVector2Array=t.ink
+    x-=int(x);z-=int(z)
+    return tex[n].x*(1.-maxf(x,z))+tex[n+50].x*minf(x,z)+tex[n+(49 if z>x else 1)].x*absf(x-z)
+
 static func tone(t:Dictionary,p:Vector2) -> Vector2:
     var x:=clampi(roundi((p.x+HALF)/t.step),0,t.side-1)
     var y:=clampi(roundi((p.y+HALF)/t.step),0,t.side-1)

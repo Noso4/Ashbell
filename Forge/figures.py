@@ -1026,17 +1026,28 @@ def sundries():
                     ear(m, tip, i)
                 else:
                     florets(m, tip, color, i)
-        for k, color in enumerate(["548742", "377053", "ab4c32", "a37b41"]):
+        # Long sedges between the shorter, instanced blades. A folded rib
+        # curves away from its root, not a pointed stone that grows upright.
+        for k, color in enumerate(["78b942", "4c9e59", "d97e38", "b5a543"]):
             m = Effigy("grass" + str(k) + suffix, 6, 34)
             m.joint = m.reach
-            for i in [0, 2, 3, 4] if far else range(5):
-                t = direction(i * 2.4) * (0.09 + 0.109 * i) + Y * (0.971 - 0.074 * i)
-                a = -Y * 0.41 + direction(i * 2.4) * 0.073
-                ink = "22423c" if not i % 3 else color
-                if far:
-                    stalk(m, a, t, 0.162, 0.153, ink)
-                else:
-                    m.vane(a, t, 0.137, 0.126, ink)
+            for i in ([0, 1, 4, 6, 7, 9, 12] if far else range(13)):
+                a = i * 2.4 + 0.59 * k
+                arm = direction(a)
+                side = direction(a + 1.417)
+                foot = arm * (0.038 + 0.014 * i)
+                r = 0.037 if far else 0.018 + 0.009 * (i % 3)
+                dy = 0.954 - 0.034 * i + 0.128 * sin(a * 3.2)
+                dx = 0.206 + 0.029 * i
+                old = []
+                for j, t in enumerate([0, 0.57, 1] if far else [0, 0.43, 0.74, 1]):
+                    p = foot + arm * (dx * t * t) + Y * (dy * (2.28*t-0.97*t*t)-0.38)
+                    edge = side * r * (1.15 - t**3) + arm * (0.28 * r * t)
+                    row = [p - edge, p + edge]
+                    if j:
+                        tint = color if t > 0.69 else ("276343" if k < 2 else "725522")
+                        m.q(old + row[::-1], tint, 0.61 + 0.49*t + 0.086*sin(a))
+                    old = row
 
 
 def make(people):

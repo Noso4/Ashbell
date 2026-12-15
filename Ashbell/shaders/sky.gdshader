@@ -42,15 +42,15 @@ void sky(){
     c=mix(c,high_cloud.r*.855,crown);
     silk=mix(silk,.656*wisp,crown);
     float roof=ceil(smoothstep(-.13,1.01,v)*12.)/12.;
-    // Silver ceiling over a warm slit in the cloud deck. Bright gold
-    // survives in the cloud edges and the visible shaft of sunlight.
-    vec3 day=mix(vec3(.799,.784,.661),vec3(.193,.276,.369),sqrt(roof));
-    day=mix(day,vec3(.362,.469,.532),.25*smoothstep(.063,.307,v));
+    // Luminous air at the skyline; colder and more saturated towards the
+    // zenith. The same warm break lights cirrus and the far ice field.
+    vec3 day=mix(vec3(.986,.91,.659),vec3(.114,.364,.689),sqrt(roof));
+    day=mix(day,vec3(.293,.652,.822),.39*smoothstep(.08,.407,v));
     float fringe=smoothstep(.612,.837,c)+step(.639,silk)*.156;
-    vec3 noon=mix(vec3(.218,.297,.355),vec3(.582,.587,.547),smoothstep(.147,.77,c));
-    noon=mix(noon,vec3(.925,.811,.603),fringe*.737);
+    vec3 noon=mix(vec3(.218,.396,.602),vec3(.871,.863,.774),smoothstep(.176,.767,c));
+    noon=mix(noon,vec3(1.,.879,.623),fringe*.844);
     noon=mix(noon,vec3(.955,.521,.34),sunset*step(.31,c)*(1.-step(.67,c))*.763);
-    day=mix(day,vec3(.961,.471,.27)*(.94-roof*.653)+vec3(.012,.052,.131),sunset*.86);
+    day=mix(day,vec3(1.,.569,.193)*(1.217-roof*.813)+vec3(.023,.058,.152),sunset);
     vec3 indigo=mix(vec3(.309,.275,.609),vec3(.119,.169,.39),smoothstep(.015,.44,roof));
     indigo=mix(indigo,vec3(.027,.026,.118),smoothstep(.24,.985,roof));
     vec3 nights=mix(vec3(.072,.054,.19),vec3(.246,.242,.531),floor(smoothstep(.14,.919,c)*5.+.28)*.2);
@@ -85,31 +85,54 @@ void sky(){
         moon+=step(disc-.007,r)*vec3(.22,.231,.093);
         color=mix(vec3(1.,.906,.671),moon,night);
     }
-    vec3 ice_ink=mix(vec3(.859,.728,.567),vec3(.252,.326,.616),night);
+    vec3 ice_ink=mix(vec3(.901,.817,.612),vec3(.252,.326,.616),night);
     color=mix(color,ice_ink,silk*(.38-.16*crown));
     // Ink four angular ridgelines in back-to-front order. The first
     // carries snow cornices, the last two break into ranks of firs.
     if(v<max(max(distant,mid),max(line.b,near_line))){
         float u0=u+slide*.49;
-        vec3 mist=mix(vec3(.468,.54,.553),vec3(.128,.167,.262),night);
+        // Keep ridges in separate hue and value families. Extra shoulders
+        // are sampled at an oblique angle so that their sunny faces run
+        // down from the notches, rather than tracing a horizontal band.
+        vec3 cold=mix(vec3(.473,.704,.84),vec3(.136,.193,.339),night);
+        vec3 shoulder=mix(vec3(.177,.461,.671),vec3(.083,.133,.246),night);
+        vec3 wood=mix(vec3(.074,.343,.379),vec3(.038,.079,.152),night);
+        vec3 spur=mix(vec3(.051,.202,.233),vec3(.026,.061,.108),night);
+        vec3 firelight=vec3(1.,.629,.221);
+        cold=mix(cold,firelight,sunset*.847);
+        shoulder=mix(shoulder,vec3(.788,.29,.216),sunset*.834);
+        wood=mix(wood,vec3(.551,.139,.207),sunset*.825);
+        spur=mix(spur,vec3(.209,.079,.191),sunset*.865);
+        float broken=texture(zenith,vec2(fract(u0*4.+.73),.762-v*1.29)).g-.483;
+        float warm=smoothstep(.63,1.,max(.0,1.-.813*r))*(1.-night);
         if(v<distant){
-            vec2 sample_face=vec2(fract(u0*3.+.73),.74-v*1.17);
-            float stratum=texture(zenith,sample_face).g-.547;
-            float ledge=(.341-v)*.106+.009*stratum;
+            float cut=distant-v;
+            float ledge=(.36-v)*.082+.008*broken;
             float l=texture(ridges,vec2(u0+ledge-.004,.5)).r;
             float h=texture(ridges,vec2(u0+ledge+.004,.5)).r;
-            float glint=smoothstep(-.068,.063,h-l+stratum*.095);
-            float top=1.-smoothstep(.041,.134,distant-v);
-            float snow=smoothstep(.234,.369,v+glint*.061+.043*stratum)*step(.38,top*glint);
-            vec3 rock=mix(vec3(.301,.389,.447),vec3(.576,.583,.572),glint*.637);
-            rock=mix(rock,vec3(.803,.756,.664),snow*.76);
-            color=mix(mist,rock,smoothstep(.0,.278,v)*(.627-.54*night));
+            float glint=smoothstep(-.048,.063,h-l+broken*.086);
+            float cornice=smoothstep(.239,.363,v+.066*glint+.042*broken);
+            float snow=cornice*step(.19,(1.-smoothstep(.03,.152,cut))*glint+broken*.114);
+            color=mix(shoulder,cold,.312+.592*glint);
+            color=mix(color,mix(vec3(.93,.912,.769),firelight,sunset*.648),snow*(1.-night));
+            color=mix(color,cold,.219*smoothstep(.0,.087,cut));
+            color+=vec3(.184,.068,.012)*warm;
         }
-        if(v<mid)color=mix(mist,mix(vec3(.231,.296,.37),vec3(.067,.09,.182),night),.311+.264*smoothstep(.02,.213,v));
-        if(v<line.b)color=mix(mist,mix(vec3(.171,.247,.298),vec3(.052,.069,.136),night),.62-.228*smoothstep(.0,.147,line.b-v));
-        if(v<near_line)color=mix(mist,mix(vec3(.136,.213,.246),vec3(.052,.066,.133),night),.651*smoothstep(-.169,.068,v));
-        color+=vec3(.181,.113,.066)*max(.0,1.-r*1.91)*(1.-night);
-        color=mix(color,vec3(.532,.337,.309),sunset*.478);
+        if(v<mid){
+            float spur_line=texture(ridges,vec2(u+slide*.74+.012-v*.084,.5)).g/1.84;
+            float notch=step(v+.043*broken,spur_line-.028);
+            color=mix(shoulder,cold,.202*smoothstep(.024,.124,mid-v)+.133*notch);
+            color+=vec3(.142,.081,.019)*warm;
+        }
+        if(v<line.b){
+            float pine=texture(ridges,vec2(u+slide+.017,.5)).b*.54;
+            float lee=step(v+.028*broken,pine-.068);
+            color=mix(wood,shoulder,.203+.201*lee);
+        }
+        if(v<near_line){
+            float hollow=texture(ridges,vec2(u+1.22*slide-.031,.5)).a;
+            color=mix(spur,wood,.169+.361*smoothstep(.21,.38,hollow-v+.024*broken));
+        }
     }
     vec2 fire=vec2(abs(fract(u+.185+drift)*2.-1.),clamp(.956-v*.82,.0,1.));
     vec3 eclipse=texture(storm,fire).rgb*vec3(1.075,.79,.836);

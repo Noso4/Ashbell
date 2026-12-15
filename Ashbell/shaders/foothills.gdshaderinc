@@ -21,25 +21,28 @@ vec3 low_ranges(vec3 ray, float night, float dusk, float cloud, float dark){
     float slope=textureLod(ridges,vec2(wide+.442+v*.096,.5),.0).b;
     float lay=textureLod(ridges,vec2(close+.703-v*.051,.5),.0).a;
     float tips=textureLod(ridges,vec2(close*3.+v*.13,.5),.0).b;
-    vec3 air=mix(vec3(.459,.536,.565),vec3(.103,.149,.254),night);
-    vec3 pine=mix(vec3(.148,.256,.257),vec3(.032,.054,.092),night);
-    vec3 shelf=mix(vec3(.339,.409,.449),vec3(.044,.071,.153),night);
+    vec3 air=mix(vec3(.459,.742,.896),vec3(.083,.154,.336),night);
+    vec3 pine=mix(vec3(.063,.287,.258),vec3(.017,.061,.099),night);
+    vec3 shelf=mix(vec3(.133,.413,.614),vec3(.041,.089,.174),night);
+    air=mix(air,vec3(1.,.567,.212),dusk*.874);
+    shelf=mix(shelf,vec3(.726,.282,.237),dusk*.793);
+    pine=mix(pine,vec3(.264,.073,.192),dusk*.781);
     vec3 tone=air;
     if(v<far_belt){
-        float lit=smoothstep(.02,.141,a.b-slope);
-        tone=mix(air,shelf,.73-lit*.349+.116*step(.126,tips));
-        tone=mix(tone,air,.273*smoothstep(.0,.122,far_belt-v));
+        float lit=smoothstep(-.018,.131,a.b-slope);
+        tone=mix(air,shelf,.863-lit*.396-.147*step(.186,tips));
+        tone=mix(tone,air,.186*smoothstep(.0,.122,far_belt-v));
     }
     if(v<wood){
-        float light=smoothstep(-.019,.103,lay-b.a+tips*.23);
-        tone=mix(shelf,pine,.663-.352*light);
-        tone=mix(tone,air,.044+.136*smoothstep(.015,.12,wood-v));
+        float light=smoothstep(-.019,.112,lay-b.a+tips*.231);
+        tone=mix(shelf,pine,.53-.41*light);
+        tone=mix(tone,air,.133*smoothstep(.015,.12,wood-v));
     }
     if(v<holt){
-        tone=mix(pine,shelf,.033+.281*smoothstep(.156,.307,tips+lay*.28));
-        tone=mix(tone,air,.041+.13*smoothstep(.0,.171,holt-v));
+        float light=smoothstep(-.021,.151,tips-.831*c.b+lay*.167);
+        tone=mix(pine,shelf,.086+.372*light);
+        tone+=vec3(.017,.066,.012)*light*(1.-night)*(1.-dusk);
     }
-    tone=mix(tone,air,.417*cloud);
-    tone=mix(tone,vec3(.568,.359,.324),dusk*.452);
+    tone=mix(tone,air,.29*cloud);
     return mix(tone,vec3(.266,.104,.18),dark*.808);
 }

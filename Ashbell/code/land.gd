@@ -520,23 +520,48 @@ var last_lens:=-1.
 # A clump is rooted at both ends on the same surface used for walking.
 var blades:=[]
 var sward_count:=0
-# Each leaf is a closed tetrahedron, rooted at three different points in
-# the local slope. One shared mesh, no alpha cutouts or view-facing normals.
+# The same indexed tuft grows on both sides of the frontier. Each shoot has
+# its own root, rib, raking edge and bowed tip in model space. A leaf can
+# turn edge-on without dragging the rest of the tuft round with the viewer.
+# UV is (ink along the vein, rise in metres before settling onto the slope).
 func rye() -> ArrayMesh:
-    var corners:=PackedVector3Array()
-    var uv:=PackedVector2Array()
-    for i in range(6):
-        var s:=Vector3.FORWARD.rotated(Vector3.UP,2.4*i+.8)
-        var n:=s.cross(Vector3.UP)
-        var p:Vector3=s*[.015,.17,.29,.36,.132,.278][i]
-        var tip:Vector3=p+s*(.073+.016*(i%3))+Vector3.UP*[1.,.92,.79,.67,.86,.714][i]
-        var a:=p-n*.087-s*.039
-        var b:=p+n*.087-s*.039
-        var c:=p+s*.061
-        for point in [a,b,tip,c,b,a,c,tip]:
-            corners.append(point)
-            uv.append(Vector2((i%4)*.11+(0. if point==c else .115),point.y))
-    return _make_mesh(corners,uv,uv)
+    var points:=PackedVector3Array()
+    var ink:=PackedVector2Array()
+    var weave:=PackedInt32Array()
+    var dice:=RandomNumberGenerator.new();dice.seed=27223
+    for i in range(19):
+        var upright:=i%4==0
+        var angle:=i*2.39996+dice.randf_range(-.417,.417)
+        var outward:=Vector3(sin(angle),.0,cos(angle))
+        var p:=outward*(.043+.354*sqrt((i+.25)/19.))
+        var reach:=dice.randf_range(.098,.249)+(.0 if upright else .077)
+        var length:=dice.randf_range(.737,1.067) if upright else dice.randf_range(.411,.816)
+        var wide:=dice.randf_range(.011,.023) if upright else dice.randf_range(.015,.028)
+        var lean:=outward.rotated(Vector3.UP,dice.randf_range(-1.23,1.18))
+        var n:=lean.cross(Vector3.UP).rotated(Vector3.UP,dice.randf_range(-.671,.671))
+        var light:=dice.randf_range(-.145,.176)
+        var first:=points.size()
+        var count:=3 if i%3==1 else 2
+        for j in range(count+1):
+            var u:=float(j)/count
+            var h:=length*(u*(1.13-.13*u) if upright else u*(1.739-.84*u))
+            var stem:=p+lean*reach*u*u+outward*.047*u
+            var edge:=n.rotated(Vector3.UP,.918*u)*wide*(1.07-.93*u*u)
+            var v:=.126+light+u*.827
+            for half in [-1,1]:
+                points.append(stem+edge*half+Vector3.UP*h)
+                ink.append(Vector2(v+.048*half,h))
+            if j==0:continue
+            var k:=first+2*(j-1)
+            weave.append_array(PackedInt32Array([k,k+1,k+3,k,k+3,k+2]))
+    var arrays:=[]
+    arrays.resize(Mesh.ARRAY_MAX)
+    arrays[Mesh.ARRAY_VERTEX]=points
+    arrays[Mesh.ARRAY_TEX_UV]=ink
+    arrays[Mesh.ARRAY_INDEX]=weave
+    var mesh:=ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+    return mesh
 
 func _sow():
     var file:=FileAccess.get_file_as_bytes('res://world/sward.dat')
