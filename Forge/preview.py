@@ -56,7 +56,7 @@ def encode():
         "-x264-params",
         "qcomp=0.72:deblock=-1,-1:aq-mode=3",
         "-b:v",
-        "2800k",
+        "2592k",
         "-passlogfile",
         str(CAPTURE / "encode"),
     ]
@@ -74,7 +74,7 @@ def encode():
         "-movflags",
         "+faststart",
         "-metadata",
-        "title=Пепельный ветер · Полевая дорога · 8.0",
+        "title=Пепельный ветер · Каменные пороги · 9.0",
         "-metadata",
         "comment=Десять планов из игры, 24 кадра/с. Съёмка и звук: Godot 4.4.1 Movie Maker.",
         str(output),
