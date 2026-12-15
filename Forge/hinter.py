@@ -390,9 +390,11 @@ def curios():
 def make():
     import fair
     import household
+    import provinces
 
     fair.make()
     household.make()
     masonry()
     street()
     curios()
+    provinces.make()
