@@ -24,6 +24,7 @@ var under:=""
 var outside:=Vector2.ZERO
 var last_site:=""
 var last_step:=""
+var last_stamp:=-1
 var left_behind:Dictionary={}
 var home:="home"
 var nearest:Dictionary={}
@@ -284,9 +285,7 @@ func _join():
     var active:Array=w.homes.duplicate()
     if w.hall:active.append(w.hall)
     var current:int=w.zone
-    if under and w.hall.links and halls.has(under):
-        for id in halls[under].keys():
-            if not w.hall.links.has(Chart.parse(id)):halls[under].erase(id)
+    if under:_match_plan()
     var keep:={}
     for lot in active:keep[lot.id]=true
     for key in present.keys():
@@ -407,9 +406,16 @@ func detect():
     var local:Vector2=g.pos-Vector2(off)*96.
     var plot:Dictionary=w.chunks[w.origin+off].site
     var id:String=plot.id
-    if last_step!=id:
-        last_step=id
-        if not walked.has(id):walked[id]=true;g.dirty=true
+    # One mark every 12 m, packed as four small exact JSON integers. A
+    # short detour or a step across a streaming seam cannot light a district.
+    var stamp:=clampi(floori((local.x+48.)/12.),0,7)+8*clampi(floori((local.y+48.)/12.),0,7)
+    if last_step!=id or last_stamp!=stamp:
+        last_step=id;last_stamp=stamp
+        if not walked.get(id) is Array:walked[id]=[0,0,0,0]
+        var line:=stamp>>4
+        var bit:=1<<(stamp&15)
+        var mask:=int(walked[id][line])
+        if (mask&bit)==0:walked[id][line]=mask|bit;g.dirty=true
     if plot.kind>=0 and local.distance_to(plot.p)<maxf(13.,plot.pad+5.3):
         nearest=plot
         if not opened.has(id):
@@ -526,12 +532,20 @@ func shut():
     _drop(w.hall.id);w.clear_hall()
     sync()
 
+# A legacy floor may have fewer (or different) halls. Filter its ink not
+# only on restoration indoors but also on the first visit from outside.
+func _match_plan():
+    if w.hall.links and halls.has(under):
+        for id in halls[under].keys():
+            if not w.hall.links.has(Chart.parse(id)):halls[under].erase(id)
+
 func walked_through(entering:bool):
     var door:Dictionary=w.joint.outer
     if entering:
         var flat:String=door.get("room","")
         under=door.site.id+(":"+flat if flat else "")
         outside=door.landing+Chart.vector(door.site.cell,w.origin)
+        _match_plan()
         g.flags["entered_"+under]=true
     else:under=""
     g.toast(door.target if entering else door.site.title,1.48)

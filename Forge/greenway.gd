@@ -85,6 +85,7 @@ func hands():
     g.command('title');await process_frame
     g.book.open(slot);a=g.atlas;w=g.land;jar=g.life.cargo.supply_water
     expect(w.joint and not w.zone and jar.zone==1 and jar.node.is_visible_in_tree() and jar.spot.is_equal_approx(where),'ajar restart')
+    expect(a.walked['0.0'].size()==4 and a.walked['0.0'].map(func(v):return int(v))==book.walked['0.0'].map(func(v):return int(v)),'survey bits after a restart')
     var other:Dictionary=g.entity_by_id['entrys0.0~room/2']
     g.houses.Sill.unhook(g.houses)
     expect(jar.spent and a.left_behind.has(jar.id),'unlit and packed')
@@ -149,6 +150,29 @@ func groves():
             if animal.kind=='mallard' and h>=.0:contacts=false
             if animal.kind=='fallow' and absf(h-animal.node.position.y)>.002:contacts=false
     expect(contacts and old.p.distance_to(place)>2.3,'diving ducks, startled deer and terrain contact')
+    # Cartography opens along the actual journey rather than 96m at a time.
+    g.pos=Vector2(w.chart.bridge_x(),0.);g._snap_view();g._detect()
+    var veil:PackedFloat32Array=a.desk._footprints()
+    var ix:=80+roundi(g.pos.x*.5)
+    expect(veil[80*160+ix]<.4 and veil[80*160+102]>274.,'narrow reveal next to the bridge')
+    g.pos=Vector2(41.,-46.);g._detect()
+    g.pos=Vector2(-41.,44.);g._detect()
+    var sheet:Array=a.walked['0.-1']
+    expect(sheet.size()==4 and int(sheet[0])&128 and int(sheet[3])&256,'both signs, first and last mask of a surveying square')
+    g.pos=Vector2(.0,-53.);g._detect()
+    var first:PackedFloat32Array=a.desk._footprints()
+    a._slide(Vector2i(0,-2))
+    var second:PackedFloat32Array=a.desk._footprints()
+    var steady:=true
+    for y in range(112):
+        for x in range(160):
+            if absf(first[y*160+x]-second[(y+48)*160+x])>.0002:steady=false
+    expect(steady,'unchanged surveyed strip after floating origin moved')
+    a._slide(Vector2i.UP)
+    w.set_budget(true)
+    expect(w.chunks[Vector2i.UP].sod.get_child(0).visibility_range_end==36.,'lower grass range for existing cells')
+    w.set_budget(false)
+    expect(w.chunks[Vector2i.UP].sod.get_child(0).visibility_range_end==55.,'restore full meadow at once')
     var dry:=true;var crowns:=0;var flowers:={};var bushes:=0
     var deck:=Rect2(w.chart.bridge_x()-2.,-12.4,4.,24.8)
     for v in w.homes:

@@ -95,9 +95,12 @@ func prompt_text(e:Dictionary) -> String:
         if e.has("blocked") and not g.flags.has(e.blocked):return "Разбить завал"
     if e.has("door"):
         if is_same(world.sill,e):return "Закрыть дверь"
-        if e.zone and e.k=="return":return "Открыть дверь наружу"
+        if e.zone and e.k=="return":
+            if e.zone==32:return "Открыть · "+e.name
+            return "Открыть · В долину"
+        if e.has("balcony"):return "Открыть · Палата мер"
         if e.zone and e.k=="escape" and e.get("gate",0)==0:return "Открыть дверь наружу"
-        return "Открыть · "+e.name.trim_prefix("Войти · ").trim_suffix(" · Наверх")
+        return "Открыть · "+e.name.trim_prefix("Войти · ").trim_suffix(" · Наверх").trim_suffix(" · Спуститься")
     return e.name
 
 func can_offer(e:Dictionary) -> bool:

@@ -18,6 +18,36 @@ var tablet:=""
 func clear():
     paper=null;sheet=0;fires=false;sites.clear();camps.clear();tablet=""
 
+# Paint from the nearest remembered footsteps, not from the edge of a
+# streaming square. All scratch space is bounded by the atlas page. This
+# also works on the negative side and far from the original settlement.
+static func _dab(veil:PackedFloat32Array,p:Vector2):
+    var xy:=p*.5+Vector2(80.,80.)
+    var col:=roundi(xy.x);var row:=roundi(xy.y)
+    for y in range(maxi(0,row-19),mini(row+20,160)):
+        var q:float=(y-xy.y)*(y-xy.y)
+        var start:=160*y
+        for x in range(maxi(0,col-19),mini(col+20,160)):
+            var d:float=q+(x-xy.x)*(x-xy.x)
+            if d<veil[start+x]:veil[start+x]=d
+
+func _footprints() -> PackedFloat32Array:
+    var veil:=PackedFloat32Array();veil.resize(25600);veil.fill(441.)
+    var a=g.atlas;var w=g.land
+    for lot in w.chunks.values():
+        var id:String=lot.site.id
+        if not a.walked.has(id):continue
+        var shift:=Chart.vector(lot.site.cell,w.origin)
+        var ink=a.walked[id]
+        # In an earlier survey only the fact of a visit was recorded.
+        if not ink is Array or a.opened.has(id):_dab(veil,shift+lot.site.p)
+        if not ink is Array:continue
+        for j in 64:
+            if int(ink[j>>4])&(1<<(j&15)):
+                _dab(veil,shift+Vector2((j%8)*12-42,(j/8)*12-42))
+    _dab(veil,g.pos)
+    return veil
+
 func open():
     if g.land.zone:return
     var w=g.land
@@ -33,6 +63,7 @@ func open():
         var off:=Chart.vector(Chart.parse(row[0]),w.origin)+Vector2(row[1],row[2])
         camps.append([id,row[3],off.distance_to(g.pos),off])
     camps.reverse()
+    var veil:=_footprints()
     var tex:=Image.create_empty(160,160,false,Image.FORMAT_RGB8)
     for y in range(160):
         for x in range(160):
@@ -42,15 +73,27 @@ func open():
             var q:=local-Vector2(off)*96.
             var h:=Chart.sample(lot.field,q)
             var mix:=Chart.tone(lot.field,q)
-            var seen:bool=a.walked.has(lot.site.id)
-            var col:Color=SKY[lot.site.bio]
-            var slope:=clampf(.23*(h-Chart.sample(lot.field,q+Vector2(-1.,-.9))),-.37,.46)
-            col*=.84+slope
+            var k:=(roundi(q.y*.5)+24)*49+roundi(q.x*.5)+24
+            var eco:Vector3=lot.field.eco[k]
+            var hue:Vector2=lot.field.hue[k]
+            var warm:=smoothstep(.021,.533,hue.x)
+            var col:=Color("9099b0").lerp(Color("b46746"),warm)
+            col=col.lerp(Color("496753").lerp(Color("bb914b"),warm),clampf(hue.y,.0,1.))
+            col=col.lerp(SKY[lot.site.bio],.71*(1.-smoothstep(21.,48.,maxf(absf(q.x),absf(q.y)))))
+            var canopy:=smoothstep(.36,.675,eco.x)*smoothstep(.666,.884,1.-mix.x)
+            var slope:=clampf(.32*(h-Chart.sample(lot.field,q+Vector2(-1.,-.9))),-.37,.46)
+            col=col.lerp(Color("233e38"),.75*canopy)*(.87+slope)
             if h>22.:col=col.lerp(Color("e5d2b5"),minf(.85,.018*(h-22.)))
-            if posmod(roundi(h*.94),6)==0:col*=.811
-            if mix.x>.56:col=Color("ebc27c")
-            if h<.0:col=Color("294d64") if h> -2. else Color("152c49")
-            if not seen:col=col.lerp(Color("1a1828"),.91)
+            if posmod(roundi(h*1.78),7)==0:col*=.784
+            if mix.x>.24:col=col.lerp(Color("f4c885"),smoothstep(.24,.68,mix.x))
+            if h<.16:col=Color("4a8587") if h>-.32 else (Color("284c62") if h> -2. else Color("142c45"))
+            # A road crossing the river sits above the bed, not below it.
+            if lot.has("decks"):
+                for planks in lot.decks:
+                    if absf(q.x-planks[0])<=planks[2] and absf(q.y-planks[1])<=planks[3]:
+                        col=Color("ffe2a0") if y%3 else Color("cb995f")
+            var fade:=smoothstep(8.36,18.61,sqrt(veil[y*160+x])+(eco.z-.5)*4.)
+            col=col.lerp(Color("191625"),.93*fade)
             tex.set_pixel(x,y,col)
     paper=ImageTexture.create_from_image(tex)
 
