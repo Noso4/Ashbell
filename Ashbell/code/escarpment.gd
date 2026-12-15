@@ -28,7 +28,6 @@ static func ribs(w,a:Dictionary):
     var r:RandomNumberGenerator=w.chart.random(site.cell,31137)
     var base:int=[0,2,1,0,1,1,0,2,3,0][site.bio]
     var rich:bool=not f.shapes.is_empty()
-    a.ledges=PackedVector4Array()
     # A shoulder is a family of parallel fracture faces, not one very
     # large boulder. The last few stones run out below the waterline.
     for i in range(131 if rich else 67):

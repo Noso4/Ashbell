@@ -406,7 +406,7 @@ func detect():
         return
     var off:=Chart.offset(g.pos)
     var local:Vector2=g.pos-Vector2(off)*96.
-    var plot:Dictionary=w.chunks[w.origin+off].site
+    var plot:Dictionary=w.chunks[w.origin+off].pin
     var id:String=plot.id
     # One mark every 12 m, packed as four small exact JSON integers. A
     # short detour or a step across a streaming seam cannot light a district.
@@ -418,7 +418,10 @@ func detect():
         var bit:=1<<(stamp&15)
         var mask:=int(walked[id][line])
         if (mask&bit)==0:walked[id][line]=mask|bit;g.dirty=true
-    if (plot.kind>=0 or plot.hold) and local.distance_to(plot.p)<maxf(13.,plot.pad+5.3):
+    var feature:int=plot.get("feature",0)
+    var reach:float=maxf(13.,plot.pad+5.3)
+    if feature:reach=6.1 if feature==w.chart.relief.TOR else 29.6
+    if (plot.kind>=0 or plot.hold or feature) and local.distance_to(plot.p)<reach:
         nearest=plot
         if not opened.has(id):
             opened[id]=true;g.flags["seen_"+id]=true

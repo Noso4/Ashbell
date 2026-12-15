@@ -78,6 +78,19 @@ static func _lead(s:Dictionary,v:Vector2) -> PackedVector2Array:
     if not main and v.dot(forward)<0.:forward=-forward
     var curve:=PackedVector2Array([s.p])
     var reach:float=s.pad+3.4
+    if s.kind==5 and v.y>.05:
+        # Through the harbour arch between the posts, then east of the
+        # moorings or round their western arm. Never under the ferry.
+        curve.append(s.p+Vector2(.0,8.54))
+        if v.x<-.41:
+            curve.append(s.p+Vector2(-4.68,11.36))
+            curve.append(s.p+Vector2(-22.64,10.74))
+            curve.append(s.p+Vector2(-27.83,23.47))
+            curve.append(s.p+Vector2(-27.19,39.79))
+        else:
+            curve.append(s.p+Vector2(2.72,18.34))
+            curve.append(s.p+Vector2(4.27,40.37))
+        return curve
     if main:
         curve.append(s.p+forward*(reach*.52))
         curve.append(s.p+forward*reach)
@@ -140,6 +153,10 @@ func _road(book,start:Vector2i,end:Vector2i,grade:int) -> Dictionary:
         var p:Vector2=line[1]
         var h:=maxf(.594,book.nearby(a.cell,p))
         if p.distance_to(a.p)<a.pad+2.:h=a.h
+        # Keep both approaches within the rise available from the *deck*.
+        # Otherwise the last ten metres can undo a long, gentle descent.
+        if start==Vector2i.UP and end==Vector2i.ZERO:
+            h=minf(h,.668+maxf(.0,absf(p.y-96.)-13.)*.243)
         if p.distance_to(jump+b.p)<b.pad+2.:h=b.h
         elevation.append(h)
     for j in range(1,elevation.size()-1):
@@ -154,7 +171,7 @@ func _road(book,start:Vector2i,end:Vector2i,grade:int) -> Dictionary:
         var rise:float=slope*e[0].distance_to(e[1])
         elevation[j+1]=clampf(elevation[j+1],elevation[j]-rise,elevation[j]+rise)
         e.append(Vector2(elevation[j],elevation[j+1]))
-    return {"origin":a.cell,"segments":segments,"box":box.grow(10.),"grade":grade}
+    return {"origin":a.cell,"segments":segments,"box":box.grow(15.6),"grade":grade}
 
 func leaving(book,q:Vector2i) -> Array:
     if _lines.has(q):return _lines[q]
@@ -175,30 +192,34 @@ func leaving(book,q:Vector2i) -> Array:
 static func _strip(marks:PackedVector4Array,step:int,shift:Vector2,a:Vector2,b:Vector2,r:float,grade:int,profile:PackedVector2Array,high:=Vector2.ZERO):
     var lo:=a.min(b)-shift
     var hi:=a.max(b)-shift
-    if lo.x>58. or lo.y>58. or hi.x< -58. or hi.y< -58.:return
+    if lo.x>64. or lo.y>64. or hi.x< -64. or hi.y< -64.:return
     var size:=96/step
     var axis:=b-a
     var inv:=1./maxf(.0001,axis.length_squared())
-    var start:=maxi(0,ceili((lo.x+38.)/step))
-    var stop:=mini(size,floori((hi.x+58.)/step))
-    for j in range(maxi(0,ceili((lo.y+38.)/step)),mini(size,floori((hi.y+58.)/step))+1):
+    var start:=maxi(0,ceili((lo.x+32.)/step))
+    var stop:=mini(size,floori((hi.x+64.)/step))
+    for j in range(maxi(0,ceili((lo.y+32.)/step)),mini(size,floori((hi.y+64.)/step))+1):
         var k:=j*(size+1)
         for i in range(start,stop+1):
             var delta:=Vector2(i*step-48,j*step-48)+shift-a
             var along:=clampf(delta.dot(axis)*inv,.0,1.)
             var d2:=(delta-axis*along).length_squared()
-            if d2>100.:continue
+            if d2>243.35:continue
             var d:=sqrt(d2)
             var lane:=(1.-smoothstep(.14,r+1.39,d))*(1. if grade==2 else .819)
             # The same track on soil, gravel or a low, walkable stone ford.
             var fill:=maxf(.0,.93-maxf(.0,d-r)*.143)
             if high.x>0.:
-                var weight:=1.-smoothstep(r*.92,9.99,d)
+                var weight:=1.-smoothstep(r*.92,15.59,d)
                 var y:=lerpf(high.x,high.y,along)
                 # Keep the height *continuous* around inside bends. A
                 # nearest-segment switch would cut a little vertical step.
-                var w:=weight*weight/(.44+d2)
+                # At a fork the two independent grade envelopes can be
+                # metres apart. Give the saddle a broad common bench,
+                # instead of snapping to the closest rut at the junction.
+                var w:=weight/(64.+d2)
                 profile[k+i]+=Vector2(y*w,w)
+            if d>9.99:continue
             var old:=marks[k+i]
             # Preserve the signed side of the nearest curve. An unsigned
             # distance alone collapses paired ruts on two-metre triangles.
@@ -229,6 +250,39 @@ func nearest(book,c:Vector2i,p:Vector2,limit:float) -> Vector2:
             var gap:=p.distance_squared_to(at)
             if gap<best:best=gap;to=at
     return to
+
+# Siting a roadside encounter is subordinate to its approach. Move by the
+# minimum amount needed to keep the through road and clamp the terrace to
+# the actual cut, not the altitude of the ridge before the road existed.
+func shoulder(book,c:Vector2i,p:Vector2,pad:float) -> Vector3:
+    var routes:=corridors(book,c,38.)
+    var radius:=45.-pad
+    var max_gap:=pad+51.
+    var best:=max_gap
+    var grade:=.0
+    for i in range(3):
+        best=max_gap
+        var delta:=Vector2.ZERO
+        for trail in routes:
+            var shift:Vector2=book.vector(c,trail.origin)
+            for edge in trail.segments:
+                var point:=Geometry2D.get_closest_point_to_segment(p+shift,edge[0],edge[1])
+                var dir:=p+shift-point
+                if dir.length_squared()>=best*best:continue
+                best=dir.length()
+                delta=dir.normalized() if best>.003 else edge[0].direction_to(edge[1]).orthogonal()
+                var t:float=point.distance_to(edge[0])/edge[0].distance_to(edge[1])
+                grade=lerpf(edge[3].x,edge[3].y,t)
+        var clear:=pad*(absf(delta.x)+absf(delta.y))+2.91
+        if best>=clear or i==2:break
+        var next:=(p+delta*(clear-best)).clamp(Vector2.ONE*-radius,Vector2.ONE*radius)
+        if p==next:break
+        p=next
+    var floor_y:float=book.nearby(c,p)
+    if best<max_gap:
+        var rise:=.71+maxf(.0,best-pad)*.276
+        floor_y=lerpf(clampf(floor_y,grade-rise,grade+rise),floor_y,smoothstep(pad+21.,max_gap,best))
+    return Vector3(p.x,maxf(1.21,floor_y),p.y)
 
 func trace(book,s:Dictionary,step:int,profile:PackedVector2Array) -> PackedVector4Array:
     var size:=1+96/step

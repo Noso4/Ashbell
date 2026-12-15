@@ -150,6 +150,9 @@ func mix_scene(dt:float,land,active:bool,threat:bool):
     if land.frontier and open:place=land.water_edge(Vector2(pos.x,pos.z))
     var water:float=1.-smoothstep(2.,16.,place) if open else (.46 if land.zone==4 else 0.)
     if open and land.ground(Vector2(pos.x,pos.z))<.22:water=1.37
+    var falls:float=land.torrent(Vector2(pos.x,pos.z)) if open and land.frontier else .0
+    water=maxf(water,falls*1.84)
+    players.water.pitch_scale=1.-.31*falls
     var near:=0.
     for light in land._closest:
         if light.w>0.:near=maxf(near,1.-smoothstep(1.4,6.,pos.distance_to(Vector3(light.x,light.y,light.z))))

@@ -85,6 +85,7 @@ func scan():
         var c:=Chart.parse(layer if layer else data.address)
         var survey:=int(data.get("survey",6))
         var location:Dictionary=chart.site(c) if survey>=Renewal.VERSION else Renewal.new(chart,survey).location(c)
+        if not layer and data.opened.has(location.id):location=chart.guide(location)
         var label:String=data.get("room_title",Builder.PLACES.get(location.kind,location.title)) if layer else location.title
         if survey<Renewal.VERSION:label+="   ·   новая карта"
         rows.append({"id":id,"title":data.title,"word":data.word,"time":data.hero.get("elapsed",.0),"count":data.opened.size(),"place":label,"bio":location.bio,"stamp":data.get("stamp",0)})

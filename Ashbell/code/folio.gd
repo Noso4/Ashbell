@@ -40,7 +40,7 @@ func _footprints() -> PackedFloat32Array:
         var shift:=Chart.vector(lot.site.cell,w.origin)
         var ink=a.walked[id]
         # In an earlier survey only the fact of a visit was recorded.
-        if not ink is Array or a.opened.has(id):_dab(veil,shift+lot.site.p)
+        if not ink is Array or a.opened.has(id):_dab(veil,shift+lot.pin.p)
         if not ink is Array:continue
         for j in 64:
             if int(ink[j>>4])&(1<<(j&15)):
@@ -54,9 +54,9 @@ func open():
     var a=g.atlas
     sites.clear();camps.clear();sheet=0
     for id in a.opened:
-        var site:Dictionary=w.chart.site(Chart.parse(id))
+        var site:Dictionary=w.chart.guide(w.chart.site(Chart.parse(id)))
         var off:=Chart.vector(site.cell,w.origin)+Vector2(site.p)
-        sites.append([id,site.title,off.distance_to(g.pos),off,site.kind,site.hold])
+        sites.append([id,site.title,off.distance_to(g.pos),off,site.kind,site.hold,site.get("label","")])
     sites.sort_custom(func(x,y):return x[2]<y[2])
     for id in a.places:
         var row:Array=a.places[id]
@@ -189,9 +189,9 @@ func draw_map(u):
     for row in sites:
         var at:Vector2=CARD+row[3]*1.5
         if not VIEW.grow(-12.).has_point(at):continue
-        _pin(u,at,u.GOLD)
+        _pin(u,at,u.CYAN if row[6] else u.GOLD)
         if u._hot(Rect2(at-Vector2.ONE*16.,Vector2.ONE*32.),"m:track:"+row[0]):u._diamond(at.x,at.y,12.,u.HONEY,false)
-        u._text(Chart.TYPES[row[4]] if row[4]>=0 else w.chart.shire.HOUSES[row[5]],clampf(at.x,126.,491.),at.y-18.,15,u.PALE,true,u.FACE,3.,117.)
+        u._text(row[6] if row[6] else (Chart.TYPES[row[4]] if row[4]>=0 else w.chart.shire.HOUSES[row[5]]),clampf(at.x,126.,491.),at.y-18.,15,u.PALE,true,u.FACE,3.,117.)
     for e in g.entities:
         if e.k!="entry" or not a.opened.has(e.site.id):continue
         var at:Vector2=CARD+e.xy*1.5

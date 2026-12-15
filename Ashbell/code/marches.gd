@@ -5,6 +5,7 @@ extends "res://code/land.gd"
 const Chart=preload("res://code/strata.gd")
 const Joiner=preload("res://code/architect.gd")
 const RING:=3
+const Beacon=preload("res://code/beacons.gd")
 const Rock=preload("res://code/escarpment.gd")
 const Cascade=preload("res://code/cataract.gd")
 const Fronts=preload("res://code/fronts.gd")
@@ -99,6 +100,22 @@ func surface_at(p:Vector2) -> String:
     if ground(p)>_base_ground(p)+.046:return "floor"
     return "step" if tone_at(p).r>.52 else "earth"
 
+# The upper stream is well above sea level. Its sound follows the same
+# channel, not the floor of the valley or the centre of a rendering cell.
+func torrent(p:Vector2) -> float:
+    var off:=Chart.offset(p)
+    var lot:Dictionary=chunks.get(origin+off,{})
+    if not lot:return .0
+    var roar:=.0
+    for cut in lot.field.shapes:
+        if cut.f.kind!=chart.relief.FALL:continue
+        var q:Vector2=p-Vector2(off)*96.+cut.shift-cut.f.p
+        var depth:float=q.dot(cut.f.dir)
+        var distance:=Vector2(q.dot(cut.f.side),depth-5.).length()
+        var stream:=1.-smoothstep(4.,17.,absf(q.dot(cut.f.side))) if depth> -21. and depth<.0 else .0
+        roar=maxf(roar,maxf(.53*stream,1.-smoothstep(7.,48.,distance)))
+    return roar
+
 func water_edge(p:Vector2) -> float:
     if ground(p)<.47:return .0
     for k in range(4):
@@ -173,15 +190,17 @@ func _edge(d:Vector2i) -> int:return maxi(absi(d.x),absi(d.y))
 func _square(c:Vector2i):
     var site:Dictionary=chart.site(c)
     var t:Dictionary=chart.terrain(site)
-    var lot:=Joiner.new(chart,site).build()
-    lot.field=t
+    var joiner:=Joiner.new(chart,site)
+    var lot:=joiner.build()
+    var f:Dictionary=chart.relief.get_form(chart,c)
+    lot.field=t;lot.pin=chart.guide(site)
+    if f and f.kind==chart.relief.TOR:Beacon.summit(joiner,f,t)
     lot.grove=[];lot.beds=[]
     _spurs(lot,t)
     _absence(lot)
     _woods(lot)
     lot.plate=Rock.plate(lot)
     _root(lot)
-    var f:Dictionary=chart.relief.get_form(chart,c)
     if f and f.kind==chart.relief.FALL:Cascade.new().span(self,lot,f)
     lot.sod=null
     lot.root.position=Vector3((c.x-origin.x)*96.,.0,(c.y-origin.y)*96.)
@@ -210,6 +229,7 @@ func _reserved(lot:Dictionary,p:Vector2,r:float) -> bool:
         if e.k!="entry":continue
         if p.distance_squared_to(e.landing)<r*r:return true
     if Cascade.wet(lot.field,p,r):return true
+    if lot.get("pin",{}).get("feature",0)==chart.relief.TOR and p.distance_to(lot.pin.p)<4.64+r:return true
     for stone:Vector4 in lot.ledges:
         if absf(p.x-stone.x)>stone.z+r:continue
         if p.distance_squared_to(Vector2(stone.x,stone.y))<pow(stone.z+r,2.):return true
@@ -223,6 +243,10 @@ func _reserved(lot:Dictionary,p:Vector2,r:float) -> bool:
 # none permitted on a trail, in a town, in a harbour or on the tile join.
 func _spurs(lot:Dictionary,t:Dictionary):
     var site:Dictionary=lot.site
+    lot.ledges=PackedVector4Array()
+    for cut in t.shapes:
+        if cut.f.kind==chart.relief.TOR:Beacon.turns(self,lot,cut)
+        elif cut.f.cell==site.cell:Beacon.drowned(self,lot,cut.f)
     Rock.ribs(self,lot)
     if site.kind>=0 or site.hold or site.cell==Vector2i.UP:return
     var r:RandomNumberGenerator=chart.random(site.cell,1454)

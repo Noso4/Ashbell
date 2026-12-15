@@ -201,7 +201,7 @@ func action(cmd:String):
         "fast":a.travel(option)
         "track":
             if a.opened.has(option):
-                var s:Dictionary=g.land.chart.site(Chart.parse(option))
+                var s:Dictionary=g.land.chart.guide(g.land.chart.site(Chart.parse(option)))
                 a.mark(Chart.vector(s.cell,g.land.origin)+s.p,s.title)
         "home":a.mark(Chart.vector(Vector2i.ZERO,g.land.origin)+a.START,"Начало дороги")
         "remove":a.clear_marker();g.menu("play")

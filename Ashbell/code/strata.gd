@@ -246,6 +246,9 @@ func site(c:Vector2i) -> Dictionary:
     if c==NORTH:p.x*=.53
     var h:=nearby(c,p)
     if n>=0 or hold:h=maxf(1.21,h)
+    if hold:
+        var bench:=roads.shoulder(self,c,p,reach)
+        p=Vector2(bench.x,bench.z);h=bench.y
     if n==5:h=1.16
     if c==Vector2i.ZERO:h=5.87
     var shafts:=[]
@@ -269,8 +272,9 @@ func site(c:Vector2i) -> Dictionary:
     if n==WILD and not hold and c!=Vector2i.UP and roll(c,9191)%15==2:
         var companion:=random(c,41495)
         var pt:=Vector2(companion.randf_range(-21.,21.),companion.randf_range(-21.,21.))
-        var floor_y:=nearby(c,pt)
-        if floor_y>1.6:coves.append({"p":pt,"h":floor_y,"scene":int(companion.randi()%8)})
+        if nearby(c,pt)>1.6:
+            var bench:=roads.shoulder(self,c,pt,5.98)
+            coves.append({"p":Vector2(bench.x,bench.z),"h":bench.y,"scene":int(companion.randi()%8)})
     var soil:=roll(q,2457)
     var layout:=soil%5
     if n==0 and (soil>>20)%6<2:layout=5+(soil>>20)%6
@@ -281,6 +285,21 @@ func site(c:Vector2i) -> Dictionary:
     if _places.size()>576:_places.clear()
     _places[c]=s
     return s
+
+# A pin may be on a summit or by the lip of a cascade. This second query
+# runs only after the roads are known. It must not call back into site()
+# while an itinerary is still choosing its two town gates.
+func guide(s:Dictionary) -> Dictionary:
+    if s.kind>=0 or s.hold:return s
+    var f:Dictionary=relief.get_form(self,s.cell)
+    if not f:return s
+    var hill:bool=f.kind==relief.TOR
+    var place:=s.duplicate()
+    place.p=f.p if hill else relief.axis(f,.0,10.53)
+    place.feature=f.kind
+    place.label="Вершина" if hill else "Водопад"
+    place.title=place.label+" «"+s.name+"»"
+    return place
 
 # The same local ecology drives the undergrowth, the canopy, its cast shade
 # and the ground underneath. Edge values come from identical integer knots.
