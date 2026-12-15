@@ -14,8 +14,10 @@ const DISTRICT:=[0,1,2,3,4,5,6,7,8,9,10,0,7,8,10,8]
 const STEM:=["Вер","Соль","Элль","Остер","Фьор","Тир","Норд","Серп","Керн","Зир","Шан","Айн","Каль","Цир","Аль","Риз","Грим","Яр","Мор","Вель","Даг","Ним","Скар","Тень","Орм","Ир","Бран","Дор","Клин","Иль","Лан","Дар"]
 const END:=["хольм","гард","вик","вальд","рейн","дор","мир","бург","ен","гар","вейн","а","гор","шаль","ендаль","вин","фель","бор","марк","хейм","скол","бург","мар","ис","таль","ель","стон","тор","фир","вей","мор","рос"]
 var key:int
+var heritage:=false
 
-func _init(word:String):
+func _init(word:String,old:=false):
+    heritage=old
     key=word.sha256_text().left(8).hex_to_int()
 
 # All arithmetic fits signed 64 bits (including negative coordinates). Map
@@ -34,7 +36,7 @@ func random(c:Vector2i,k:int) -> RandomNumberGenerator:
     return r
 
 static func address(c:Vector2i) -> String:return str(c.x)+"."+str(c.y)
-static func parse(code:String) -> Vector2i:return Vector2i(int(code.get_slice(".",0)),int(code.get_slice(".",1)))
+static func parse(code:String) -> Vector2i:return Vector2i(int(code.get_slice(".",0)),int(code.get_slice(".",1).get_slice(":",0)))
 static func offset(p:Vector2) -> Vector2i:return Vector2i(floori((p.x+HALF)/SIZE),floori((p.y+HALF)/SIZE))
 static func vector(a:Vector2i,b:Vector2i) -> Vector2:return Vector2(a-b)*SIZE
 
@@ -87,7 +89,20 @@ func site(c:Vector2i) -> Dictionary:
     if c==Vector2i.ZERO:
         h=5.87;p=Vector2.ZERO
     elif c==Vector2i.UP:h=15.3+r%8
-    return {"cell":c,"id":address(c),"name":name,"title":TYPES[n]+" «"+name+"»","kind":n,"bio":b,"pad":reach,"p":p,"h":h,"style":roll(c,44)%5}
+    # Independent breakouts beyond the main settlement. Each carries an
+    # altitude and a dry approach shared by the terrain and the stonemason.
+    var shafts:=[]
+    if n in [1,2,3,4,6,10]:
+        var stairs:=random(c,4471)
+        var corner:int=stairs.randi()%4
+        for j in range(2+stairs.randi()%3):
+            var q:Vector2=[Vector2(-1,-1),Vector2(1,1),Vector2(-1,1),Vector2(1,-1)][(corner+j)%4]
+            var v:=Vector2(stairs.randf_range(26.72,35.42),stairs.randf_range(28.72,36.42))*q
+            if n==1:v.x=34.2*q.x
+            if c==Vector2i.UP and q.y>0.:v.y=34.6
+            var dir:=Vector2(-q.x,.0) if stairs.randi()%2 else Vector2(.0,-q.y)
+            shafts.append({"gate":j+1,"p":v,"dir":dir,"h":maxf(2.3,h*.51+stairs.randf_range(-4.27,6.93))})
+    return {"heritage":heritage,"shafts":shafts,"cell":c,"id":address(c),"name":name,"title":TYPES[n]+" «"+name+"»","kind":n,"bio":b,"pad":reach,"p":p,"h":h,"style":roll(c,44)%5}
 
 func _pass(c:Vector2i,i:int) -> Vector2:
     var edge:=c
@@ -217,6 +232,13 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
                 var harbour:=side_in*outlet
                 height=lerpf(height,-3.01,harbour)
                 lane*=1.-harbour
+            if absf(x)>15. and absf(z)>15.:
+                for shaft in s.shafts:
+                    var reach:=Vector2(x,z).distance_squared_to(shaft.p)
+                    if reach>116.:continue
+                    var mix_inn:=1.-smoothstep(5.83,10.41,sqrt(reach))
+                    height=lerpf(height,shaft.h,mix_inn)
+                    lane=maxf(lane,mix_inn*.395)
             verts[n]=Vector3(x,height,z)
             # Openness, footpaths, cold and drought are independent properties.
             var road:=maxf(lane,(.37 if ruins else .71)*(1.-smoothstep(pad*.57,pad*.98,dist)))

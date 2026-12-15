@@ -55,7 +55,7 @@ func assemble():
         w.first_row(address,strip)
     elif strip==5:
         w.centre(address)
-        if under:w.interior(Chart.parse(under))
+        if under:w.interior(Chart.parse(under),under.get_slice(":",1) if ":" in under else "")
     elif strip==6:
         _settle(incoming)
         incoming={}
@@ -71,7 +71,7 @@ func _prepare(data:Dictionary):
     parked.land.hide()
     w=March.new();g.land=w
     g.screen.add_child(w)
-    w.create(parked.land,g.book.word)
+    w.create(parked.land,g.book.word,not data.is_empty() and data.get("survey",6)==6)
     w.set_budget(g.swift)
     w.camera.current=true;g.sound.world=w
     present.clear();nearest={};trail.reset();desk.clear()
@@ -149,7 +149,7 @@ func _remember(a:Dictionary):
 func store() -> bool:
     for a in g.names.cast.values():_remember(a)
     var hero:={"hp":g.hp,"mana":g.mana,"lamp":g.lamp,"vials":g.vials,"elapsed":g.elapsed,"time":w.time_of_day,"bag":g.bag.state(),"power":g.power,"relics":g.relics,"ash":g.ash,"low":g.low,"waypoint":[g.waypoint.x,g.waypoint.y],"tracking":g.tracking if g.has_mark else ""}
-    return g.book.write({"dropped":left_behind,"address":Chart.address(w.origin),"here":[g.pos.x,g.pos.y,g.yaw,g.pitch],"under":under,"exit":[outside.x,outside.y],"hero":hero,"home":home,"flags":g.flags,"watch":g.watch.state(),"living":g.life.state(),"scars":scars,"opened":opened,"walked":walked,"tents":tents,"camp_serial":camp_serial,"places":places,"chapters":chapters,"loss":loss_count,"halls":halls})
+    return g.book.write({"survey":6 if w.chart.heritage else 7,"room_title":w.hall.get("title",""),"dropped":left_behind,"address":Chart.address(w.origin),"here":[g.pos.x,g.pos.y,g.yaw,g.pitch],"under":under,"exit":[outside.x,outside.y],"hero":hero,"home":home,"flags":g.flags,"watch":g.watch.state(),"living":g.life.state(),"scars":scars,"opened":opened,"walked":walked,"tents":tents,"camp_serial":camp_serial,"places":places,"chapters":chapters,"loss":loss_count,"halls":halls})
 
 func _shift(c:Vector2i) -> Vector3:
     var d:=Chart.vector(c,w.origin)
@@ -338,6 +338,7 @@ func detect():
     g.prompt={}
     for e in g.entities:
         if not e.active or e.xy.distance_squared_to(g.pos)>12.25:continue
+        if e.has("out") and (g.pos-e.xy).dot(e.out)<-.274:continue
         if e.k=="crate":
             var score:float=g.life._reach(e.spot+Vector3.UP*e.height*.56,2.83,.73,.98)+.081
             if score<best:best=score;g.prompt=e
@@ -414,18 +415,31 @@ func _discard_ephemera():
 func cross(entry:Dictionary):
     var back:bool=w.zone!=0
     _pack();_empty();g.low=false
+    var plot:Dictionary=entry.site
+    var gate:int=entry.get("gate",0)
+    var angle:=.0
+    var shift:=Chart.vector(plot.cell,w.origin)
     if back:
+        var flat:String=under.get_slice(":",1) if ":" in under else ""
         w.clear_hall();under=""
         g.pos=outside
+        for door in w.chunks[plot.cell].items:
+            if door.k!="entry" or door.get("room","")!=flat or door.get("gate",0)!=gate:continue
+            g.pos=door.landing+shift
+            angle=atan2(-door.out.x,-door.out.y);break
     else:
-        var plot:Dictionary=entry.site
-        under=plot.id
-        outside=entry.xy+Vector2.DOWN*1.86
-        w.interior(plot.cell)
+        var flat:String=entry.get("room","")
+        under=plot.id+(":"+flat if flat else "")
+        outside=entry.landing+shift
+        w.interior(plot.cell,flat)
         g.pos=w.hall.landing
+        for door in w.hall.exits:
+            if door.gate!=gate:continue
+            if gate:g.pos=Vector2(door.spot.x,door.spot.z)+door.out*1.86
+            angle=atan2(-door.out.x,-door.out.y);break
         g.flags["entered_"+under]=true
     _join();_discard_ephemera()
-    _arrive(g.pos,PI if back else .0,.032)
+    _arrive(g.pos,angle,.032)
     if back:g.landmark(entry.site.title,Chart.BIOMES[entry.site.bio])
     else:g.landmark(entry.target,"ПОД ЗЕМЛЁЙ" if w.hall.links else entry.site.title.to_upper())
     g.sound.play("travel",.5);g.save_game()

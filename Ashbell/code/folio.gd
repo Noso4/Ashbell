@@ -109,14 +109,17 @@ func _below(u):
             var pt:=anchor+Vector2(o.x,o.y)*scale
             var radius:=Vector2(o.z,o.w if o.w>0. else o.z)*scale
             u.draw_rect(Rect2(pt-radius,radius*2.),shade)
-    _pin(u,anchor+hall.landing*scale,u.GOLD)
+    for door in hall.exits:
+        if long and door.gate and not a.halls.get(a.under,{}).has(Chart.address(door.cell)):continue
+        var p:=Vector2(door.spot.x,door.spot.z)+Vector2(door.out)*.54
+        _pin(u,anchor+p*scale,u.GOLD if door.gate==0 else u.HONEY)
     _arrow(u,anchor+Vector2(g.pos)*scale)
-    u._big(Builder.PLACES[hall.site.kind],837,139,41,u.HONEY,true,441.)
+    u._big(hall.title,837,139,41,u.HONEY,true,441.)
     u._text(hall.site.title,837,194,20,u.MUTED,true)
     u._rule(676,228,322)
     if long:
         u._text("Исследовано залов: %d / %d"%[a.halls.get(a.under,{}).size(),hall.links.size()],837,271,22,u.CYAN,true)
-        u._prose("Карта заполняется по пути. Маленькие точки по краям залов — открытые арки. Золотой ромб ведёт назад. Дальше всего от него звучит память.",837,326,379.,20,u.PAPER,true)
+        u._prose("Карта заполняется по пути. Точки — арки, золотые ромбы — выходы (%d). Они ведут в разные места наверху. От главной лестницы до памяти — %d залов."%[hall.exits.size(),hall.depth],837,326,379.,20,u.PAPER,true)
     else:u._prose("Тёмные силуэты — мебель, золотой ромб — выход. Спросите о заре у посетителей или передохните у огня.",837,284,384.,21,u.PAPER,true)
     u._button("journal","Дневник",837,483,290,48,2,21)
     u._button("resume","В путь",837,548,290,49,1,23)

@@ -2,6 +2,8 @@ extends RefCounted
 ## Describe the settlement independently from the order the game streams
 ## it. All output is local: a lot may move under the floating origin without
 ## changing its plan, its citizens' identities or its already opened chests.
+const Crypt=preload("res://code/catacombs.gd")
+const Housing=preload("res://code/tenements.gd")
 const Chart=preload("res://code/strata.gd")
 const WOMEN:=["Лея","Руна","Эрса","Айлин","Эльва","Ясна","Севера","Лада","Сибилла","Веста","Нива","Оса","Сольвейг","Тала","Злата","Марена"]
 const MEN:=["Олле","Берт","Ворон","Яр","Хольт","Осип","Дарен","Шафран","Мирт","Левко","Стах","Горис","Арден","Юст","Рябой","Назар"]
@@ -20,17 +22,23 @@ var inside:bool
 var code:String
 var dress:=0
 var freight:=[]
+var chart
+var leases:=[]
+var lease:Dictionary={}
 
-func _init(chart,plot:Dictionary,room:bool=false):
+func _init(geography,plot:Dictionary,room:bool=false,door:Dictionary={}):
+    chart=geography;lease=door
     s=plot;inside=room
     centre=Vector2.ZERO if room else s.p
     base=0. if room else s.h
-    code=("d" if room else "s")+s.id+"~"
-    r=chart.random(s.cell,706 if room else 507)
+    var flat:String=door.get("room","")
+    var number:=int(flat) if flat else 0
+    code=("d" if room else "s")+s.id+(":"+flat if flat else "")+"~"
+    r=chart.random(s.cell,(706 if room else 507)+number*803)
     dress=s.style
     # Dressing a facade must not shuffle residents, rewards or passages.
-    detail=chart.random(s.cell,1491 if room else 1490)
-    plan={"site":s,"parts":{},"items":[],"lamps":[],"people":[],"foes":[],"walls":[],"tops":{},"wicks":[],"spins":[],"area":1 if room else 0,"id":code,"rooms":[],"links":{},"entrance":Vector2.ZERO,"depth":0,"landing":Vector2.ZERO}
+    detail=chart.random(s.cell,(1491 if room else 1490)+number*942)
+    plan={"site":s,"parts":{},"items":[],"lamps":[],"people":[],"foes":[],"walls":[],"tops":{},"wicks":[],"spins":[],"area":1 if room else 0,"id":code,"rooms":[],"title":PLACES.get(s.kind,s.title),"links":{},"wings":[],"exits":[],"entrance":Vector2.ZERO,"depth":0,"landing":Vector2.ZERO}
 
 func dice(n:int) -> int:return r.randi()%n
 func one(options:Array):return options[dice(options.size())]
@@ -101,9 +109,13 @@ func torch(x:float,z:float,cold:=false):
 
 func doors(x:float,z:float):
     add("gateway",x,z)
+    wall(x,z,1.746,.174)
+    for j in [-1,1]:wall(x+1.57*j,z+.167,.203,.287)
+    if s.kind in [0,5]:leases.back().common=true
     var target:String=PLACES[s.kind]
     var e:=item("entry","Войти · "+target,x,z+.46)
-    e.target=target
+    e.target=target;e.out=Vector2.DOWN;e.gate=0
+    e.landing=Vector2(x,z+2.32)+centre
     plan.entrance=Vector2(x,z+.46)+centre
     for side in [-1,1]:
         add("lantern",x+side*1.55,z+.519,1.89,.788)
@@ -118,6 +130,9 @@ func pack(x:float,z:float,scale:=1.,turn:=.0,model:="cask",y:=.0):
     freight.append(plan.items.pop_back())
 
 func finish() -> Dictionary:
+    if not inside:
+        Housing.entrances(self)
+        Crypt.surface(self)
     plan.items.append_array(freight)
     return plan
 
@@ -136,6 +151,7 @@ func home(x:float,z:float,turn:float,levels:int=1):
     wall(x,z,3.084 if sideways else 4.067,4.067 if sideways else 3.084)
     var d:=Vector2(sin(turn),cos(turn))
     var side:=Vector2(d.y,-d.x)
+    leases.append({"p":Vector2(x,z),"out":d,"tower":false,"radius":3.48 if gallery else 3.296,"rise":levels})
     var a:=Vector2(x,z)+3.32*d-1.15*side
     add("lantern",a.x,a.y,1.76,.669,turn)
     light(a.x,a.y,2.08,6.52)
@@ -181,6 +197,7 @@ func keep(x:float,z:float,height:float,width:float,tip:=true):
     var ratio:=Vector3(width,height/12.,width)
     add("donjon",x,z,.0,1.,0.,ratio)
     wall(x,z,width*3.073)
+    leases.append({"p":Vector2(x,z),"tower":true,"radius":3.074*width+.045,"rise":2 if height>15. else 1})
     if tip:
         var spire:=r.randf_range(.96,1.36)*width
         var roof:="spire"
@@ -520,7 +537,8 @@ func mill():
 
 func build() -> Dictionary:
     if inside:
-        if s.kind in [0,5]:tavern()
+        if lease.get("room",""):Housing.furnish(self,lease)
+        elif s.kind in [0,5]:tavern()
         else:crypt()
         return finish()
     match int(s.kind):
@@ -556,7 +574,10 @@ func build() -> Dictionary:
 
 func exit_door(z:float):
     add("gateway",0,z,.0,1.,PI)
-    item("escape","Вернуться на улицу" if s.kind in [0,5] else "Подняться на поверхность",0,z-.44)
+    wall(.0,z,1.77,.17)
+    var e:=item("escape","Вернуться на улицу" if s.kind in [0,5] or lease.get("room","") else "Подняться на поверхность",0,z-.44)
+    e.gate=0;e.cell=Vector2i.ZERO;e.out=Vector2.UP
+    plan.exits.append(e)
     plan.landing=Vector2(.0,z-2.33)
     for sign in [-1,1]:
         add("lantern",sign*1.59,z-.46,1.79,.78)
@@ -629,30 +650,11 @@ func tavern():
 # most distant chamber is found *after* adding those edges, not guessed by
 # geometric distance. Walls and minimap read the same undirected graph.
 func crypt():
-    var w:=3+dice(3)
-    var d:=3+dice(3)
+    var old:bool=chart.heritage
+    var w:=(3 if old else 5)+dice(3)
+    var d:=(3 if old else 5)+dice(3)
     var first:=Vector2i(w/2,d-1)
-    var stack:=[first]
-    var doors_idx:Dictionary={first:0}
-    while not stack.is_empty():
-        var c:Vector2i=stack.back()
-        var choices:=[]
-        for j in range(4):
-            var next:Vector2i=c+Chart.CARDINAL[j]
-            if next.x<0 or next.y<0 or next.x>=w or next.y>=d or doors_idx.has(next):continue
-            choices.append(j)
-        if not choices:stack.pop_back();continue
-        var pick:int=one(choices)
-        var visit:Vector2i=c+Chart.CARDINAL[pick]
-        doors_idx[c]|=1<<pick
-        doors_idx[visit]=1<<((pick+2)%4)
-        stack.append(visit)
-    for c:Vector2i in doors_idx:
-        for j in [0,1]:
-            var next:Vector2i=c+Chart.CARDINAL[j]
-            if dice(6) or not doors_idx.has(next):continue
-            doors_idx[c]|=1<<j
-            doors_idx[next]|=1<<(j+2)
+    var doors_idx:=Crypt.carve(self,w,d,first,old)
     var queue:=[first]
     var distance:Dictionary={first:0}
     var end:=first
@@ -664,6 +666,7 @@ func crypt():
             var next:Vector2i=c+Chart.CARDINAL[j]
             if distance.has(next):continue
             distance[next]=distance[c]+1;queue.append(next)
+    var stairs:=Crypt.stairs(self,doors_idx,distance,first,end)
     plan.depth=distance[end];plan.goal=end-first
     plan.rooms=[[-12*first.x-6,-12*first.y-6,12*(w-first.x)-6,6]]
     exit_door(5.67)
@@ -684,6 +687,7 @@ func crypt():
             if not open:
                 box(hue,p.x,p.y,.0,12.21 if j%2==0 else .44,high,.44 if j%2==0 else 12.21,true)
                 if j==2 and c==first:continue
+                if not old and stairs.has(c) and stairs[c][0]==j:continue
                 if dice(4)==0 and s.kind in [1,2,3]:
                     var q:=p-n*.64
                     add("bookcase",q.x,q.y,.0,.96,PI-j*PI*.5)
@@ -707,7 +711,9 @@ func crypt():
                 wall(u,v,.61)
         var cold:bool=(s.kind in [3,4,10])!=(dice(5)==0)
         torch(x+3.74,z-2.66,cold)
-        if c==end:
+        if not old and stairs.has(c):
+            add("kilim1",x,z,.0,1.18)
+        elif c==end:
             item("verse","Услышать память места",x,z-1.77,"voice",2.74)
             # A different heart for each kind of underground site.
             var relic:String={1:"falcon",2:"saint",3:"amberwood",4:"haul",6:"script",10:"lancets"}[int(s.kind)]
@@ -759,3 +765,6 @@ func crypt():
                 add("votive",x-3.16,z+3.17*j,.0,.937)
                 add("trellis",x-4.03,z+3.92*j,4.46,1.28)
         elif s.kind==10 and c!=end:add("lancets",x,z,high-2.33,.341)
+
+        if not old and c!=end and c!=first and not stairs.has(c):Crypt.dress(self,cell,doors_idx[c],high)
+    for c in stairs:Crypt.door(self,c-first,stairs[c][0],stairs[c][1])

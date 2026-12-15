@@ -67,7 +67,7 @@ def main():
         run(
             "Seeded relief, seams and room graphs",
             ["-s", "../Forge/spans.gd"],
-            "3147 / 3147  errors: 0",
+            "3595 / 3595  errors: 0",
         )
         walks = ["-s", "../Forge/expedition.gd"]
         run("Sandbox: seven voices and two worlds", walks, "252 / 252  errors: 0")

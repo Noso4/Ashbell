@@ -79,10 +79,10 @@ func scan():
         if not data:
             warning="Не удалось прочесть мир №%d. Его файлы оставлены на месте."%id
             continue
-        var chart:=Chart.new(data.word)
+        var chart:=Chart.new(data.word,data.get("survey",6)==6)
         var layer:String=data.get("under","")
         var location:Dictionary=chart.site(Chart.parse(layer if layer else data.address))
-        var label:String=Builder.PLACES.get(location.kind,location.title) if layer else location.title
+        var label:String=data.get("room_title",Builder.PLACES.get(location.kind,location.title)) if layer else location.title
         rows.append({"id":id,"title":data.title,"word":data.word,"time":data.hero.get("elapsed",.0),"count":data.opened.size(),"place":label,"bio":location.bio,"stamp":data.get("stamp",0)})
     rows.sort_custom(func(a,b):return a.stamp>b.stamp if a.stamp!=b.stamp else a.id>b.id)
     page=clampi(page,0,pages()-1)

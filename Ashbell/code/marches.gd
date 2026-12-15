@@ -26,8 +26,8 @@ var homes:=[]
 var bright_sky:=false
 var ebon_sky:=false
 
-func create(book,word:String):
-    chart=Chart.new(word)
+func create(book,word:String,old:=false):
+    chart=Chart.new(word,old)
     frontier=true
     is_locked=false
     livery=book.livery
@@ -80,7 +80,7 @@ func tone_at(p:Vector2) -> Color:
     return Color(tone.x,tone.y,0.)
 
 func surface_at(p:Vector2) -> String:
-    if zone!=0:return "step" if hall.site.kind not in [0,5] else "floor"
+    if zone!=0:return "step" if hall.links else "floor"
     if ground(p)<.21:return "water"
     return "step" if tone_at(p).r>.52 else "earth"
 
@@ -378,9 +378,13 @@ func look_ahead():
         lot.progress=slice_no+1
         if slice_no>=5:planting.pop_back()
 
-func interior(c:Vector2i):
+func interior(c:Vector2i,flat:=""):
     clear_hall()
-    hall=Joiner.new(chart,chart.site(c),true).build()
+    var lease:Dictionary={}
+    if flat:
+        for e in chunks[c].items:
+            if e.k=="entry" and e.get("room","")==flat:lease=e;break
+    hall=Joiner.new(chart,chart.site(c),true,lease).build()
     _root(hall)
     _buckets[1].clear()
     for obs:Vector4 in hall.walls:_collide(_buckets[1],obs)

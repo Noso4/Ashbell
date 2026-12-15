@@ -101,6 +101,14 @@ func maze(site:Dictionary,hall:Dictionary):
     var again:=Architect.new(chart,site,true).build()
     var graph:Dictionary=hall.links
     expect(again.links==graph and again.goal==hall.goal and again.items==hall.items and again.parts==hall.parts,'repeat dungeon '+site.id)
+    var stairs:bool=hall.exits.size()==site.shafts.size()+1 and hall.exits.size()>=3
+    var ids:={}
+    for stair in hall.exits:
+        var dest:Vector2=Vector2(stair.spot.x,stair.spot.z)+stair.out*1.86
+        if ids.has(stair.cell) or not graph.has(stair.cell) or not clear(hall,dest,Vector2(stair.cell)*12.):stairs=false
+        ids[stair.cell]=true
+    expect(stairs,'distinct reachable exits '+site.title)
+    expect(Architect.Crypt.branches(graph)>=6,'real intersections '+site.title)
     graph_hashes[hash(graph)]=true
     rooms+=graph.size();depths[hall.depth]=true
     var reciprocal:=true
@@ -121,7 +129,7 @@ func maze(site:Dictionary,hall:Dictionary):
                 reciprocal=false;continue
             if not path.has(b):path[b]=1+path[a];frontier.append(b)
     expect(physical,'clear centre-to-centre passages '+site.title)
-    expect(reciprocal and path.size()==graph.size() and graph.size()>=9 and graph.size()<=25,'connected dungeon '+site.id)
+    expect(reciprocal and path.size()==graph.size() and graph.size()>=21 and graph.size()<=49,'connected dungeon '+site.id)
     expect(far==hall.depth and far==path[hall.goal] and hall.items.any(func(e):return e.k=='verse' and e.spot.distance_to(Vector3(hall.goal.x*12.,.0,hall.goal.y*12.))<3.),'farthest account '+site.id)
 
 func borders(at:Vector2i):
