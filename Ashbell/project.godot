@@ -4,7 +4,7 @@ config_version=5
 
 [application]
 config/quit_on_go_back=false
-config/version="8.0"
+config/version="9.0"
 config/name="Пепельный звон"
 config/description="Пепельный ветер. Вейра и Дальние земли"
 run/main_scene="res://valley.tscn"

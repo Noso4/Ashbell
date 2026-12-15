@@ -4,13 +4,14 @@ extends RefCounted
 ## Entity IDs use the permanent district number; map IDs use physical cells.
 ## Only the old coordinates and ID permutation are needed, never old terrain.
 const Chart=preload("res://code/strata.gd")
-const VERSION:=8
+const VERSION:=9
 var book
 var six:bool
+var physical:bool
 var jobs:Dictionary={}
 
 func _init(chart,survey:int):
-    book=chart;six=survey<=6
+    book=chart;six=survey<=6;physical=survey>=8
 
 # On the earliest maps the northern stronghold and a handful of redundant
 # sites could have different uses. Prefer the matching parish in the same
@@ -32,7 +33,7 @@ func parish(q:Vector2i) -> Vector2i:
     jobs[q]=found
     return found
 
-func location(q:Vector2i) -> Dictionary:return book.site(book.anchor(parish(q)))
+func location(q:Vector2i) -> Dictionary:return book.site(q if physical else book.anchor(parish(q)))
 
 func _address(id:String) -> String:
     if not id:return ""
@@ -52,10 +53,10 @@ func _entity(key:String) -> String:
     var q:=Chart.parse(code)
     return key.substr(0,i+1)+Chart.address(parish(q))+key.substr(i+1+code.get_slice(":",0).length())
 
-func _keys(old:Dictionary,physical:=false) -> Dictionary:
+func _keys(old:Dictionary,addresses:=false) -> Dictionary:
     var out:={}
     for id:String in old:
-        var code:=_address(id) if physical else _entity(id)
+        var code:=_address(id) if addresses else _entity(id)
         if out.has(code) and old[id] is Dictionary:out[code].merge(old[id])
         else:out[code]=old[id]
     return out
@@ -65,8 +66,8 @@ func _turn(s:Dictionary) -> float:
     return s.turn*PI*.5
 
 func _local(q:Vector2i,p:Vector2) -> Vector2:
+    if physical or q==Vector2i.ZERO:return p
     var place:=location(q)
-    if q==Vector2i.ZERO:return p
     if not six:
         if q==Vector2i.UP:p.x+=place.p.x-roundf(place.p.x/.53)
         return p
@@ -94,12 +95,13 @@ func _cargo(a:Dictionary,from:Vector2i,room:String):
         loose[id]=[item[0],room if item[0] else Chart.address(from+off),point.x,item[2],point.y,item[4],item[5]]
         stock.erase(id)
     for row in loose.values():
-        if not row[0]:_point(Chart.parse(row[1]),row,2,4)
-        row[1]=_address(row[1])
+        if not physical:
+            if not row[0]:_point(Chart.parse(row[1]),row,2,4)
+            row[1]=_address(row[1])
         # Re-bed the object when this place first becomes resident, even if
         # that happens many saves after the migration.
         if row.size()==5:row.append_array([.0,.0])
-        row.append(true)
+        if row.size()==7:row.append(true)
     a.dropped=loose
     life.pools=[]
     if life.has("damp"):life.damp=_keys(life.damp)
@@ -110,6 +112,16 @@ func migrate(original:Dictionary) -> Dictionary:
     var a:=original.duplicate(true)
     var from:=Chart.parse(a.address)
     var room:String=a.get("under","")
+    # Eighth-survey coordinates are already physical, even in unnamed
+    # country. Expanding them again would triple every distance, invent
+    # visits and lose an open lease across the floating-origin boundary.
+    if physical:
+        for row in a.get("tents",{}).values():
+            if row.size()==4:row.append(true)
+        _cargo(a,from,room)
+        if a.has("watch"):a.watch.people={}
+        a.survey=VERSION;a.renewed=true
+        return a
     var at:=Chart.parse(room) if room else from
     var here:=location(at)
     a.address=here.id;a.under=_address(room)

@@ -442,9 +442,8 @@ func _usable(p:Vector2,r:float,bonfire:bool) -> bool:
     if not w.valid(p,r):return false
     if w.zone:return true
     if w.ground(p)<(.451 if bonfire else .145):return false
-    if bonfire:
-        for d in Chart.CARDINAL:
-            if absf(w.ground(p+Vector2(d)*.75)-w.ground(p))>.256:return false
+    for d in Chart.CARDINAL:
+        if absf(w.ground(p+Vector2(d)*.75)-w.ground(p))>(.256 if bonfire else .708):return false
     return true
 
 func _resting(p:Vector2,r:float,bonfire:=false) -> Vector2:

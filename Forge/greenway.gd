@@ -55,7 +55,7 @@ func books():
         expect(connected,'downhill road tree '+word)
         var state:={"survey":7,"address":"0.-1","here":[.0,4.,.2,.3],"under":"0.-1:2","flags":{"seen_0.-1":true,"entered_0.-1:2":true,"commission/folkd0.-1:2~0":true},"hero":{"bag":{"awarded":{"entered_0.-1:2":true}}},"halls":{"0.-1":{"1.-2":true}},"dropped":{"supply_water":[1,"0.-1:2",.0,.0,1.]}}
         var fixed:=recent.migrate(state)
-        expect(state.under=='0.-1:2' and state.survey==7 and fixed.survey==8 and fixed.under=='0.-2:2','copy before write')
+        expect(state.under=='0.-1:2' and state.survey==7 and fixed.survey==9 and fixed.under=='0.-2:2','copy before write')
         expect(fixed.flags.has('commission/folkd0.-1:2~0') and fixed.flags.has('seen_0.-2') and fixed.hero.bag.awarded.has('entered_0.-2:2'),'payment keys')
         expect(fixed.dropped.supply_water[1]=='0.-2:2' and fixed.halls['0.-2'].has('1.-2'),'disjoint addresses')
         expect(old._entity('commission/folkd0.-1:2~0')=='commission/folkd'+old.location(Vector2i.UP).uid+':2~0','sixth survey remaps household')
