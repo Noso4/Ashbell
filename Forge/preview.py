@@ -1,4 +1,4 @@
-"""Encode the 720 gameplay frames and the master bus captured by motion.gd."""
+"""Encode the 720 gameplay frames and the master bus captured by atelier_tour.gd."""
 
 import os
 import subprocess
@@ -13,7 +13,7 @@ CAPTURE = ROOT / ".cache" / "tour"
 def encode():
     for src in ("take00000001.png", "take00000720.png", "take.wav"):
         if not (CAPTURE / src).is_file():
-            raise SystemExit(f"No {src} in {CAPTURE}. Run Forge/motion.gd first.")
+            raise SystemExit(f"No {src} in {CAPTURE}. Run Forge/atelier_tour.gd first.")
     # The end of the capture contains a few extra engine shutdown frames.
     # Keep the near ink cells, distant details and full-resolution interface.
     args = [
@@ -74,7 +74,7 @@ def encode():
         "-movflags",
         "+faststart",
         "-metadata",
-        "title=Пепельный ветер · Каменные пороги · 9.0",
+        "title=Пепельный ветер · Четыре оттиска · 10.0",
         "-metadata",
         "comment=Десять планов из игры, 24 кадра/с. Съёмка и звук: Godot 4.4.1 Movie Maker.",
         str(output),
