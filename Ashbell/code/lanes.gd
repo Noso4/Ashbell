@@ -170,7 +170,12 @@ func _road(book,start:Vector2i,end:Vector2i,grade:int) -> Dictionary:
         var e:Array=segments[j]
         var rise:float=slope*e[0].distance_to(e[1])
         elevation[j+1]=clampf(elevation[j+1],elevation[j]-rise,elevation[j]+rise)
-        e.append(Vector2(elevation[j],elevation[j+1]))
+    if start==Vector2i.UP and end==Vector2i.ZERO:
+        for j in range(1,segments.size()+1):
+            var n:float=absf(segments[j-1][1].y-96.)
+            elevation[j]=minf(elevation[j],.669+maxf(.0,n-12.37)*.283)
+    for j in range(segments.size()):
+        segments[j].append(Vector2(elevation[j],elevation[j+1]))
     return {"origin":a.cell,"segments":segments,"box":box.grow(15.6),"grade":grade}
 
 func leaving(book,q:Vector2i) -> Array:

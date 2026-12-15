@@ -111,7 +111,7 @@ func parcels(book,c:Vector2i) -> Array:
                 if maxf(d.x,d.y)<60.:fields.append([f,shift])
     return fields
 
-static func wheat(plots:Array,p:Vector2,eco:Vector3,r:float) -> float:
+static func wheat(plots:Array,p:Vector2,eco:Vector3,r:float) -> Vector3:
     for field in plots:
         var f:Dictionary=field[0]
         var here:Vector2=p+field[1]
@@ -126,6 +126,6 @@ static func wheat(plots:Array,p:Vector2,eco:Vector3,r:float) -> float:
         var gap:=minf(row.x+z,row.y-z)+.727*r+(eco.z-.5)*2.63
         if gap<.0:continue
         var seam:=absf(fposmod(x+f.width*.5,f.width)-f.width*.5)
-        if seam<.93 or gap<1.23:return -1. if eco.z+r*.21>.292 else .0
-        return row.z
-    return .0
+        if seam<.93 or gap<1.23:return Vector3(-1.,.0,.0) if eco.z+r*.21>.292 else Vector3.ZERO
+        return Vector3(row.z,x/72.,clampf(.5+z/80.,.0,1.))
+    return Vector3.ZERO

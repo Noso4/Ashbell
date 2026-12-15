@@ -648,7 +648,10 @@ func world_beat(clock:float):
     # No hidden campaign landmarks or cursed circles in an unrelated world.
     curse=.0
     var view:=camera.global_position
-    atmosphere.set_shader_parameter("parallax",Backdrop.parallax(origin,view))
+    var parallax:=Backdrop.parallax(origin,view)
+    range_eye=Vector3(parallax.x,parallax.y,view.y)
+    atmosphere.set_shader_parameter("parallax",parallax)
+    atmosphere.set_shader_parameter("range_eye",range_eye)
     weather=Vector4.ZERO if zone and not joint else Fronts.sample(chart,origin,Vector2(view.x,view.z),clock,time_of_day)
     dust_mat.set_shader_parameter("weather",weather)
     dust_mat.set_shader_parameter("elapsed",floorf(clock*16.)/16.)

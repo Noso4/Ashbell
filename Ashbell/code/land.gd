@@ -5,6 +5,8 @@ const HALO = preload("res://shaders/halo.gdshader")
 const Backdrop=preload("res://code/horizon.gd")
 const HEAVEN = preload("res://shaders/sky.gdshader")
 var floor_plate:ImageTexture
+var mountain_ink:ImageTexture
+var range_eye:=Vector3.ZERO
 var frontier:=false
 var weather:=Vector4.ZERO
 var realm:=Vector3.ZERO
@@ -117,7 +119,8 @@ func _lens():
     camera.far=490.
     var env:=Environment.new()
     atmosphere.shader=HEAVEN
-    atmosphere.set_shader_parameter("ridges",Backdrop.paint(get("chart").key if frontier else 1563228))
+    mountain_ink=Backdrop.paint(get("chart").key if frontier else 1563228)
+    atmosphere.set_shader_parameter("ridges",mountain_ink)
     atmosphere.set_shader_parameter("heavens",preload("res://art/heavens.png"))
     atmosphere.set_shader_parameter("storm",preload("res://art/storm.png"))
     atmosphere.set_shader_parameter("zenith",preload("res://art/zenith.png"))
@@ -205,6 +208,7 @@ func material(kind:int,pose_id:=0,pose:=Vector4.ZERO,inside:=false) -> ShaderMat
         mat.set_shader_parameter("survey",Transform3D.IDENTITY)
         mat.set_shader_parameter("motion",pose)
         mat.set_shader_parameter("floor_plate",floor_plate)
+        mat.set_shader_parameter("ridges",mountain_ink)
         if kind in [6,16,22]:mat.set_shader_parameter("tier_scale",1.68 if swift else 1.)
         mat.set_shader_parameter("wash",preload("res://art/washes.png"))
         mat.set_shader_parameter("tiles",TILES)
@@ -988,7 +992,9 @@ func atmosphere_update(clock:float,lantern:float=0.,ward:float=0.,cast:float=0.)
         mat.set_shader_parameter("shine",tint)
         if key==3:mat.set_shader_parameter("wake",wake)
         if key==26:mat.set_shader_parameter("cycle",Vector4(floorf(clock*16.)/16.,air.y,air.z,.0))
-        if frontier and not inner:mat.set_shader_parameter("weather",weather)
+        if frontier and not inner:
+            mat.set_shader_parameter("weather",weather)
+            mat.set_shader_parameter("range_eye",range_eye)
         mat.set_shader_parameter("torches",indoor_page if peek else light_page)
         mat.set_shader_parameter("motes",flare_sources if not peek else _no_flare)
     _reveal(shade_inside,not zone,window,normal)

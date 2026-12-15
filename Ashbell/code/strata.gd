@@ -449,11 +449,17 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
                     core=1.-smoothstep(pad*.51,pad+.21,distance)
                     if s.kind==0 and s.layout==5:core*=smoothstep(.26,.886,lane)*.57
             var ears:=.0
+            var track:=Vector2(clampf(.5+tracks[n].z/12.,.0,1.),tracks[n].w)
             if plots and road<.182 and bed>.76 and bed<23.71 and incline<.218 and (not town or distance>pad+1.07):
-                ears=shire.wheat(plots,p,seedbed,r)
-                if ears<.0:balk[n]=1;ears=.0
-                elif ears>.0:seedbed.x=minf(seedbed.x,.29)
-            paving[n]=Color(1.-core,clampf(.5+tracks[n].z/12.,.0,1.),tracks[n].w,ears)
+                var crop:=shire.wheat(plots,p,seedbed,r)
+                if crop.x<.0:balk[n]=1
+                elif crop.x>.0:
+                    # Furrows follow the tenant's bowed strip, not a
+                    # world-wide sine wave. The same coordinates are
+                    # available on the low-detail far ground.
+                    seedbed.x=minf(seedbed.x,.29);ears=crop.x
+                    track=Vector2(crop.y,crop.z)
+            paving[n]=Color(1.-core,track.x,track.y,ears)
             var light:=.914+.14*r-.243*smoothstep(.448,.736,seedbed.x)+.12*(seedbed.y-.5)
             paint[n]=Vector2(road,light)
             colour[n]=Vector2(v.y,v.z)

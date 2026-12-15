@@ -9,7 +9,7 @@ uniform sampler2D storm : source_color,filter_nearest,repeat_disable;
 uniform vec4 cycle;
 uniform float sunset;
 uniform vec4 weather;
-uniform sampler2D ridges : filter_nearest, repeat_enable;
+#include "foothills.gdshaderinc"
 uniform vec2 parallax;
 
 float noise2(vec2 p){
@@ -126,6 +126,8 @@ void sky(){
     wet*=mix(vec3(1.),vec3(.25,.29,.44),night);
     color=mix(color,wet,weather.w*(.61+.29*rain_cloud));
     color=mix(color,eclipse,veil);
+    float look=smoothstep(11.,37.,range_eye.z)*(1.-smoothstep(.011,.104,v));
+    if(look>.0)color=mix(color,low_ranges(ray,night,sunset,weather.w,veil),look);
     if(cycle.w>.5)color=vec3(.024,.016,.057);
     COLOR=color;
 }

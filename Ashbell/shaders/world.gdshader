@@ -12,6 +12,7 @@ uniform sampler2D floor_plate : filter_linear,repeat_disable;
 uniform float tier_scale=1.;
 
 #include "aperture.gdshaderinc"
+#include "foothills.gdshaderinc"
 // Map back to local metres for the indoor light atlas. Isometric only:
 // a stride has exactly the same length on either side of a threshold.
 uniform mat4 survey;
@@ -320,10 +321,14 @@ void fragment(){
         turf=mix(turf,vec3(.542,.707,.573),chalk);
         turf=mix(turf,vec3(.857,.663,.196),honey*(.671+.296*stroke));
         if(spread>.03){
-            float fold=sin(.54*dyed.x+.631*dyed.z+pool.g);
-            vec3 grain=mix(vec3(.403,.329,.163),vec3(.933,.729,.283),spread);
-            grain*=.814+.256*stroke+.112*step(.214,fold);
-            turf=mix(turf,grain,smoothstep(.066,.452,spread+.171*mark.g-.08));
+            float across=72.*normal_plane.x;
+            float stalk=80.*normal_plane.y;
+            float stripe=sin(3.01*across+.39*sin(.48*stalk)+.471*pool.g);
+            float row=1.-smoothstep(.057,.427,abs(stripe));
+            vec3 grain=mix(vec3(.349,.381,.122),vec3(.986,.757,.315),smoothstep(.31,.967,spread));
+            grain*=.939+.16*stroke-.203*row+.113*step(.23,stripe);
+            grain*=1.-.191*step(.638,mark.b)*step(.417,broad.g);
+            turf=mix(turf,grain,smoothstep(.117,.383,spread+.106*mark.g-.057));
         }
         turf=mix(turf,vec3(.722,.843,.878),snow*(1.-smoothstep(.071,.431,spread)));
         vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
@@ -373,7 +378,7 @@ void fragment(){
             turf=mix(turf,stones,gravel*(.739+.188*step(.36,broad.r)));
         }
         base.rgb=mix(turf,cliff,crest);
-        if(spread>.076)base.rgb=mix(base.rgb,vec3(.792,.617,.223)*(.756+stroke*.46),.413*spread);
+        if(spread>.076)base.rgb=mix(base.rgb,vec3(.856,.676,.247)*(.884+stroke*.29),.179*spread);
         lightness=mix(UV.y*(.624+shade*.604),.69+shade*.43,crest);
         // Snow lies on the horizontal shoulders, not the vertical cuts.
         if(snow>.8 && slope>.68 && world.y>24.)base.rgb*=1.176;
@@ -554,8 +559,8 @@ void fragment(){
         float spew=textureLod(wash,stream*vec2(.496,.17),.77).b;
         float spray=.52*streak+.32*comb+.16*spew;
         if(meta.y<1.5){
-            float seam=abs(UV.x-meta.x-.04*sin(world.y*1.046));
-            float tongue=.721+.196*streak+.169*spray+.05*sin(16.413*UV.x+world.y*.66);
+            float seam=abs(UV.x-meta.x-.063*sin(world.y*.594)-.101*(comb-.37));
+            float tongue=.663+.184*streak+.269*spray+.086*sin(15.413*UV.x+world.y*.527+.296*pace);
             if(abs(UV.x)>tongue || (rapid>.02 && seam<.162 && seam+spray*.28<.207))discard;
             float mist=smoothstep(.0,.122,meta.y)*.68+.3*rapid;
             float lace=step(.623-.169*mist,spray);
@@ -570,8 +575,8 @@ void fragment(){
                 float smoke=textureLod(wash,UV*.358+vec2(meta.x,.423*pace),1.98).g;
                 if(rank+1.82*(1.-smoke)+.4*spew>1.64)discard;
             }else if(rank>.92 || spray<.361+meta.x*.194)discard;
-            base.rgb=mix(vec3(.489,.749,.734),vec3(.96,.984,.847),step(.4,spray));
-            lightness=.856+.24*spray;
+            base.rgb=mix(vec3(.356,.589,.653),vec3(.918,.962,.97),smoothstep(.242,.64,spray));
+            lightness=.811+.216*spray;
         }
     }else if(mode==3){
         // Parallel, broken ripples and a narrow trail below the sun / garnet moon.
@@ -676,6 +681,9 @@ void fragment(){
         if(mode==24 && hill_face.y<.8)shadow*=.481;
         if(mode==27)shadow*=.548;
         vec3 gold=mix(vec3(1.109,1.049,.887),vec3(.483,.574,.686),shadow);
+        // Old gold on the lip, cold blue-white down the plunge. Keep
+        // white spray distinct from orange wick and candle particles.
+        if(mode==26)gold=mix(gold,vec3(.776,.957,1.17),.49+.416*smoothstep(.12,.7,meta.y));
         amb*=mix(vec3(1.),gold,noon);
         if(mode==16||mode==22)amb*=mix(vec3(1.),vec3(.89,.901,.83),noon);
     }
@@ -837,6 +845,13 @@ void fragment(){
         color=mix(color,haze+vec3(.124,.17,.167),fog*.72*(1.-.72*emit));
     }
     color=min(color,vec3(.831))+.185*(1.-exp(-max(color-.831,vec3(0.))*5.37));
+    if(room<.5 && domain.z>.5 && dist>134. && range_eye.z>11.){
+        float ridge=smoothstep(11.,37.,range_eye.z)*(1.-smoothstep(.011,.104,d.y));
+        // Break long low-detail banks into their own silhouettes before
+        // reaching the edge of the loaded valley, including from above.
+        float far_ink=smoothstep(134.,241.,dist);
+        color=mix(color,low_ranges(d,night,shine.w,weather.w,gloom),ridge*far_ink);
+    }
     if(mode==23)color=floor(42.*base.rgb+.5)/42.;
     ALBEDO=max(color,vec3(.018,.015,.043));
 }
