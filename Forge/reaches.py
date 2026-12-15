@@ -15,7 +15,7 @@ from mesh import (
     panel, people, pick, pin, prism, q, rect, river, roads, room, setzone, stock,
     threshold, top, wall, y,
 )
-from stone import arch, rose, tower
+from stone import arch, oriel, tower
 from valley import altar, barrel, crossing, home, tree, well
 import mesh
 
@@ -240,7 +240,7 @@ def wharf():
                 x = -172.6 - (length - 2) * j * 0.25
                 a = z + side * 1.54
                 face(x, -3.46, a, 0.28, 0.31, 6.78, 5, 1.28)
-                cyl(x, a, 0.145)
+                block(x, a, .28, .31, 3.32)
                 if j and side == 1:
                     beam((last, 2.91, a), (x, 2.91, a), 0.073, 42)
                 if j % 3 == 1:
@@ -307,7 +307,7 @@ def chambers():
         face(pillar, h, 67.21, 0.41, 1.16, 4.64, 2, 2.03)
         cyl(pillar, 67.21, 0.31)
     arch(x, h, 66.79, 3.12, 4.89, 1.37, 2, roof=5.4)
-    rose(x, h + 8.71, 66.062, 2.18, 18)
+    oriel(x, h + 8.71, 66.062, 2.18, 18)
     panel(x, h + 3.68, 67.51, 1.25, 1.25, 62)
     threshold("scales", "Палата мер", x, h - 0.01, 66.153, 2.21, 3.27, 0, 1, HALL)
     # A loading ramp stops one tread short of the counting-house skylight.
@@ -611,7 +611,7 @@ def viaduct():
 
 
 def gardens():
-    # The flooded cloister. A broken rose window is all that remains of the roof.
+    # The flooded cloister. A broken triptych is all that remains of the roof.
     x = -118
     z = -121
     h = 15
@@ -638,7 +638,7 @@ def gardens():
         prism(x + 3.27 * s, h, z - 5, 0.56, 0.34, 4.2, 14, 6)
         cyl(x + 3.27 * s, z - 5, 0.55)
         flame(x + 3.27 * s, h + 4.12, z - 5, 1.2, 7)
-    rose(x, h + 7.02, z - 8.0, 3.93, 18)
+    oriel(x, h + 7.02, z - 8.0, 3.93, 18)
     arch(x, h, z - 8, 7.0, 9.91, 2, 30, broken=1)
     for j in range(5):
         rect(x, h + 0.012, z - 4.0 + j * 2.41, 3.0, 2.41, 63, 1.2, 2.4)
@@ -1108,7 +1108,7 @@ def weights_hall():
     cargo("register", "register", 0, -11.92, 0.93, name="Книга долгов", owned=True)
     detail("votive", -1.0, 0.947, -12.51, 0.69)
     light(-0.26, 2.38, -12.39, 5.94)
-    rose(0, 6.41, -15.86, 2.96)
+    oriel(0, 6.41, -15.86, 2.96)
     detail("angel", 0, 0.0, -14.75, 3.7)
     cyl(0, -14.72, 0.54)
     obj(

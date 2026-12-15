@@ -21,12 +21,13 @@ var heightmap := PackedFloat32Array()
 var atmosphere := ShaderMaterial.new()
 var indices := PackedInt32Array()
 var _buckets := []
-var sills:Dictionary={}
 # Low furniture blocks walking, not a sightline over a bar or lectern.
 var lintels:=[{},{}]
 var _emitters := []
 var is_locked := true
-var movable:=[]
+var movable:Dictionary={}
+var caps:Dictionary={}
+var _normal:=Vector2.ZERO
 # These three stationary villagers are not masonry. The controller removes
 # each footprint with its owner. Only names.contact handles spell height.
 var occupied:Array[Vector2]=[]
@@ -58,6 +59,7 @@ func create_world() -> void:
     assert(data.grid==GRID and data.radius==HALF and data.limit==LIMIT)
     frames=JSON.parse_string(FileAccess.get_file_as_string("res://art/things.json"))
     livery=JSON.parse_string(FileAccess.get_file_as_string("res://art/livery.json"))
+    lintels.clear()
     for area in data.zones:
         var node:=Node3D.new()
         add_child(node)
@@ -66,17 +68,8 @@ func create_world() -> void:
         levels.append(node)
         var table:={}
         for obs in area.obs:
-            var w:float=obs[2]+.8
-            var depth:float=(obs[3] if obs[3]>0.0 else obs[2])+.8
-            for x in range(floori((obs[0]-w)*.25),floori((obs[0]+w)*.25)+1):
-                for z in range(floori((obs[1]-depth)*.25),floori((obs[1]+depth)*.25)+1):
-                    var id:=Vector2i(x,z)
-                    if area.id==0 and obs[4]<9. and obs[3]==0.:
-                        if not sills.has(id):sills[id]=[]
-                        sills[id].append(Vector4(obs[0],obs[1],obs[2],obs[4]))
-                        continue
-                    if not table.has(id): table[id]=[]
-                    table[id].append(Vector4(obs[0],obs[1],obs[2],obs[3]))
+            _collide(table,Vector4(obs[0],obs[1],obs[2],obs[3]))
+        lintels.append({})
         _buckets.append(table)
         _emitters.append([])
     for a in data.lights:
@@ -86,6 +79,14 @@ func create_world() -> void:
     for i in range(levels.size()):lamps.append([])
     _lens()
     _unpack_world()
+    for area in data.zones:
+        var tops:Dictionary=lintels[int(area.id)]
+        for obs in area.obs:
+            if obs[4]>=99:continue
+            var shape:=Vector4(obs[0],obs[1],obs[2],obs[3])
+            var cap:float=obs[4]
+            if obs[3]==0. and area.id==0:cap+=ground(Vector2(obs[0],obs[1]))
+            tops[shape]=cap
     _unpack_objects()
     _grow()
     _sow()
@@ -704,55 +705,81 @@ func _base_ground(p:Vector2) -> float:
             if absf(p.x-bridge[0])<bridge[2] and absf(p.y-bridge[1])<bridge[3]: return maxf(h,bridge[4])
     return h
 
-func rail_top(p:Vector2,r:float) -> float:
-    if zone!=0:return -999.
-    var key:=Vector2i(floori(p.x*.25),floori(p.y*.25))
-    if not sills.has(key):return -999.
-    var h:=-999.
-    for item:Vector4 in sills[key]:
-        var at:=Vector2(item.x,item.y)
-        if p.distance_squared_to(at)<(item.z+r)*(item.z+r):h=maxf(h,ground(at)+item.w)
-    return h
+func _collide(table:Dictionary,o:Vector4):
+    var w:=o.z+.79
+    var d:=o.w+.79 if o.w>.0 else w
+    for z in range(floori((o.y-d)*.25),floori((o.y+d)*.25)+1):
+        for x in range(floori((o.x-w)*.25),floori((o.x+w)*.25)+1):
+            var key:=Vector2i(x,z)
+            if not table.has(key):table[key]=[]
+            table[key].append(o)
 
-func support(p:Vector2,r:=.29) -> float:
-    var h:=maxf(ground(p),rail_top(p,r))
+# The same solid is used for a step, a sightline and a spell. A missing cap
+# denotes a real wall. Movable hulls have their own small spatial index so
+# sliding the world or destroying a barrel cannot leave a stale obstacle.
+func movable_body(o:Vector4,top:=INF):
+    _collide(movable,o)
+    if is_finite(top):caps[o]=top
+
+# Circle against the exact nearest point, including the round join from a
+# jamb to its face. Keep the normal of the last rejected motion for slide().
+func _contact(p:Vector2,r:float,o:Vector4) -> bool:
+    var dx:=p.x-o.x
+    if absf(dx)>=o.z+r:return false
+    var dz:=p.y-o.y
+    if o.w>0.:
+        if absf(dz)>=o.w+r:return false
+        dx-=clampf(dx,-o.z,o.z)
+        dz-=clampf(dz,-o.w,o.w)
+    else:r+=o.z
+    if dx*dx+dz*dz>=r*r:return false
+    _normal=Vector2(dx,dz)
+    return true
+
+func support(p:Vector2,r:=.31) -> float:
+    var h:=ground(p)
+    var key:=Vector2i(floori(p.x*.25),floori(p.y*.25))
+    var cells:Dictionary=_buckets[zone]
+    if cells.has(key):
+        var levels_here:Dictionary=lintels[zone]
+        for o:Vector4 in cells[key]:
+            if levels_here.has(o) and _contact(p,r,o):h=maxf(h,levels_here[o])
+    if movable.has(key):
+        for o:Vector4 in movable[key]:
+            if caps.has(o) and _contact(p,r,o):h=maxf(h,caps[o])
     for box:Vector3 in cargo:
-        if absf(box.x-p.x)<r+.47 and absf(box.z-p.y)<r+.47:h=maxf(h,box.y+.96)
+        if _contact(p,r,Vector4(box.x,box.z,.47,.47)):h=maxf(h,box.y+.96)
     return h
 
 func valid(p:Vector2,r:float=.31,projectile:bool=false,feet:float=-999.,aquatic:=false) -> bool:
+    _normal=Vector2.ZERO
     if zone==0:
-        if absf(p.x)>LIMIT or absf(p.y)>LIMIT: return false
+        if absf(p.x)>LIMIT or absf(p.y)>LIMIT:return false
         if not projectile and not aquatic and ground(p)<0.04:return false
-        if feet<rail_top(p,r)-.024:return false
     else:
         var within:=false
         for rect in data.zones[zone].rooms:
             if p.x>rect[0]+r and p.y>rect[1]+r and p.x<rect[2]-r and p.y<rect[3]-r:
                 within=true
                 break
-        if not within: return false
-        if zone==1 and is_locked and absf(p.y+17.58)<.19+r: return false
+        if not within:return false
+        if zone==1 and is_locked and _contact(p,r,Vector4(.0,-17.58,3.36,.19)):return false
     if not projectile:
         for centre:Vector2 in occupied:
-            if p.distance_squared_to(centre)<(.31+r)*(.31+r):return false
-    for shape:Vector4 in movable:
-        if absf(p.x-shape.x)<shape.z+r and absf(p.y-shape.y)<shape.w+r:return false
+            if _contact(p,r,Vector4(centre.x,centre.y,.31,.0)):return false
     for fence:Vector4 in shutters:
-        if absf(p.x-fence.x)<fence.z+r and absf(p.y-fence.y)<fence.w+r:return false
+        if _contact(p,r,fence):return false
     for box:Vector3 in cargo:
-        if feet<box.y+.91 and absf(box.x-p.x)<r+.47 and absf(box.z-p.y)<r+.47:return false
+        if feet<box.y+.94 and _contact(p,r,Vector4(box.x,box.z,.47,.47)):return false
     var key:=Vector2i(floori(p.x*.25),floori(p.y*.25))
+    if movable.has(key):
+        for shape:Vector4 in movable[key]:
+            if feet<caps.get(shape,INF)-.02 and _contact(p,r,shape):return false
     var colliders:Dictionary=_buckets[zone]
     if colliders.has(key):
+        var tops:Dictionary=lintels[zone]
         for obs:Vector4 in colliders[key]:
-            if frontier and projectile and feet>lintels[zone].get(obs,INF):continue
-            var dx:=absf(p.x-obs.x)
-            var dz:=absf(p.y-obs.y)
-            if dx>=obs.z+r: continue
-            if obs.w>0.:
-                if dz<obs.w+r:return false
-            elif dx*dx+dz*dz<(obs.z+r)*(obs.z+r):return false
+            if feet<tops.get(obs,INF)-.02 and _contact(p,r,obs):return false
     return true
 
 func can_see(p:Vector2,to:Vector2) -> bool:
@@ -772,18 +799,39 @@ func trace(p:Vector3,q:Vector3,trim:=.18) -> bool:
     return true
 
 func move(p:Vector2,velocity:Vector2,r:float=.31,feet:float=-999.,aquatic:=false) -> Vector2:
-    var steps:=maxi(1,ceili(velocity.length()/.136))
+    var steps:=maxi(1,ceili(velocity.length()/.122))
     var dv:=velocity/steps
     for j in range(steps):
         var test:=p+dv
         var step:=maxf(feet,ground(p))+.32
         if valid(test,r,false,feet,aquatic) and ground(test)<step:
             p=test
-        else:
-            var tx:=p+Vector2(dv.x,0.)
-            if valid(tx,r,false,feet,aquatic) and ground(tx)<step: p=tx
-            var tz:=p+Vector2(0.,dv.y)
-            if valid(tz,r,false,feet,aquatic) and ground(tz)<step: p=tz
+            continue
+        # Move up to contact, not a whole rejected substep short of it. The
+        # residual follows the actual tangent even on a diagonal tree trunk.
+        var lo:=.0
+        var hi:=1.
+        var normal:=_normal
+        for i in range(5):
+            var mid:=(lo+hi)*.5
+            var at:=p+dv*mid
+            if valid(at,r,false,feet,aquatic) and ground(at)<step:lo=mid
+            else:hi=mid;normal=_normal
+        p+=lo*dv
+        var rest:=dv*(1.-lo)
+        if normal.length_squared()>.000001:
+            var along:=rest.slide(normal.normalized())
+            if along.length_squared()<.000000001:continue
+            test=p+along
+            if valid(test,r,false,feet,aquatic) and ground(test)<step:
+                p=test
+                continue
+        # Orthogonal room limits, shores and grade discontinuities do not
+        # supply a hull normal. Do not let them absorb the parallel step.
+        for axis in [Vector2(rest.x,.0),Vector2(.0,rest.y)]:
+            if axis==Vector2.ZERO:continue
+            test=p+axis
+            if valid(test,r,false,feet,aquatic) and ground(test)<step:p=test
     return p
 
 # Cluster in world space, not eye space. A source is written to every cell

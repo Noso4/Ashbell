@@ -235,18 +235,19 @@ def stall():
         )
         m.box(p + Z * 0.08 + Y * 0.081, 0.08, 0.079, 0.018, MILK)
     m = Block("taproom", 1, 48)
-    # Two facing ends of a tun, the hoops, a tap and a wooden rack.
+    # The rack stays put; both tuns are separate destructibles.
     for j in [-1, 1]:
-        p = V(0.807 * j, 1.38, 0.0)
         m.box(X * 0.812 * j, 0.21, 2.28, 0.394, 24)
-        for i in range(14):
-            a, b = [p + 0.697 * (sin(k * pi / 7) * X + cos(k * pi / 7) * Y) for k in (i, i + 1)]
-            m.span(a, b, 0.089, 23)
-            m.q([a, b, b - Z * 0.88, a - Z * 0.88], 25, 0.76)
-            m.q([a, b, p, p], 25, 0.718 + 0.17 * (i % 2))
-        m.box(p - Y * 0.418 + Z * 0.041, 0.109, 0.192, 0.28, 15)
-        m.box(p - Y * 0.463 + Z * 0.257, 0.13, 0.114, 0.107, 15)
     m.box(Y * 0.558, 3.27, 0.203, 0.842, 26)
+    m = Block("tun", 1, 51)
+    p = Y * 0.697 + Z * 0.44
+    for i in range(14):
+        a, b = [p + 0.697 * (sin(k * pi / 7) * X + cos(k * pi / 7) * Y) for k in (i, i + 1)]
+        m.span(a, b, 0.089, 23)
+        m.q([a, b, b - Z * 0.88, a - Z * 0.88], 25, 0.76)
+        m.q([a, b, p, p], 25, 0.718 + 0.17 * (i % 2))
+    m.box(p - Y * 0.418 + Z * 0.041, 0.109, 0.192, 0.28, 15)
+    m.box(p - Y * 0.463 + Z * 0.257, 0.13, 0.114, 0.107, 15)
     # A hard-wearing wooden counter, with a lower shelf.
     m = Block("trestle", 1, 69)
     for a in [-1, 1]:
@@ -379,7 +380,7 @@ def capitals():
         p = Z * s * 3.267
         m.box(p - Y * 0.037, 2.27, 3.22, 0.27, 26)
         panel = [p + X * u + Z * s * 0.164 for u in [-0.94, 0.94]]
-        m.q([panel[0] + Y * 2.93, panel[1] + Y * 2.93, panel[1], panel[0]], 22, 1.31)
+        m.q([panel[0] + Y * 2.93, panel[1] + Y * 2.93, panel[1], panel[0]], 17, 1.31)
         for j in range(-2, 3):
             a = p + X * (1.58 * j) + Y * 3.83
             m.q(

@@ -114,22 +114,19 @@ def arch(
                 )
 
 
-def rose(x, h, z, r, id=18):
-    panel(x, h - r, z, r * 2, r * 2, id, reach=0)
-    for i in range(12):
-        t = i * TAU / 12
-        u = t + TAU / 12
-        q(
-            [
-                (x + sin(t) * r * 1.13, h + cos(t) * r * 1.13, z + 0.012),
-                (x + sin(u) * r * 1.13, h + cos(u) * r * 1.13, z + 0.012),
-                (x + sin(u) * r * 0.97, h + cos(u) * r * 0.97, z + 0.012),
-                (x + sin(t) * r * 0.97, h + cos(t) * r * 0.97, z + 0.012),
-            ],
-            14,
-            (0.48, 0.22),
-            0.88 if i % 2 else 1.1,
-        )
+def oriel(x, h, z, r, id=18):
+    # Slender lancets and bronze caps, not a round rose or a metal armature.
+    for j in range(-2, 3):
+        u = x + r * j * .375
+        top = h + r * (.719 - .24 * abs(j))
+        base = h - r * .921
+        panel(u, base, z, r * .37, top - base, 17 if j % 2 else 16, reach=0)
+        for side in [-1, 1]:
+            at = u + .184 * r * side
+            face(at, base, z, .047 * r, .126 * r, top - base, 14)
+            beam((at, top, z), (u, top + .269 * r, z), r * .071, 14)
+        face(u, top + .241 * r, z, .053 * r, .059 * r, .149 * r, 15)
+    face(x, h - r, z, 2.06*r, .21*r, .084*r, 3)
 
 
 def tower(x, h, z, r, H, k=3, spire=1, lit=16, s=1, pinnacles=False):
@@ -266,7 +263,7 @@ def stronghold():
         lamp(x + 3.16 * s, h + 3.7, -93.21, rad=7.2, sz=1.37)
     arch(x, h, -95.6, 5.66, 8.1, 2, 3, roof=9.1)
     threshold("crown", "Врата Затмения", 23, h, -95.72, 5.87, 8.64, 0, 1, 3)
-    rose(23, h + 16, -96.3, 3.43)
+    oriel(23, h + 16, -96.3, 3.43)
     panel(23, h + 9.05, -95.94, 2.43, 2.58, 20)
     clear(23, -88, 25, 32)
 
@@ -343,7 +340,7 @@ def manor():
         (2.4, 3),
     )
     arch(x, h, z + 8.39, 3.1, 5.4, 1.1, 3, roof=6.3)
-    rose(x, h + 10.9, z + 8.4, 2.37)
+    oriel(x, h + 10.9, z + 8.4, 2.37)
     threshold("manor", "Поместье Мирены", x, h, z + 8.51, 3.46, 5.66, 0, 1, 2)
     for s in (-1, 1):
         panel(x + s * 1.9, h + 6.62, z + 8.33, 2.6, 1.85, 37)
@@ -393,7 +390,7 @@ def monastery():
         cyl(x + 7.5 * s, -64, 0.73)
         brazier(x + 4 * s, -66, scale=0.82)
     arch(x, h, -93, 10, 13, 1.1, 2, roof=16)
-    rose(x, h + 9, -92.32, 3.8)
+    oriel(x, h + 9, -92.32, 3.8)
     face(x, h + 15.92, -93, 11.75, 1.2, 0.82, 2, 2.6, 1.1)
     for i in [-1, 0, 1]:
         a = x + i * 6.7
@@ -467,7 +464,7 @@ def necropolis():
         3,
         (4, 2),
     )
-    rose(x, h + 7.72, z + 5.36, 1.21)
+    oriel(x, h + 7.72, z + 5.36, 1.21)
     arch(x, h, z + 5.4, 3.56, 4.8, 1.36, 3, roof=6.15)
     threshold("crypt", "Склеп девяти свечей", x, h, z + 5.23, 4, 5.23, 0, 1, 1)
     clear(x, z + 5, 9, 11)

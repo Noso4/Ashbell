@@ -288,14 +288,17 @@ def crossing(x, wood=False):
             c = z + 10 * e
             if not wood:
                 jamb(a, 0.7, c, 1, 1, 4, 2)
+                block(a, c, 1.15, 1.15, 4.74)
                 detail("angel", a, 4.91, c, 2.46, flip=s == 1)
             else:
                 face(a, -0.5, c, 0.47, 0.47, 5.27, 24)
+                block(a, c, 0.47, 0.47, 4.77)
             lamp(a - 0.37 * s, 4.24, c + 0.44 * e, 6, sz=0.76)
             top(a, c, 1, 1)
         if wood:
             for j in range(-3, 4):
                 face(x + s * r, -1, z + 3 * j, 0.32, 0.32, 5.33, 26)
+                block(x + s * r, z + 3 * j, 0.32, 0.32, 4.33)
             face(x + s * r, 4, z, 0.2, 21, 0.26, 5)
         else:
             arch(
@@ -312,7 +315,7 @@ def crossing(x, wood=False):
             )
             face(x + s * r, 3, z, 0.41, 21, 0.84, 2, 2.35)
             face(x + s * r, 3.82, z, 0.54, 21, 0.18, 14, 2.42)
-        block(x + s * r, z, 0.39, 21)
+        block(x + s * r, z, 0.20 if wood else 0.54, 21, 4.26 if wood else 4.0)
     clear(x, z, 4.06, 13)
 
 
@@ -358,13 +361,7 @@ def altar(id, x, z, name):
 
 
 def barrel(x, z):
-    h = y(x, z)
-    prism(x, h - 0.1, z, 0.46, 0.59, 0.74, 24, 9, 1.51, cap=False)
-    prism(x, h + 0.64, z, 0.59, 0.47, 0.57, 24, 9, 1.51)
-    for v, r in [(0.07, 0.52), (0.58, 0.62), (1.05, 0.54)]:
-        prism(x, h + v, z, r, r, 0.088, 23, 9, 1, cap=False)
-    cyl(x, z, 0.51)
-    top(x, z, 0.77, 0.65)
+    rooms.barrel_prop(x, z, True, 1.19)
 
 
 def village():

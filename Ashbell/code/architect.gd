@@ -19,6 +19,7 @@ var base:float
 var inside:bool
 var code:String
 var dress:=0
+var freight:=[]
 
 func _init(chart,plot:Dictionary,room:bool=false):
     s=plot;inside=room
@@ -108,6 +109,18 @@ func doors(x:float,z:float):
         add("lantern",x+side*1.55,z+.519,1.89,.788)
         light(x+side*1.55,z+.768,2.21,6.1)
 
+# Keep freight separate until the plan is complete: adding a pallet cannot
+# renumber a resident, a chest or a threshold in a saved world.
+func pack(x:float,z:float,scale:=1.,turn:=.0,model:="cask",y:=.0):
+    var parcel:=model=="parcel"
+    var e:=item("crate","Разбить ящик" if parcel else "Разбить бочку",x,z,model,scale,y,turn if not parcel else .0,"load/"+str(freight.size()))
+    e.width=scale;e.stack=false
+    freight.append(plan.items.pop_back())
+
+func finish() -> Dictionary:
+    plan.items.append_array(freight)
+    return plan
+
 func chest(x:float,z:float,angle:=.0):
     var e:=item("chest","Открыть ларец",x,z,"case",1.,.0,angle)
     rail(x,z,.615,.399,.62)
@@ -139,8 +152,7 @@ func home(x:float,z:float,turn:float,levels:int=1):
         add("standard"+str(dress%3),b.x,b.y,2.64,.58,turn)
     for j in range(dice(3)+1):
         var b:=Vector2(x,z)+3.7*d+side*(3.215-.875*j)
-        add("cask",b.x,b.y,.0,r.randf_range(.76,.96),r.randf())
-        wall(b.x,b.y,.344)
+        pack(b.x,b.y,r.randf_range(.76,.96),r.randf(),"parcel" if j==1 else "cask")
 
 func tent(x:float,z:float,turn:float):
     var d:=Vector2(sin(turn),cos(turn))
@@ -159,7 +171,7 @@ func tent(x:float,z:float,turn:float):
     light(a.x,a.y,1.99,8.1)
     for j in range(3):
         var b:=Vector2(x,z)-d*.92+side*(j-1)*1.55
-        add("cask",b.x,b.y,.0,.853)
+        pack(b.x,b.y,.853,.0,"parcel" if j==1 else "vat")
     var b:=Vector2(x,z)+d*2.09-side*1.44
     var c:=b+side*3.1
     var display:String=["leaf","mint","cherry"][dress%3] if x<0 else ["roan","goldsmith","host_baker"][dress%3]
@@ -204,7 +216,7 @@ func settlement():
             if not spawn and dice(6)==0 and j!=1:continue
             if j==-1 and side==-sign and court==1:
                 keep(-sign*12.72,-11.61,19.1+detail.randf_range(0.,9.),1.11,true)
-                add("rosette",-sign*12.72,-8.33,11.89,.71)
+                add("tracery",-sign*12.72,-8.33,11.89,.71)
             elif j==-1 and court==2:
                 home(side*11.12,-13.35,.0,2)
                 add("arcade",side*11.21,-7.41,.0,.776)
@@ -271,7 +283,7 @@ func citadel():
         # Two great pendants with an open sky bridge instead of one spine.
         for dx in [-1,1]:keep(5.1*dx,-12.11,high,1.24,true)
         box(3,.0,-11.73,high*.693,8.53,3.23,3.92)
-        add("rosette",.0,-9.38,high*.693+1.54,1.13)
+        add("tracery",.0,-9.38,high*.693+1.54,1.13)
     elif dress==3:
         keep(.0,-10.1,high,1.98,true)
         add("falcon",.0,-5.76,high+.8,2.16)
@@ -281,7 +293,7 @@ func citadel():
         if dress==4:add("lancets",.0,-5.66,high*.77,2.28)
     box(3,0,-4.7,-1.32,13.9,20.,7.9,true)
     for y in [.26,4.94,15.07,18.36]:box(14,0,-4.7,y,14.6,.47,8.47)
-    add("rosette",0,-.54,10.7,1.39)
+    add("tracery",0,-.54,10.7,1.39)
     add("spire",.0,-4.81,18.57,1.,.0,Vector3(2.13,1.11,1.23))
     doors(0,-.49)
     for a in [-1,1]:
@@ -314,7 +326,7 @@ func citadel():
         add("falcon" if dress==4 else "lancets",.0,16.46,8.63,1.08)
     else:
         add("arcade",.0,16.63,8.21,1.,.0,Vector3(1.7,.984,1.17))
-        add("rosette",0,17.49,12.1,1.137)
+        add("tracery",0,17.49,12.1,1.137)
     person(1.97,9.69,2.12,3.78,"кастелян",true)
     person(-5.36,6.3,-8.06,10.04,"переписчик")
     chest(-8.61,2.74)
@@ -324,7 +336,7 @@ func abbey():
     var roof:=r.randf_range(9.2,14.2)
     box(3,0,-7.89,-2.,12.,roof+3.,8.29,true)
     box(8,0,-7.89,roof+.94,12.89,.8,8.96)
-    add("rosette",0,-3.395,roof*.69,1.07)
+    add("tracery",0,-3.395,roof*.69,1.07)
     doors(0,-3.53)
     for side in [-1,1]:
         keep(side*6.18,-6.62,roof*1.23,.779)
@@ -376,7 +388,7 @@ func starhouse():
 
 func pithead():
     var grave:bool=s.kind==6
-    var circle:bool=s.kind==10
+    var rift:bool=s.kind==10
     box(30 if not grave else 3,.0,-6.37,-3.44,11.42,9.,6.12,true)
     for i in range(11):
         var x:=r.randf_range(-5.41,5.41)
@@ -384,7 +396,7 @@ func pithead():
         var z:float=-6.62+r.randf_range(-1.73,1.42)
         var spin:=r.randf()*6.
         if grave:add("obelisk",x,z,5.16,y,spin)
-        elif not circle:add("quartz",x,z,5.16,1.66*y,spin)
+        elif not rift:add("quartz",x,z,5.16,1.66*y,spin)
     doors(.0,-3.14)
     if grave:
         add("hart",.0,-4.33,5.58,8.31)
@@ -393,7 +405,7 @@ func pithead():
             keep(a*6.71,-5.21,8.6+detail.randf_range(0.,6.4),.61)
             add("standard0",a*6.71,-3.24,1.28)
         add("falcon",0.,-8.09,4.87,2.57)
-    elif circle:
+    elif rift:
         add("lancets",.0,-6.31,5.62,1.96)
         for a in [-1,1]:
             add("pillar",4.11*a,-4.32,.0,1.,.0,Vector3(2.93,2.19,2.93))
@@ -423,21 +435,21 @@ func pithead():
             for j in range(6):
                 var x:float=a*(6.12+sin(j*2.3)*2.13)
                 var z:=j*3.49-8.1
-                var q:=r.randf_range(.73,2.42) if circle else r.randf_range(1.12,3.31)
+                var q:=r.randf_range(.73,2.42) if rift else r.randf_range(1.12,3.31)
                 var turn:=r.randf()
-                if circle:
-                    var angle:float=(j+.374)*PI/6.
-                    x=a*10.27*sin(angle);z=-10.27*cos(angle)
-                    add("rune",x,z,-.49,q,PI-angle*a)
+                if rift:
+                    x=a*(9.68+j*-.713+sin(j*2.73)*1.36)
+                    z=-9.13+3.86*j+cos(2.72*j)*1.31
+                    add("rune",x,z,-.49,q,(turn-.44)*a)
                     add("votive",x*.784,z*.784,.0,.76)
                 elif j%2:
                     add("quartz",x,z,-.19,q*.827,turn)
                 else:
                     add("obelisk",x,z,-.83,q*.452,turn)
-                wall(x,z,.53*q if circle else .84)
+                wall(x,z,.53*q if rift else .84)
         torch(2.34*a,6.26,not grave)
     chest(-2.69,-1.71)
-    hostile(-1.23,4.67,"moth" if circle else "revenant")
+    hostile(-1.23,4.67,"moth" if rift else "revenant")
     if dice(2):hostile(1.31,7.39)
 
 func harbour():
@@ -467,8 +479,7 @@ func harbour():
         else:chest(x,13.21+reach-1.)
     person(-5.31,6.39,-5.26,11.7,"лоцман",false,"host_pilot")
     for j in range(11):
-        add("cask",10.41+.91*(j%4),9.21+1.*(j/4),.0,r.randf_range(.82,1.09))
-    wall(11.8,10.3,1.93,1.44)
+        pack(10.41+1.04*(j%4),9.21+1.079*(j/4),r.randf_range(.82,1.),.0,"cask" if j%3 else "parcel")
     altar(5.13,10.21)
 
 func crossing():
@@ -497,7 +508,7 @@ func mill():
         var h:=r.randf_range(7.,13.62)
         keep(x,z,h,.633,true)
         plan.spins.append(at(x,z+2.31,h*.631))
-        for n in range(3):add("cask",x-1+n,z+2.71)
+        for n in range(3):pack(x+2.-n,z+2.73,.91,.0,"parcel" if n==0 else "cask")
     altar(.0,-5.41)
     add("wagon",-2.73,9.41,.0,1.,.71)
     rail(-2.73,9.41,1.01,1.13,1.62)
@@ -511,7 +522,7 @@ func build() -> Dictionary:
     if inside:
         if s.kind in [0,5]:tavern()
         else:crypt()
-        return plan
+        return finish()
     match int(s.kind):
         0:settlement()
         1:citadel()
@@ -541,7 +552,7 @@ func build() -> Dictionary:
     if s.kind!=8:
         item("herb","Собрать звездоцвет",2.83,s.pad-1.,"balsam",.83)
         if dice(2):item("herb","Собрать звездоцвет",-2.63,-s.pad+1.,"balsam",.91)
-    return plan
+    return finish()
 
 func exit_door(z:float):
     add("gateway",0,z,.0,1.,PI)
@@ -581,7 +592,8 @@ func tavern():
         if i==1:
             add("taproom",x,-d+1.13)
             add("standard"+str(dress%3),.0,-d+.44,2.215,.523)
-            rail(x,-d+.627,1.67,.56,2.33)
+            rail(x,-d+.627,1.637,.452,.761)
+            for side in [-1,1]:wall(x+side*.812,-d+1.13,.107,.195)
         else:
             add("bookcase",x,-d+.627)
             wall(x,-d+.627,1.13,.326)
@@ -590,16 +602,15 @@ func tavern():
         add("cordials",x,-d+1.15,2.32)
         box(26,x,-d+1.03,2.236,3.8,.11,.68)
         for k in [-1,1]:
-            add("cask",x+1.54*k,-d+.721)
-            wall(x+1.54*k,-d+.721,.471)
+            if i!=1:pack(x+1.51*k,-d+.721,.9)
+            else:pack(x+.807*k,-d+.741,1.,.0,"tun",.766)
         add("lantern",x,-d+3.61,3.21,.91)
         add("rope",x,-d+3.61,4.11,1.,.0,Vector3(1.,1.61,1.))
     for side in [-1,1]:
         add("counter",4.53*side,2.71,.0,.89,side*PI*.5)
         rail(4.53*side,2.71,.41,1.77,1.03)
         for j in range(2):
-            add("cask",6.44*side,2.07+j*1.39,.0,.67)
-            wall(6.44*side,2.07+j*1.39,.35)
+            pack(6.44*side,2.07+j*1.39,.76,.0,"vat" if j==0 else "parcel")
         torch(side*3.73,d-1.41)
         light(side*3.46,2.8,2.71,5.17)
         add("coppervine",(w-1.43)*side,-d+1.03,.0,1.6)

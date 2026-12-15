@@ -132,7 +132,7 @@ def contact():
             assert abs(floor_y - h) < 0.36, (e, floor_y)
         e["pt"][1] = floor_y
         counts["object"] += 1
-        if e["k"] in ("crate", "chest") and a == 0:
+        if e["k"] == "chest" and a == 0:
             # A plinth covers the downhill side rather than tilting the hinges.
             low = min(world.y(x + i, z + j) for i in (-0.59, 0.59) for j in (-0.36, 0.36))
             if floor_y - 0.046 > low and floor_y - low < 0.66:
@@ -141,7 +141,7 @@ def contact():
                     x,
                     low - 0.083,
                     z,
-                    1.14 if e["k"] == "chest" else 0.73,
+                    1.14,
                     0.716,
                     floor_y - low + 0.095,
                     26,

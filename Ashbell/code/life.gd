@@ -377,7 +377,7 @@ func describe(e:Dictionary) -> String:
         if e.wet>0.:return "Мокрый фитиль"
         return "Погасить огонь" if e.lit else "Поджечь фитиль"
     if e.has("ttl"):return "Зажечь разлив • нужен фонарь" if not g.lamp else "Зажечь масло"
-    if e.k in PORTABLE:return ("Взять кувшин: "+("вода" if e.k=="water" else "масло")) if e.k!="cedar" else "Поднять ящик"
+    if e.k in PORTABLE:return ("Взять кувшин: "+("вода" if e.k=="water" else "масло")) if e.k!="cedar" else "Поднять ящик  ·  можно разбить посохом"
     if e.k=="register":return "Сверить и забрать книгу" if g.flags.has("mandate") else "Украсть книгу долгов"
     if e.k=="purse":return "Украсть кошель" if e.get("owned",false) else "Подобрать кошель"
     if e.k in ["lock","lift"] and (g.pos.y<e.xy.y or e.powered):return "Поднять засов"
@@ -843,9 +843,7 @@ func update(dt:float):
             if e.hot<=0.:
                 e.flare.visible=false
                 if e.k=="brace":unlatch(e)
-                else:
-                    g.houses._shards(e.spot,6)
-                    consume(e)
+                else:g.houses.splinter(e)
     for j in range(pools.size()-1,-1,-1):
         var p:Dictionary=pools[j]
         if p.zone!=bound:continue

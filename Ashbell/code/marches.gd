@@ -297,15 +297,6 @@ func _meadow(lot:Dictionary,strip:=-1):
             root.add_child(obj)
     if strip<0:lot.progress=6
 
-func _collide(table:Dictionary,o:Vector4):
-    var w:=o.z+.79
-    var d:=o.w+.79 if o.w>.0 else w
-    for z in range(floori((o.y-d)*.25),floori((o.y+d)*.25)+1):
-        for x in range(floori((o.x-w)*.25),floori((o.x+w)*.25)+1):
-            var key:=Vector2i(x,z)
-            if not table.has(key):table[key]=[]
-            table[key].append(o)
-
 func _ink_frame():
     # Wrap *only* high-frequency pigment, never terrain or simulation.
     realm=Vector3(posmod(origin.x+256,512)-256, posmod(origin.y+256,512)-256,1.)

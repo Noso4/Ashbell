@@ -374,7 +374,11 @@ func _detect():
         var cost:=d+(1.-alignment)*1.13
         if e.k=="herb":cost+=.48
         if e.k=="tool":cost-=.156
-        if e.k=="crate":cost+=.11 if e.stack else .46
+        if e.k=="crate":
+            var loc:Vector3=e.spot+Vector3.UP*(e.height*.62)
+            if not land.trace(land.camera.position,loc,1.04):continue
+            var aim:float=-land.camera.global_transform.basis.z.dot(land.camera.position.direction_to(loc))
+            cost+=.11 if e.stack else .16+(1.-aim)*1.94
         if e.k=="memento":cost+=.09
         if cost<best:
             best=cost
@@ -1014,10 +1018,10 @@ func walk(step:Vector2,dt:float):
             air_speed-=14.89*tick
             feet+=air_speed*tick
         pos=land.move(pos,dv,.31,maxf(feet,last),true)
-        var bed:=land.support(pos,.312)
+        var bed:=land.support(pos,.31)
         if bed>feet+.32:
             pos=previous
-            bed=land.support(pos,.312)
+            bed=land.support(pos,.31)
         var floor_y:=maxf(FLOAT_LINE,bed) if land.zone==0 else bed
         if feet<=floor_y or (landed and feet-floor_y<.17):
             if not landed and air_speed< -3.9:

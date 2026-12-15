@@ -239,6 +239,9 @@ func _drop(key:String):
 
 func _empty():
     g.combat.cancel()
+    g.houses.crates.clear();w.movable.clear();w.caps.clear()
+    for chip in g.houses.chips:chip.m.queue_free()
+    g.houses.chips.clear()
     for key in present.keys():_drop(key)
     g.prompt={};nearest={};last_site="";last_step=""
     g.pact.speaker={};trail.focus={}
@@ -257,12 +260,14 @@ func sync():
     g.prompt={}
     for e in g.entities:
         var seen:bool=g.flags.has(e.id)
-        e.active=not seen or e.k not in ["herb","chest"]
-        e.visible=e.active or e.k!="herb"
+        e.active=not seen or e.k not in ["herb","chest","crate"]
+        e.visible=e.active or e.k not in ["herb","crate"]
         if e.node:e.node.visible=e.visible
         if e.ray:e.ray.visible=not seen or e.k in ["camp","haven"]
         if e.k=="chest":e.extra.rotation.x=-1.84 if seen else 0.
         if e.k=="verse" and seen:e.name="Перечитать предание"
+    g.houses.crates=g.entities.filter(func(e):return e.k=="crate")
+    g.houses.rebuild_blocks()
     _fires()
 
 func _fires():
@@ -333,6 +338,10 @@ func detect():
     g.prompt={}
     for e in g.entities:
         if not e.active or e.xy.distance_squared_to(g.pos)>12.25:continue
+        if e.k=="crate":
+            var score:float=g.life._reach(e.spot+Vector3.UP*e.height*.56,2.83,.73,.98)+.081
+            if score<best:best=score;g.prompt=e
+            continue
         var hand:bool=e.k in ["herb","chest","camp","note"]
         var high:float=.694 if e.k=="chest" else (.39 if hand else 1.31)
         var aim:Vector3=e.spot+Vector3.UP*high
@@ -430,6 +439,7 @@ func interact(e:Dictionary):
         g.toast("Нужен привал вне боя и погони.");return
     match e.k:
         "entry","escape":cross(e)
+        "crate":g.houses.smash(e)
         "verse","note","haven","camp","relic":trail.read(e)
         "chest":
             if g.flags.has(e.id):return

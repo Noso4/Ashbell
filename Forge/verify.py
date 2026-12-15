@@ -54,7 +54,7 @@ def main():
         run(
             "Core, doors, endings and projection",
             ["-s", "../Forge/check.gd"],
-            "952 / 952  errors: 0",
+            "1006 / 1006  errors: 0",
         )
         scene = ["-s", "../Forge/systems.gd"]
         run("Residents, weathering and contracts", scene, "501 / 501  errors: 0")

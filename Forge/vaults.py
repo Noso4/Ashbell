@@ -6,7 +6,7 @@ from mesh import (
     R, U, block, brazier, cyl, detail, face, flame, foe, glow, lamp, light, obj, panel,
     pick, prism, q, rect, room, setzone, threshold, wall, write,
 )
-from stone import arch, jamb, rose
+from stone import arch, jamb, oriel
 from valley import build
 
 
@@ -185,7 +185,7 @@ def crypt():
         detail("angel", 7 * s, 1.62, -41, 5.1, flip=s > 0)
         cyl(7 * s, -41, 1.36)
         panel(s * 5.73, 1.04, -42.78, 2.34, 8.6, 21)
-    rose(0, 7.36, -42.83, 4.16)
+    oriel(0, 7.36, -42.83, 4.16)
     altar_table(0, -39.84, 30)
     arch(0, 0, -39.21, 6.41, 11.43, 1.34, 30)
     light(0, 4.2, -39, -8.5)
@@ -279,7 +279,7 @@ def manor_rooms():
     block(0, -16.47, 2.3, 1.76)
     for s in [-1, 1]:
         prism(1.24 * s, 0, -17.17, 0.33, 0.14, 5, 15, 6)
-    rose(0, 8.4, -18.68, 3.53)
+    oriel(0, 8.4, -18.68, 3.53)
     light(0, 2, -12.78, -5.8)
     glow(0, 2.1, -13.72, 2.03, True)
     obj("npc", "widow", 0, -12.75, "Мирена, хозяйка дома", size=2.14)
@@ -328,7 +328,7 @@ def throne():
         1.34,
     )
     altar_table(0, -36, 3, 1.6)
-    rose(0, 11.53, -42.69, 7.2)
+    oriel(0, 11.53, -42.69, 7.2)
     arch(0, 1.6, -39.68, 6.6, 10.02, 1.6, 3)
     glow(0, 6.2, -37.3, 9.7)
     light(0, 5, -36, 13.1)

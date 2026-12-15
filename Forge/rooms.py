@@ -647,12 +647,14 @@ def make_room(i):
         )
 
 
-def barrel_prop(x, z, wood):
-    prism(x, -0.02, z, 0.377, 0.491, 0.654, 24 if wood else 42, 8, 1.47)
-    prism(x, 0.64, z, 0.491, 0.377, 0.56, 24 if wood else 42, 8, 1.42)
-    for h, r in [(0.13, 0.424), (0.59, 0.51), (1.05, 0.431)]:
-        prism(x, h, z, r, r, 0.076, 23, 8, 1, cap=False)
-    cyl(x, z, 0.425)
+def barrel_prop(x, z, wood, width=1.0):
+    # Stable even when another room or quay is furnished first. No static
+    # cylinders, painted contact shadows or loose staves survive smashing.
+    key = f"cooper/{mesh.zone}/{round(x * 100)}/{round(z * 100)}"
+    obj(
+        "crate", key, x, z, "Разбить бочку", width=width, stack=False,
+        model="cask" if wood else "vat",
+    )
 
 
 def build_interiors():

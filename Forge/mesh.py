@@ -531,6 +531,8 @@ def room(x1, z1, x2, z2):
     ZONES[zone]["rooms"].append([x1, z1, x2, z2])
 
 
+# Finite rectangle caps are absolute (bridge over deep water). Finite
+# cylinder caps are offsets on the local terrain (walls climbing a slope).
 def block(x, z, w, d, top=99):
     ZONES[zone]["obs"].append([x, z, w * 0.5, d * 0.5, top])
 

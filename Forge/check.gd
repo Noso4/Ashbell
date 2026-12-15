@@ -329,7 +329,7 @@ func run():
     w=g.land;b=g.combat
     expect(g.initialized and g.mode=='title','game boot')
     expect(w.levels.size()==33 and w.heightmap.size()==289*289,'geometry')
-    expect(g.entities.size()==248 and b.units.size()==48,'entities and enemies')
+    expect(g.entities.size()==302 and b.units.size()==48,'entities and enemies')
     g.command('new')
     expect(g.mode=='play' and w.valid(g.pos),'start')
     step(1.)
