@@ -1,6 +1,6 @@
 extends SceneTree
 ## A plan, not a screenshot: the same 16 × 9 cells, shading and legend for
-## all three generators. Read actual vertices and lane paint, not a second
+## all four generators. Read actual vertices and lane paint, not a second
 ## implementation of the terrain. North is up, one pixel is two metres.
 ## godot --headless --path Ashbell -s ../Forge/relief.gd -- /tmp/field.png Равенна
 const Chart = preload('res://code/strata.gd')
