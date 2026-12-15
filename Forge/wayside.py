@@ -135,6 +135,47 @@ def deer():
             m.stone(eye+V(side*.021,.023,.017),.012,.011,.014,white,4)
 
 
+def grazing():
+    # Fleeces break into broad lobes at the shoulders and haunches.
+    # One browsing pose, an alert head and a six-phase diagonal trot.
+    snow, cream, grey = 'efe2bf', 'c3b5a4', '958492'
+    soot, nose, flax = '382838', '1f182a', 'bd9258'
+    for frame in range(8):
+        m = Effigy('ewe'+str(frame), 8, 81)
+        move = frame >= 2
+        beat = TAU * (frame-2) / 6
+        ribs = V(0, .681 + (.039*abs(cos(beat)) if move else 0), 0)
+        m.stone(ribs, .337,.319,.544, cream, 8)
+        m.stone(ribs + Y*.068, .328,.31,.539, snow, 7)
+        for sign in [-1, 1]:
+            for k in range(4):
+                tufts = ribs+V(.206*sign,.033*sin(4*k),-.312+.201*k)
+                m.stone(tufts,.124,.209,.193,snow if k%3 else cream,5)
+            for j in [-1, 1]:
+                phase = beat + sign*j*1.571
+                swing = sin(phase) if move else .15*sign*j
+                hip = ribs + V(sign*.154,-.12,.287*j)
+                knee = hip + V(.0,-.254,.147*swing-.059*j)
+                heel = V(sign*.161,.048+(max(.0,cos(phase))*.149 if move else .0),.314*j+.221*swing)
+                m.span(hip,knee,.081,grey,n=5)
+                m.span(knee,heel,.049,soot,n=5)
+                m.stone(heel,.061,.055,.087,nose,4)
+                m.stone(hip,.127,.183,.128,cream,5)
+        m.stone(ribs-Z*.531,.077,.137,.084,snow,5)
+        head=ribs+V(0,-.396 if not frame else (.293 if frame==1 else .176),.617 if not frame else .49)
+        m.span(ribs+Z*.31,head,.173,cream,n=7)
+        m.stone(head,.159,.176,.162,soot,7)
+        m.stone(head+Y*.106-Z*.036,.178,.122,.181,snow,6)
+        m.stone(head-Y*.118+Z*.123,.109,.098,.125,soot,6)
+        m.stone(head-Y*.145+Z*.203,.091,.052,.059,nose,5)
+        for sign in [-1,1]:
+            ear=head+V(sign*.316,.046-.071*abs(sin(beat)),.0)
+            m.vane(head+Y*.068,ear,.087,.058,soot)
+            eye=head+V(sign*.106,-.013,.108)
+            m.stone(eye,.035,.031,.031,flax,4)
+            m.stone(eye+V(.017*sign,.0,.016),.027,.017,.027,nose,4)
+
+
 def waterside():
     for i in range(3):
         m = Effigy('mallard'+str(i), 8, 58)
@@ -166,3 +207,4 @@ def make():
         wild(small)
     deer()
     waterside()
+    grazing()

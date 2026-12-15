@@ -86,7 +86,7 @@ def main():
         run("Wall slide, doors, trees, bridge tops and cargo", solids, "289 / 289  errors: 0")
         run("Cold restart: breakables", solids + ["--", "reload"], "156 / 156  errors: 0")
         run("Migrated district IDs, living banks, leases and pursuit", ["-s", "../Forge/greenway.gd"], "68 / 68  errors: 0")
-        run("Dales, harvests, a return climb and the last hinge frame", ["-s", "../Forge/upstream.gd"], "69 / 69  errors: 0")
+        run("Dales, harvests, flocks, a return climb and the last hinge frame", ["-s", "../Forge/upstream.gd"], "73 / 73  errors: 0")
         gates = ["-s", "../Forge/passages.gd"]
         run("Enter homes, workrooms and secondary stairways", gates, "369 / 369  errors: 0")
         run("Cold restart: inhabited room", gates + ["--", "reload"], "7 / 7  errors: 0")

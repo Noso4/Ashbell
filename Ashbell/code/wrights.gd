@@ -178,6 +178,12 @@ static func croft(b):
     b.home(-5.77*s,-6.76,.0,2 if n==3 or b.dice(3)==0 else 1)
     b.home(6.671*s,-5.662,-s*PI*.5,1)
     b.Byways.well(b,-6.488*s,5.871)
+    if n==3:
+        b.plan.fold=b.centre+Vector2(-4.68*s,9.12)
+        for j in range(2):
+            var x:float=(-7.68+3.48*j)*s
+            b.add("windbreak",x,12.07,.0,1.)
+            b.rail(x,12.07,1.66,.124,1.39)
     b.person(-1.03,7.293,-1.04,-4.784,"жница" if n==2 else "пастух",false,"host_baker" if n==2 else "miller")
     marker(b,-3.314*s,2.963,n)
     b.post(2.362*s,8.324)

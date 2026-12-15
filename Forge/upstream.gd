@@ -216,6 +216,34 @@ func hamlet():
     g.houses.Sill.unhook(g.houses)
     expect(not w.hall and not a.under,'no stale room')
 
+func sheepfold():
+    var cell:=Vector2i(2,5)
+    place(cell,Vector2.ZERO);await process_frame
+    var lot:Dictionary=w.chunks[cell]
+    var pack:Array=w.fauna.packs[cell].filter(func(e):return e.kind==w.fauna.FLOCK)
+    expect(lot.site.hold==3 and lot.has('fold') and pack.size()>=3,'a flock in the sheep yard')
+    if not pack:return
+    var flock:Dictionary=pack[0]
+    var pt:Vector2=flock.p
+    var valid:=true;var moving:=false;var alert:=false;var distance:=100.
+    g.pos=w.free_spot(pt+Vector2(.18,1.2));g._snap_view()
+    for j in 85:
+        w.fauna.tick(w,g.clock+j*.05)
+        for e in pack:
+            var h:float=w.ground(e.p)
+            if not e.node.visible or absf(h-e.node.position.y)>.002:valid=false
+            if not w.valid(e.p,.476,true,h) or e.p.distance_squared_to(lot.fold)>27.01:valid=false
+            for b in pack:
+                if not is_same(e,b):distance=minf(distance,e.p.distance_squared_to(b.p))
+            if e.flee>.1:alert=true
+            if e.step>.403 and e.frame>=2:moving=true
+    expect(alert and moving,'lambs back away from the player')
+    expect(valid and distance>=1.659,'separate, grounded and clear of the hedge')
+    pt=flock.p
+    a._slide(cell+Vector2i.LEFT)
+    expect(w.fauna.packs[cell].any(func(e):return is_same(e,flock)) and pt==flock.p,'the flock stays with its farm after a rebase')
+    print('Sheep ',pack.size(),' min separation ',sqrt(distance),' m')
+
 func run():
     seed(704)
     geology()
@@ -230,5 +258,6 @@ func run():
     await process_frame
     await bends();await process_frame
     await hamlet();await process_frame
+    await sheepfold();await process_frame
     print('UPSTREAM: ',checks-errors,' / ',checks,'  errors: ',errors)
     g.free();quit(1 if errors else 0)

@@ -34,6 +34,7 @@ static func bearing(b):
         b.plan.lamps[j]=Vector4(p.x,v.y,p.y,v.w)
     for row in b.plan.stands:row[1]=tr*row[1]
     b.plan.entrance=basis*b.plan.entrance
+    if b.plan.has("fold"):b.plan.fold=basis*b.plan.fold
 
 static func sapling(b,x:float,z:float,id:=10):
     var size:float=b.detail.randf_range(.638,1.033) if id==10 else b.detail.randf_range(.661,1.318)
