@@ -326,33 +326,6 @@ def street():
 
 
 def curios():
-    m = Effigy("orrery", 8, 205)
-    m.layers(
-        [
-            (-0.36, 1.82, 1.82),
-            (0.26, 2.13, 2.13),
-            (0.51, 1.88, 1.88),
-            (0.78, 1.33, 1.33),
-            (1.82, 0.81, 0.81),
-            (2.31, 0.42, 0.42),
-        ],
-        [COAL, BRONZE, COAL, BRONZE, GILT],
-        12,
-    )
-    m.stone(Y * 4.16, 0.84, 1.09, 0.84, TEAR, 12)
-    for j in range(4):
-        n = direction(j * 1.01)
-        u = unit(Y * 0.93 + n * (j - 1.62))
-        v = direction(j * 1.01 + pi / 2)
-
-        def arc(t):
-            return Y * 4.16 + (u * cos(t) + v * sin(t)) * (1.54 + 0.27 * j)
-
-        for i in range(24):
-            p = arc(i * TAU / 24)
-            m.span(p, arc((i + 1) * TAU / 24), 0.086, BRONZE if j % 2 else GILT, n=5)
-            if i % 6 == 0:
-                m.stone(p, 0.213, 0.26, 0.217, WINE if j % 2 else MILK)
     m = Effigy("rune", 8, 126)
     m.layers(
         [

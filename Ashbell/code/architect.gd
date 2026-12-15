@@ -183,8 +183,9 @@ func keep(x:float,z:float,height:float,width:float,tip:=true):
         add("pennon",x,z,height+.64,width*1.38,.24)
 
 func altar(x:float,z:float):
-    wall(x,z,.337)
-    item("haven","Отдохнуть у ангела",x,z,"saint",3.08)
+    wall(x,z,.542)
+    var seal:String=["heron","hart","script","saint","script","hart","heron"][posmod(s.cell.x*37+s.cell.y*67+dress,7)]
+    item("haven","Отдохнуть у святыни",x,z,seal,3.08)
     for sign in [-1,1]:add("votive",x+.98*sign,z+.52,0.,.562)
     light(x,z+.64,1.58,-7.8)
 
@@ -233,7 +234,7 @@ func settlement():
         for side in [-1,1]:
             add("pillar",side*6.32,-14.74,.0,1.,.0,Vector3(1.65,1.28,1.65))
             wall(side*6.32,-14.74,.935)
-            add("saint" if dress==0 else "vigil",side*6.32,-14.74,7.29,4.81 if dress==0 else 1.02)
+            add("heron" if dress==0 else "falcon",side*6.32,-14.74,7.29,4.81 if dress==0 else 1.02)
     for turn in [-1,1]:
         var xx:float=(6.62 if wide else 5.32)*turn
         add("coppervine",xx,turn*3.36*reverse,.0,1.09)
@@ -273,11 +274,11 @@ func citadel():
         add("rosette",.0,-9.38,high*.693+1.54,1.13)
     elif dress==3:
         keep(.0,-10.1,high,1.98,true)
-        add("vigil",.0,-5.76,high+.8,2.16)
+        add("falcon",.0,-5.76,high+.8,2.16)
         for a in [-1,1]:keep(a*14.8,-7.8,high*.76,1.04,true)
     else:
         keep(.0,-10.1,high,1.51,true)
-        if dress==4:add("celestial",.0,-5.66,high*.77,2.28)
+        if dress==4:add("lancets",.0,-5.66,high*.77,2.28)
     box(3,0,-4.7,-1.32,13.9,20.,7.9,true)
     for y in [.26,4.94,15.07,18.36]:box(14,0,-4.7,y,14.6,.47,8.47)
     add("rosette",0,-.54,10.7,1.39)
@@ -310,7 +311,7 @@ func citadel():
             add("arcade",a*11.74,16.4,8.23,1.,.0,Vector3(2.06,.97,1.2))
     add("arcade",0,16.5)
     if dress in [0,2,4]:
-        add("vigil" if dress==4 else "celestial",.0,16.46,8.63,1.08)
+        add("falcon" if dress==4 else "lancets",.0,16.46,8.63,1.08)
     else:
         add("arcade",.0,16.63,8.21,1.,.0,Vector3(1.7,.984,1.17))
         add("rosette",0,17.49,12.1,1.137)
@@ -341,7 +342,7 @@ func abbey():
         add("votive",2.45*side,1.17,.0,.88)
         for q in range(length):add("trellis",4.96*side,1.3+q*5.92,6.521,1.74,PI*.5)
     altar(-10.68,-1.71)
-    add("celestial",0,-7.49,roof+1.57,1.07)
+    add("lancets",0,-7.49,roof+1.57,1.07)
     person(-2.41,5.31,1.51,6.77,"хранительница хора",false,"veil")
     item("verse","Прочесть слова певчих",0,1.05,"voice",1.76)
     light(.0,1.14,1.11,-6.4)
@@ -349,13 +350,14 @@ func abbey():
 
 func starhouse():
     var radius:=r.randf_range(7.81,9.72)
-    add("orrery",.0,.0,.0,r.randf_range(1.15,1.95))
-    wall(.0,.0,2.06)
+    var spread:=r.randf_range(.89,1.18)
+    add("amberwood",.0,.0,.0,spread)
+    wall(.0,.0,1.584*spread)
     light(0,.0,4.61,-12.1)
     for j in range(12):
         if j%6==0:continue
         var a:=j*PI/6.
-        var p:=Vector2(sin(a),cos(a))*radius
+        var p:=Vector2(signf(sin(a))*radius, (j%6-3)*3.25)
         if dice(5)==0:add("rune",p.x,p.y,.0,.98,a)
         else:
             var h:=r.randf_range(.74,1.96)
@@ -363,7 +365,7 @@ func starhouse():
             add("quartz",p.x,p.y,5.92*h,2.17,a)
         wall(p.x,p.y,.724)
     box(30,.0,-10.31,-1.64,8.41,7.47,3.71,true)
-    add("orrery",.0,-10.31,5.91,1.48)
+    add("lancets",.0,-10.31,5.91,1.48)
     doors(.0,-8.32)
     for a in [-1,1]:
         add("obelisk",a*3.51,-8.71,.0,2.243)
@@ -385,14 +387,14 @@ func pithead():
         elif not circle:add("quartz",x,z,5.16,1.66*y,spin)
     doors(.0,-3.14)
     if grave:
-        add("saint",.0,-4.33,5.58,8.31)
+        add("hart",.0,-4.33,5.58,8.31)
         for a in [-1,1]:
             add("trellis",3.97*a,-3.,4.89,1.263)
             keep(a*6.71,-5.21,8.6+detail.randf_range(0.,6.4),.61)
             add("standard0",a*6.71,-3.24,1.28)
-        add("vigil",0.,-8.09,4.87,2.57)
+        add("falcon",0.,-8.09,4.87,2.57)
     elif circle:
-        add("celestial",.0,-6.31,5.62,1.96)
+        add("lancets",.0,-6.31,5.62,1.96)
         for a in [-1,1]:
             add("pillar",4.11*a,-4.32,.0,1.,.0,Vector3(2.93,2.19,2.93))
             add("quartz",4.11*a,-4.32,12.96,3.32)
@@ -400,7 +402,7 @@ func pithead():
         add("arcade",.0,-2.96)
     else:
         add("pitframe",.0,-2.48)
-        add("pitwheel",.0,-.99)
+        add("haul",.0,-.99)
         for a in [-1,1]:
             wall(2.78*a,-2.48,.231,1.01)
             add("wagon",3.11*a,3.21,.0,1.231,.18*a)
@@ -527,7 +529,7 @@ func build() -> Dictionary:
                 rail(4.341,1.72,.831,.94,1.63)
                 person(2.36,.81,1.88,3.51,"караванщик",false,"tollman")
             elif s.bio in [4,5]:
-                add("vigil",3.94,-3.51,.0,1.11)
+                add("falcon",3.94,-3.51,.0,1.11)
                 wall(3.94,-3.51,.84)
             if dress%2:altar(.0,.0)
             else:
@@ -697,10 +699,10 @@ func crypt():
         if c==end:
             item("verse","Услышать память места",x,z-1.77,"voice",2.74)
             # A different heart for each kind of underground site.
-            var relic:String={1:"vigil",2:"saint",3:"orrery",4:"pitwheel",6:"saint",10:"celestial"}[int(s.kind)]
+            var relic:String={1:"falcon",2:"saint",3:"amberwood",4:"haul",6:"script",10:"lancets"}[int(s.kind)]
             var size:float={1:1.12,2:5.63,3:1.04,4:1.34,6:4.91,10:1.07}[int(s.kind)]
             add(relic,x,z-4.83,-5.48 if s.kind==4 else .0,size)
-            if s.kind==6:add("vigil",x,z-5.37,.0,1.08)
+            if s.kind==6:add("falcon",x,z-5.37,.0,1.08)
             for j in [-1,1]:
                 add("votive",x+1.71*j,z-2.74,.0,.774)
                 add("votive",x+1.61*j,z-3.57,.0,.59)
@@ -745,4 +747,4 @@ func crypt():
             for j in [-1,1]:
                 add("votive",x-3.16,z+3.17*j,.0,.937)
                 add("trellis",x-4.03,z+3.92*j,4.46,1.28)
-        elif s.kind==10 and c!=end:add("celestial",x,z,high-2.33,.341)
+        elif s.kind==10 and c!=end:add("lancets",x,z,high-2.33,.341)

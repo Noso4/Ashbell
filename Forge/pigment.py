@@ -9,7 +9,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
-# Each row reads out of cold shadow into sunlight. The top ten are also per-species leaf ramps.
+# Each row reads out of cold shadow into sunlight. Sixteen per-species leaf ramps.
 greens = [
     "0f1529 102134 122c3b 184136 285437 346438 468540 65a638 91c740 bde34c e8f87d fff2aa",
     "0c1221 101b2c 132636 183949 184549 225954 306f5a 458459 619a64 81b969 b0cf73 e5ec96",
@@ -21,9 +21,15 @@ greens = [
     "141323 1c1723 221d28 2e2530 3a2b36 47313c 593840 6d4447 8e5146 ba6b4f d48566 efbd8e",
     "171929 18232b 192f2d 223e30 385431 48682f 5d8238 749538 90ad45 b8c655 d9d779 fdebaf",
     "181126 25182d 411c2c 5c252d 7e3527 904324 a55323 b9672b d18134 e89a43 fcb959 fadd80",
+    "241429 421938 63314e 7d3459 9d445c bd5472 d7607d ec7a86 fd9694 feada5 ffc9b8 ffeaca",
+    "10202b 132d34 1f4741 275335 426b36 627d25 7e9829 a4b52a c8cf42 e1e45d f8f28b fff9c4",
+    "212039 313352 585773 796686 9e748f b58e9b d7a0a0 e3b8ad efd8b0 ffe3c1 fff1bf fffdd9",
+    "171934 20294d 323b58 405371 516877 668295 7f99a7 91b3bb b1ccd4 c8e4de eaf3e6 fffbec",
+    "101932 142746 143656 194464 225678 2d6c82 3c8a8a 55a899 74c5ab 86dfb3 a9ebce eaf9d9",
+    "17152c 292140 432653 523065 683971 824981 9f5794 b870a5 d38aad e8a8c6 fcc0c5 f5e8cf",
 ]
 # Ten eight-ink strips shared by every world material. Brightest chips
-# are reserved for glass, bells, eyes and open sky. Source mixtures above
+# are reserved for glass, gilding, eyes and open sky. Source mixtures above
 # are not extra display colours. No random dithering between two inks.
 ramps = [
     "090b1d 10152b 181e39 232e52 394374 525e97 707fc3 99ade1",
@@ -239,7 +245,7 @@ def decorate(tile, tiles):
                 tint(c, r.uniform(0.77, 1.18)),
             )
         tile(k, m)
-    # Framed miniature: the three bells at the mouth of the river.
+    # Framed miniature: the three towers at the mouth of the river.
     m = Image.new("RGB", (64,64), col("7899ac"))
     d = ImageDraw.Draw(m)
     d.ellipse((31,10,47,26),"#fff2b2")

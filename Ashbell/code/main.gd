@@ -102,6 +102,7 @@ var web_drag:=false
 var pointer_free:=false
 
 func _ready():
+    if DisplayServer.get_name()!="headless":DisplayServer.window_set_title("Ashbell · Пепельный ветер")
     Engine.max_fps=90
     pad.prepare(self)
     book.prepare(self);atlas.prepare(self)
@@ -254,10 +255,12 @@ func _place_entities():
                 halo=1.28
                 cast_shadow=1.69
             "seal","ending":
-                key="voice"
-                e.size=1.27 if a.k=="seal" else 1.74
+                key="voice" if a.k=="seal" else "lancets"
+                e.size=1.27 if a.k=="seal" else .491
                 halo=3.62
                 variant=8
+            "glyph":
+                e.ray=land.thing("halo",e.spot+Vector3(0,2.01,-1.15),3.1,15,e.zone)
             "herb":
                 key="balsam"
                 e.size=.64
@@ -290,6 +293,8 @@ func sync_entities():
                 active=not seen
                 shown=active
                 if e.extra:e.extra.visible=shown
+            "glyph":
+                shown=flags.has("sung") or story.VERSES.find(int(e.tone))<melody
             "wheel":active=false
             "herb":
                 active=not seen
@@ -357,7 +362,7 @@ func _detect():
         if e.k in ["herb","crate","chest","lever","page","tool","memento"] and pitch>.48:continue
         var offset:Vector2=e.xy-pos
         var reach:=2.62
-        if e.k in ["portal","chime","gate","return"]:reach=3.36
+        if e.k in ["portal","glyph","gate","return"]:reach=3.36
         if e.k=="herb":reach=2.31
         if e.k=="crate":reach=2.93
         if e.k=="grille":reach=2.44
@@ -394,7 +399,7 @@ func _detect():
             toast("Вы на месте",1.63)
     if land.zone==3 and flags.has("lord") and not has_ending() and pos.y< -26. and not flags.has("saw_altar"):
         flags.saw_altar=true
-        toast("Подойдите к колоколу между свечами",3.5)
+        toast("Откройте окно рассвета между свечами",3.5)
 
 func _snap_view():
     last_floor=land.support(pos)
@@ -637,7 +642,7 @@ func begin(load_saved:=false):
         life.load_state({})
         _relocate(0,START,-.019,.07)
         tip_timer=16.7
-        landmark("Долина Вейра","ПЕПЕЛЬНЫЙ ЗВОН")
+        landmark("Долина Вейра","ПЕПЕЛЬНЫЙ ВЕТЕР")
     started=true
     menu("play")
     dirty=false
@@ -926,7 +931,7 @@ func play_action(key:int):
                 if prompt:
                     interact_cool=.17
                     tip_timer=0.
-                    var movable:bool=prompt.k in ["portal","return","tool","lever","grille","chest","chime","crate","herb","seal"]
+                    var movable:bool=prompt.k in ["portal","return","tool","lever","grille","chest","glyph","crate","herb","seal"]
                     if land.frontier:
                         atlas.interact(prompt)
                         movable=true
@@ -944,7 +949,7 @@ func play_action(key:int):
         KEY_F:
             lamp=not lamp
             sound.play("touch",.35,.74 if lamp else .92)
-        KEY_R:combat.ring()
+        KEY_R:combat.gust()
         KEY_Q:combat.drink()
         KEY_ALT,KEY_1:
             if swimming:jump()

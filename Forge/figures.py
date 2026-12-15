@@ -876,66 +876,6 @@ def flyers():
                 )
 
 
-def angel():
-    m = Effigy("saint", 17, 152)
-    stone = "93a7a8"
-    dark = "45627b"
-    white = "f3debd"
-    m.layers(
-        [
-            (-0.068, 0.187, 0.153),
-            (0.027, 0.194, 0.158),
-            (0.055, 0.159, 0.121),
-            (0.086, 0.152, 0.112),
-            (0.448, 0.101, 0.084),
-            (0.619, 0.13, 0.082),
-            (0.693, 0.144, 0.09),
-            (0.773, 0.047, 0.07),
-        ],
-        [dark, white, dark, stone, stone, FROST, stone],
-        10,
-    )
-    m.layers([(0.699, 0.094, 0.081), (0.821, 0.073, 0.078), (0.922, 0.034, 0.042), (0.933, 0, 0)], dark, 9)
-    m.stone(V(0, 0.8, 0.064), 0.059, 0.09, 0.055, white, 7)
-    for j in range(10):
-        a = direction(j * TAU / 10)
-        m.vane(
-            a * V(0.109, 0, 0.086) + Y * 0.542,
-            a * V(0.161, 0, 0.126) + Y * 0.049,
-            0.032,
-            0.02,
-            FROST if j % 2 else dark,
-        )
-    for s in [-1, 1]:
-        m.vane((s * 0.126, 0.661, 0.022), (0, 0.511, 0.137), 0.05, 0.05, white)
-        m.vane((s * 0.103, 0.506, 0.102), (s * 0.016, 0.675, 0.128), 0.046, 0.042, stone)
-        m.vane((s * 0.061, 0.857, 0.038), (s * 0.078, 0.71, 0.099), 0.021, 0.034, FROST)
-        m.vane((s * 0.04, 0.791, 0.101), (s * 0.011, 0.783, 0.115), 0.006, 0.004, dark)
-        for j in range(8):
-            m.vane(
-                (s * 0.105, 0.567, -0.045),
-                (s * (0.159 + j * 0.026), 0.998 - j * 0.05, -0.114 - 0.012 * j),
-                0.049,
-                0.052,
-                [stone, FROST, white][j % 3],
-            )
-        for j in range(6):
-            m.vane(
-                (s * 0.167, 0.691, -0.078),
-                (s * (0.188 + 0.033 * j), 0.143 + 0.067 * j, -0.176),
-                0.053,
-                0.066,
-                dark if j % 2 else stone,
-            )
-    m.stone(V(0, 0.588, 0.13), 0.035, 0.087, 0.027, GILT)
-    for j in range(16):
-
-        def halo(t):
-            return V(0.138 * sin(t), 0.832 + 0.142 * cos(t), -0.075)
-
-        m.span(halo(j * pi / 8), halo((j + 1) * pi / 8), 0.013, GILT)
-
-
 def sundries():
     for lit in (False, True):
         m = Effigy("tribute" if lit else "token", 8, 54)
@@ -1107,5 +1047,6 @@ def make(people):
     for key, (style, _) in PATTERNS.items():
         sitter(key, style)
     flyers()
-    angel()
+    import lapidary
+    lapidary.make()
     sundries()

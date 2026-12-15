@@ -77,7 +77,6 @@ def livery():
     m.span(V(0, 0.29, -0.63), V(0, 1.17, 0.0), 0.033, BRONZE)
     m.span(Y * 0.46, Y * 1.39, 0.058, GILT)
     m.stone(Y * 0.13, 0.57, 0.69, 0.139, COAL, 10)
-    circle(m, Y * 0.14, X, Y, 0.55, 0.051, BRONZE)
     # The split-tail magpie of the inn.
     m.vane((0.05, 0.39, 0.17), (-0.28, -0.18, 0.16), 0.139, 0.061, FROST)
     m.stone(V(0.114, 0.326, 0.157), 0.14, 0.137, 0.071, MILK)
@@ -289,10 +288,6 @@ def passage():
     m.box(Y * 9.41, 6.39, 0.24, 1.91, 25)
     for s in [-1, 1]:
         m.span(V(2.76 * s, 4.66, 1.04), V(0.0, 2.34, 1.21), 0.046, 23)
-    m = Effigy("pitwheel", 8, 96)
-    circle(m, Y * 6.84, X, Y, 1.699, 0.147, BRONZE, 8, 16)
-    m.stone(Y * 6.84, 0.39, 0.42, 0.21, COAL)
-    m.stone(Y * 6.84 + Z * 0.22, 0.194, 0.217, 0.16, GILT)
     m = Effigy("ferry", 8, 117)
     m.layers(
         [
@@ -320,42 +315,6 @@ def passage():
         m.span(V(s * 0.37, 0.84, 3.55), V(s * 1.99, 7.52, 0), 0.031, BOOT)
         m.span(V(s * 1.44, 0.84, -1.7), V(0, 8.31, 0), 0.031, BOOT)
     m.stone(Y * 8.92, 0.31, 0.48, 0.316, GILT)
-    m = Effigy("celestial", 8, 126)
-    for i in range(3):
-        circle(
-            m,
-            Y * 3.21,
-            X,
-            Y,
-            1.43 + i * 0.81,
-            0.062 + i * 0.012,
-            [SILVER, BRONZE, GILT][i],
-            0,
-            24,
-        )
-    for i in range(18):
-        d = X * sin(TAU * i / 18) + Y * cos(TAU * i / 18)
-        p = Y * 3.21
-        m.vane(
-            p + d * 0.569,
-            p + d * (3.09 if i % 2 else 1.79),
-            0.076,
-            0.076,
-            BRONZE if i % 2 else FROST,
-        )
-        m.stone(p + d * 2.21, 0.116, 0.12, 0.098, TEAR)
-    m.stone(Y * 3.21, 0.79, 1.24, 0.48, TEAR, 10)
-    m = Effigy("vigil", 8, 124)
-    # A split crescent on a high shrine. Narrow at the base, hollow at the crown.
-    for i in [-1, 1]:
-        for j in range(13):
-            x, y = [pi * 0.768 * k / 13 for k in (j, j + 1)]
-            a, b = [2.846 * (i * sin(t) * X - cos(t) * Y) + Y * 3.12 for t in (x, y)]
-            m.span(a, b, 0.35 - 0.023 * j, BRONZE if j % 4 else GILT, n=6)
-            if j % 3 == 2:
-                m.vane(a, a * 1.11 + Y * 1.21, 0.148, 0.094, FROST)
-    m.stone(Y * 2.91, 0.511, 1.134, 0.48, "b22b47", 10)
-    m.stone(Y * 2.91 + Z * 0.4, 0.27, 0.757, 0.201, "ffc96f", 8)
 
 
 def capitals():

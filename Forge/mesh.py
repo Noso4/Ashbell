@@ -769,7 +769,7 @@ def beam(a, b, w, k=26, s=1, reach=86):
 
 def detail(name, x, h, z, height, flip=False):
     # Every placed detail has a physical model. Fail the bake for an unknown name.
-    carving.replace(zone, name, x, h, z, height, flip)
+    return carving.replace(zone, name, x, h, z, height, flip)
 
 
 def glow(x, h, z, size, blue=False, reach=65):

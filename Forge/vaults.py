@@ -196,7 +196,7 @@ def crypt():
     obj("chest", "crypt_box", 20.64, -5.48, "Костяной ларец", reward="relic")
     obj("chest", "vault_box", -12.17, -39.6, "Ларец капеллана", reward="small")
     obj("seal", "stone", 0, -39.44, "Голос камня", dy=1.18)
-    obj("page", "chainhint", -1.64, -12.6, "Письмо звонаря", dy=0.67)
+    obj("page", "chainhint", -1.64, -12.6, "Письмо привратника", dy=0.67)
     face(-1.64, 0, -12.6, 0.8, 0.72, 0.68, 24)
     block(-1.64, -12.6, 0.8, 0.73)
     for k, x, z in [
@@ -332,7 +332,7 @@ def throne():
     arch(0, 1.6, -39.68, 6.6, 10.02, 1.6, 3)
     glow(0, 6.2, -37.3, 9.7)
     light(0, 5, -36, 13.1)
-    obj("ending", "eclipse", 0, -35.34, "Последний удар", dy=2.96)
+    obj("ending", "eclipse", 0, -35.34, "Окно рассвета", dy=2.96)
     foe("lord", 0, -26.3, "lord")
 
 

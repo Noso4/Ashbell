@@ -241,7 +241,7 @@ def wares():
         [42, 56, 56, 15, 42],
         6,
     )
-    m = Block("bellstone", 1, 38)
+    m = Block("pebble", 1, 38)
     m.lathe([(0, 0.07), (0.045, 0.103), (0.117, 0.087), (0.152, 0.051)], 11, 6)
     m = Block("reed", 1, 53)
     for i in range(6):

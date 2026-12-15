@@ -96,7 +96,7 @@ func movement():
         check(wick.lit and l.exposure>.7,'light the wick again')
         g.play_action(KEY_F)
         g.play_action(KEY_R);pass_time(.29)
-        check(not wick.lit,'bell extinguishes nearby wicks')
+        check(not wick.lit,'gust extinguishes nearby wicks')
         g.play_action(KEY_F);use(wick.id);g.play_action(KEY_F)
         l.supply('water');l.spill(wick.spot)
         check(not wick.lit and wick.wet>0.,'a water jar extinguishes')
@@ -187,7 +187,7 @@ func fire():
     l._ignite(first);pass_time(.31)
     check(next.k=='flame' and w.transient_lights.size()>1,'spill-to-spill propagation and temporary light')
     g.play_action(KEY_R);pass_time(.27)
-    check(first.k=='mist' and next.k=='mist' and w.transient_lights.is_empty(),'bell shock stops both fires')
+    check(first.k=='mist' and next.k=='mist' and w.transient_lights.is_empty(),'gust stops both fires')
 
 func stealth():
     print('Pockets / sight cones / hearings / economy / legitimacy')

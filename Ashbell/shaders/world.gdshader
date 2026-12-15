@@ -129,7 +129,7 @@ void vertex(){
             if(INSTANCE_CUSTOM.a>.8){
                 // Raise the low forks of saplings along with their attached
                 // foliage. Buttress roots do not move. Includes both LODs.
-                float lift=max(.0,2.44-1.98*MODEL_MATRIX[1].y);
+                float lift=max(.0,1.74-1.96*MODEL_MATRIX[1].y);
                 p.y+=lift*smoothstep(.04,2.31,p.y-root.y);
                 VERTEX.y=p.y;
             }
@@ -410,6 +410,10 @@ void fragment(){
             base=tile(40.,UV);
             float moss=texture(brush,dyed.xz*.412-dyed.y*.27).b;
             lightness=meta.y*(.84+.28*spread);
+            if(abs(center-11.)<.4||abs(center-13.)<.4){
+                float scars=textureLod(brush,vec2(dyed.x+dyed.z,dyed.y*3.)*.127,1.49).b;
+                if(scars>.364)base.rgb=mix(base.rgb,vec3(.857,.763,.602),.83);
+            }
             if(moss>.764 && meta.y>.77){base.rgb=mix(base.rgb,vec3(.33,.39,.16),.65);}
         }else{
             bool fir=meta.x>1.5&&meta.x<2.5;
@@ -417,7 +421,7 @@ void fragment(){
             // Lobed volume; brush coordinates stay fixed to the branch as it sways.
             vec2 slope=vec2(dyed.x+.32*dyed.z, -dyed.y+.28*dyed.z);
             vec2 slope2=vec2(dyed.z-.26*dyed.y, -.683*dyed.x-dyed.y);
-            float brush_lod=clamp(log2(max(.01,dist*(hedge?.134:.061))),1.42,2.85);
+            float brush_lod=clamp(log2(max(.01,dist*(hedge?.134:.061))),1.18,2.33);
             vec3 marks=textureLod(brush,slope*(hedge?.331:.156),brush_lod).rgb;
             vec3 highlights=textureLod(brush,slope2*(hedge?.62:.283),brush_lod+.2).rgb;
             float cut=marks.g*.61+highlights.g*.39;
@@ -427,17 +431,21 @@ void fragment(){
             if(cut<.216+fuzzy*.276+(fir?.062:.0)-.083*smoothstep(23.,60.,dist))discard;
             float v=.285+.365*meta.y+.196*(-ln.x-.24*ln.z);
             v+=.573*(marks.r-.51)+.248*(highlights.r-.51)+.11*(marks.b-.51)+.063*spread;
-            if(fir)v+=.021;
+            if(fir)v+=.047;else v+=.087;
             // Narrow flecks of reflected sky break up the shaded skirts.
             v=max(v,.106+.17*marks.r+.127*highlights.g-.065*(1.-detail));
             if(hedge)v+=.062;
             float masses=v<.24?1.:(v<.451?3.:(v<.64?6.:(v<.803?8.:10.)));
             float level=clamp(floor(mix(masses,floor(v*12.+.26),detail)+.41),.0,11.);
-            base=texture(leafinks,vec2((level+.5)/12.,(floor(center+.5)+.5)/10.));
-            if(center>7.6 && highlights.g>.646 && marks.g>.641){
+            base=texture(leafinks,vec2((level+.5)/12.,(floor(center+.5)+.5)/16.));
+            if(center>7.6 && center<10.5 && highlights.g>.627 && marks.g>.621){
                 base.rgb=marks.r>.59?vec3(1.,.719,.47):mix(vec3(.543,.084,.167),vec3(.983,.262,.287),step(.44,marks.r));
             }
-            lightness=1.02;
+            // Flecks of blossom, pale poplar bark and the high sun-facing
+            // planes on a cedar. Ink remains fixed to the bough in wind.
+            if((center>9.5 && center<10.5 || center>11.5 && center<12.5) && marks.b>.635 && highlights.r>.516)
+                base.rgb=mix(base.rgb,vec3(1.,.871,.729),.719);
+            lightness=1.04;
         }
     }else if(mode==3){
         // Parallel, broken ripples and a narrow trail below the sun / garnet moon.
@@ -484,6 +492,18 @@ void fragment(){
         if(mode==19){base.rgb=mix(base.rgb,vec3(1.,.95,.76),.8);emit=.93;}
         if(mode==20){base.rgb+=vec3(.37,.074,.031);emit=.72;}
         if((base.r>.935&&base.g>.492)||(base.b>.82&&base.g>.75))emit=max(emit,.748);
+    }
+    if(mode==17){
+        // Marble, bronze and stained glass: sculpted planes take real
+        // light. Pale stone is reflective, not a self-lit white cutout.
+        vec3 rock=normalize(cross(dFdx(world),dFdy(world)));
+        rock*=dot(rock,-d)<0.?-1.:1.;
+        float sunlit=dot(rock,vec3(-.491,.694,.521));
+        float patina=textureLod(wash,vec2(dyed.x+.73*dyed.z,dyed.y)*.193,1.48).r;
+        float stain=.78+.19*patina+.14*step(.673,patina);
+        lightness=(.813+.331*sunlit+.092*max(.0,rock.y))*stain;
+        emit=base.b>.82 && base.r<.52?.76:.0;
+        base.rgb+=vec3(.087,.092,.04)*max(0.,sunlit);
     }
     if(mode==18||mode==23){
         // Cloth, skin and travelling light have a real common surface normal,

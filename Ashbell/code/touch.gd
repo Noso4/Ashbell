@@ -7,9 +7,9 @@ const BUTTONS={
     "menu":[1089,56,32],"map":[1009,56,32],"book":[929,56,32],"lamp":[849,56,32],"bag":[769,56,32],
     "photo":[281,47,25],"drink":[68,126,35],
     "low":[68,225,33],"carry":[68,312,33],"throw":[155,274,34],"jump":[1093,585,36],
-    "cast":[1056,472,52],"block":[935,449,42],"dodge":[986,580,41],"ring":[874,552,39],
+    "cast":[1056,472,52],"block":[935,449,42],"dodge":[986,580,41],"gust":[874,552,39],
     "act":[1054,340,43]}
-const ACTIONS={"low":KEY_B,"carry":KEY_G,"throw":KEY_T,"jump":KEY_SPACE,"drink":KEY_Q,"lamp":KEY_F,"ring":KEY_R,"dodge":KEY_ALT,"act":KEY_E,"cast":KEY_Z,"block":KEY_X,"photo":KEY_H,"map":KEY_M,"book":KEY_J,"bag":KEY_I,"menu":KEY_P}
+const ACTIONS={"low":KEY_B,"carry":KEY_G,"throw":KEY_T,"jump":KEY_SPACE,"drink":KEY_Q,"lamp":KEY_F,"gust":KEY_R,"dodge":KEY_ALT,"act":KEY_E,"cast":KEY_Z,"block":KEY_X,"photo":KEY_H,"map":KEY_M,"book":KEY_J,"bag":KEY_I,"menu":KEY_P}
 const HINTS=["Слева — движение. Проведите справа, чтобы осмотреться.","Ведите левый палец дальше от центра, чтобы бежать.","Ладонь — нести. Дуга — бросить. Фигура — красться."]
 var enabled:=false
 var anchor:=CENTRE
@@ -142,10 +142,10 @@ func emblem(ui,key:String,at:Vector2,c:Color,scale:float=1.):
         "block":
             lines=[[[0,-19],[-17,-12],[-15,3],[-10,13],[0,20],[10,13],[15,3],[17,-12],[0,-19]]]
             ui._star(0,-1,8.7,c)
-        "ring":
-            lines=[[[0,-16],[-9,-12],[-12,5],[-17,10],[17,10],[12,5],[9,-12],[0,-16]]]
-            ui._diamond(0,15,4.3,c);ui._diamond(0,-18,3.,c)
-            for side in [-1,1]:ui._line(side*16,-15,side*19,-6,c,2.4)
+        "gust":
+            lines=[[[-16,-6],[8,-6],[14,-11],[11,-16],[6,-16]],[[0,1],[17,1]],
+                [[-21,8],[7,8],[10,13],[7,17],[1,17]]]
+            ui._diamond(-5,1,3.5,c)
         "dodge":
             for p in [-14,1]:lines.append([[p,-15],[p+14,0],[p,15]])
             ui._line(-23,0,-10,0,c,3.)
@@ -182,8 +182,8 @@ func paint(ui):
         var flash:bool=_held(id) or id=="lamp" and g.lamp or id=="act" or id=="low" and g.low or id=="carry" and not g.life.hand.is_empty()
         var cold:bool=id=="cast" or id=="block" or id=="dodge"
         var col:Color=ui.CYAN if cold or (id=="bag" and g.bag.points()>0) else ui.HONEY
-        var cool:float=b.roll_cd/g.bag.dash_delay() if id=="dodge" else (b.wave_cd/g.bag.wave_delay() if id=="ring" else 0.)
-        var inactive:bool=cool>0. or (id=="drink" and (g.vials<=0 or g.hp>=g.max_hp())) or (id=="cast" and g.mana<7.) or (id=="ring" and g.mana<31.)
+        var cool:float=b.roll_cd/g.bag.dash_delay() if id=="dodge" else (b.wave_cd/g.bag.wave_delay() if id=="gust" else 0.)
+        var inactive:bool=cool>0. or (id=="drink" and (g.vials<=0 or g.hp>=g.max_hp())) or (id=="cast" and g.mana<7.) or (id=="gust" and g.mana<31.)
         ui.draw_circle(p,r+3,Color("08081155"))
         ui.draw_circle(p,r,Color("175567cb" if cold else "803e23dc") if flash else Color("100e2098"))
         ui.draw_arc(p,r,0.,TAU,40,Color(col,.89 if flash else .54),2.)

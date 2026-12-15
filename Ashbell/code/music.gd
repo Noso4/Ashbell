@@ -15,7 +15,7 @@ var last_gain:=-1.
 var last_fx:=-1.
 var bus:=-1
 const LOOPS=["valley","vault","pulse","meadow","water","embers"]
-const ONE_SHOTS=["awakening","bell1","bell2","bell3","break","cast","charge","dash","found","fury","heal","hint","hit","hurt","leaf","loss","step","touch","travel","ward","wave","wood","latch","floor","earth","splash"]
+const ONE_SHOTS=["awakening","wind1","wind2","wind3","break","cast","charge","dash","found","fury","heal","hint","hit","hurt","leaf","loss","step","touch","travel","ward","wave","wood","latch","floor","earth","splash"]
 
 func _ready():
     for id in LOOPS+ONE_SHOTS:
@@ -124,7 +124,7 @@ func play(key:String,scale:float=.55,pitch:float=1.):
     if interval<(140 if key in ["hint","hit","charge","break","wood","fury"] else 66):return
     if interval<550 and key in ["cast","hit","charge","hint","ward"]:scale*=.77
     last_played[key]=now
-    if key.begins_with("bell") or key in ["awakening","loss","wave"]:duck=.91
+    if key.begins_with("wind") or key in ["awakening","loss","wave"]:duck=.91
     var v:=voices[next]
     next=(next+1)%voices.size()
     if v.playing:v.stop()

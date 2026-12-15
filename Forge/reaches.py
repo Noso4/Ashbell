@@ -442,13 +442,13 @@ def port():
     )
 
 
-def orrery(x, h, z):
-    # The nested meridians stand over a floor star. The outer hoop frames the moon.
+def needles(x, h, z):
+    # Split rows of glowing rock face a high ridge of carved needles.
     clear(x, z, 17, 13)
     for j in range(13):
-        a = (j - 6) * 0.382
-        u = x + 14 * sin(a)
-        v = z - 10.8 * cos(a)
+        a = j-6
+        u = x+2.2*a
+        v = z-11+abs(a)*.84
         k = U(4.4, 10.0)
         prism(u, h - 0.44, v, 0.681, 0.38, k, 30, 8)
         prism(u, h + k - 0.68, v, 0.42, 0.687, 0.58, 14, 8)
@@ -458,35 +458,13 @@ def orrery(x, h, z):
         cyl(u, v, 0.53)
     rect(x, h + 0.036, z, 12, 12, 63, 1, 3.0)
     rect(x, h + 0.052, z, 6, 6, 61, 1.36, 6.0)
-    for i in range(3):
-        angle = i * 0.86
-        prev = None
-        for j in range(33):
-            t = TAU * j / 32
-            p = (
-                x + sin(t) * (6.0 - i * 0.8) * cos(angle),
-                h + 6.42 + cos(t) * (6.0 - i * 0.8),
-                z + sin(t) * (6 - i * 0.8) * sin(angle),
-            )
-            if j:
-                beam(
-                    prev, p, 0.181 if i == 0 else 0.101, 42 if i != 1 else 26, 1.43, 125
-                )
-            if j % 4 == 2:
-                detail("crystal", p[0], p[1] - 0.37, p[2], 0.78)
-            prev = p
-    detail("bell", x, h + 4.73, z, 3.26)
-    detail("chain", x, h + 7.98, z, 4.41)
+    carving.place(0, "lancets", x,h,z-2.8,1.93)
+    block(x,z-2.8,8.31,1.72)
     light(x, h + 4.38, z, -10)
     glow(x, h + 4.39, z, 5.16, True)
     for sign in [-1, 1]:
         tower(x + sign * 18, h - 1.1, z - 3, 2.65, 13.0, 3, 1.28, 19)
         brazier(x + sign * 4.35, z + 7.0, scale=0.98)
-    prism(x,h-.13,z,.53,.278,.65,42,8)  # meridian socket
-    for i in (1,2):
-        beam((x,h+12.34,z),(x,h+12.42-.8*i,z),.17,15,1.,129)
-    beam((x,h+4.52,z),(x,h+5.08,z),.13,15,1.,121)
-    obj("wheel", "skywheel", x, z, dy=4.56)
     cargo("firmament", "tone", x, z, 0, name="Небесный камертон", value="sky")
     cargo("astrolabe", "cedar", x - 4, z + 5)
     cargo("skyweight", "pad", x + 4, z, link="firmament", name="Гнездо противовеса")
@@ -741,7 +719,7 @@ def foundry():
             cyl(b, a, 0.9)
             flame(b, h + 1.34, a, 0.74, 5.38)
     rect(x, h + 0.017, -58.0, 6.0, 6.0, 63, 1.18, 2.0)
-    detail("bell", x, 14.62, -59, 3.14)
+    detail("signal", x, 14.62, -59, 3.14)
     detail("chain", x, 17.7, -59, 0.91)
     cargo("forge", "tone", 157, -58.0, name="Камертон жара", value="heat")
     cargo("forge_jar", "oil", 161.26, -54)
@@ -989,7 +967,7 @@ def outer_towns():
     gardens()
     perfume()
     foundry()
-    orrery(-22, 21.0, -162)
+    needles(-22, 21.0, -162)
     viaduct()
     first_street()
     for j, (k, x, z) in enumerate(
@@ -1123,7 +1101,7 @@ def weights_hall():
     cargo("tithe", "purse", -7.64, 10.99, 0.94, owned=True)
     cargo("bounty", "purse", 5.16, -14.0, owned=True)
     beam((-3.37,2.49,-2.73),(-3.37,10.8,-2.73),.081,23,.97)
-    cargo("alarum", "gong", -3.37, -2.73, name="Сигнальная цепь")
+    cargo("alarum", "flare_chain", -3.37, -2.73, name="Сигнальная цепь")
     lamp(-11.61, 2.34, -3.71, 6.42, 0.86)
     lamp(11.6, 4.81, -2.0, 6.27, 0.68)
     rooms.table(0.0, -12.44, 3.91, 1.89)

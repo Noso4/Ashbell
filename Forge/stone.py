@@ -400,20 +400,18 @@ def monastery():
         b = -82 + 2.6 * abs(i)
         prism(a, h, b, 1.56, 1.1, 0.95, 2, 8)
         cyl(a, b, 1.27)
-        for s in (-1, 1):
-            jamb(a + s * 1.28, h, b, 0.34, 0.45, 4.24, 2)
-            beam((a - 1.6, h + 4.2, b), (a + 1.6, h + 4.2, b), 0.32, 26)
-        detail("chain", a, h + 3.35, b, 0.9)
-        detail("bell", a, h + 3.7 - (i + 2) * 0.42 - 1.16, b, 1.18 + 0.42 * (i + 2))
+        # Wind, ice and a guardian beast. The three
+        # emblems are readable from the approach, with no hanging props.
+        detail(["signal","crystal","angel"][i+1], a, h+.96, b, [1.82,2.62,3.39][i+1])
         top(a, b, 2.4, 1.8)
         glow(a, h + 2.21, b + 0.67, 1.3)
         light(a, h + 2.3, b + 1.6, 4.1)
         obj(
-            "chime",
-            "chime" + str(i + 2),
+            "glyph",
+            "glyph" + str(i + 2),
             a,
             b + 1.31,
-            ["Малый колокол", "Средний колокол", "Большой колокол"][i + 1],
+            ["Знак ветра", "Знак льда", "Знак зверя"][i + 1],
             tone=i + 2,
         )
     for i in range(20):

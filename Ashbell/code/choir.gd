@@ -12,7 +12,7 @@ const BEAT={
     "dive":[.84,2.06,"Пике  ·  уйдите в сторону"],
     "crown":[1.05,1.44,"Корона  ·  отразите искры"],
     "peal":[1.08,1.48,"Волна  ·  готовьтесь прыгать"],
-    "cross":[.89,1.57,"Перезвон  ·  две волны искр"]}
+    "cross":[.89,1.57,"Разлом  ·  две волны искр"]}
 const SIDES=[Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]
 
 func prepare(game):g=game;w=g.land

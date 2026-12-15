@@ -57,8 +57,8 @@ func prepare(owner):
         match e.k:
             "lock","lift":key="wicket"
             "brace":key="parcel"
-            "gong":
-                key="chime"
+            "flare_chain":
+                key="signal"
                 size=1.45
                 e.spot.y+=.96
             "tone":
@@ -132,7 +132,7 @@ func load_state(state:Dictionary):
         if e.flare:e.flare.queue_free();e.flare=null
         var pt:Vector3=e.base
         var area:int=e.home
-        if e.k=="gong":pt.y+=.96
+        if e.k=="flare_chain":pt.y+=.96
         var record:Array=state.get("cargo",{}).get(e.id,[])
         if record.size()==6:
             area=clampi(int(record[0]),0,w.levels.size()-1)
@@ -433,17 +433,17 @@ func interact(e:Dictionary):
             elif e.value=="heat" and g.lamp and _fuel(e.spot):_burn(e)
             else:g.pact.tune(e)
         "font":supply("water")
-        "gong":
-            if g.names.gong():return
-            ring_chain(e)
+        "flare_chain":
+            if g.names.raise_signal():return
+            signal_chain(e)
     g.dirty=true
 
 # A remote spell rings the alarm but cannot write a deposition or accept
 # a commission. Those require the player to be standing beside the chain.
-func ring_chain(e:Dictionary):
-    g.sound.play("bell1",.66,.92)
+func signal_chain(e:Dictionary):
+    g.sound.play("wind1",.66,.92)
     sound_at(e.xy,24.)
-    g.toast("По залу разносится звон")
+    g.toast("Цепь скрежещет. Над портом вспыхнул сигнал")
 
 func take(e:Dictionary):
     if hand or not loose(e) or e.k not in PORTABLE:return
@@ -537,7 +537,7 @@ func throw_item():
         node=e.node
         e.flight=true
         _show(e,true)
-    else:node=w.model("bellstone",from,.92)
+    else:node=w.model("pebble",from,.92)
     node.position=from
     thrown.append({"item":e,"p":from,"v":v,"node":node,"timer":0.,"crate":is_box,"last":Vector2(g.pos.x,g.pos.y)})
     g.reach_time=.47
@@ -552,7 +552,7 @@ func _impact(b:Dictionary):
         b.node.queue_free()
         sound_at(here,14.8)
         for device in nearby:
-            if device.k=="gong" and device.spot.distance_to(p)<1.2:interact(device)
+            if device.k=="flare_chain" and device.spot.distance_to(p)<1.2:interact(device)
         g.sound.at("latch",p,.47,1.50,24.)
         g.combat.burst(p,false,3)
     elif b.crate:
@@ -587,7 +587,7 @@ func _fly(dt:float):
             var collision:bool=not w.valid(flat_pos,.401 if b.crate else .079,true,pt.y)
             if not b.item:
                 for device in nearby:
-                    if device.k=="gong" and device.spot.distance_to(pt)<.7:
+                    if device.k=="flare_chain" and device.spot.distance_to(pt)<.7:
                         collision=true
                         break
             if not collision:b.p=pt
@@ -759,20 +759,20 @@ func spell(at:Vector3) -> bool:
             return true
     for item in nearby:
         if not loose(item):continue
-        if item.k=="gong" and item.spot.distance_to(at)<1.03:
-            ring_chain(item)
+        if item.k=="flare_chain" and item.spot.distance_to(at)<1.03:
+            signal_chain(item)
             return true
         if item.k in ["oil","water"] and (item.spot+Vector3.UP*.21).distance_to(at)<.37:
             _break_jar(item,item.spot)
             return true
     return false
 
-func bell():
+func gust():
     sound_at(g.pos,17.73)
     for e in w.active_lamps:
         if e.lit and e.xy.distance_to(g.pos)<4.44 and w.trace(w.camera.position,e.spot,.46):_lamp(e,false)
     for e in nearby:
-        if e.k=="gong" and e.xy.distance_to(g.pos)<6.41:ring_chain(e)
+        if e.k=="flare_chain" and e.xy.distance_to(g.pos)<6.41:signal_chain(e)
         if e.hot>0. and e.xy.distance_to(g.pos)<5.12:
             e.hot=0.
             if e.flare:e.flare.visible=false

@@ -240,7 +240,7 @@ func crime(at:Vector2,severity:int,seen_by:Dictionary={}) -> bool:
     alarm=12.
     g.flags.reported=true
     g.dirty=true
-    g.sound.play("bell3",.44,.93)
+    g.sound.play("wind3",.44,.93)
     hear(g.pos,22.)
     for a in local:
         if a.guard and a.p.distance_to(at)<24. and _within_beat(a,at):

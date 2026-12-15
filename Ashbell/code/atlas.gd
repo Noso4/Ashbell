@@ -336,7 +336,7 @@ func detect():
         var hand:bool=e.k in ["herb","chest","camp","note"]
         var high:float=.694 if e.k=="chest" else (.39 if hand else 1.31)
         var aim:Vector3=e.spot+Vector3.UP*high
-        var score:float=g.life._reach(aim,2.96 if hand else 3.43,.31,.5)
+        var score:float=g.life._reach(aim,2.96 if hand else 3.43,.31,.77 if e.k=="haven" else .5)
         if score<best:best=score;g.prompt=e
     g.prompt=g.names.offer(g.life.offer(g.prompt))
     if w.zone==1:

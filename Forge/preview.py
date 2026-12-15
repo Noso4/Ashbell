@@ -74,7 +74,7 @@ def encode():
         "-movflags",
         "+faststart",
         "-metadata",
-        "title=Пепельный звон · Похищенная заря · 6.0",
+        "title=Пепельный ветер · Похищенная заря · 6.0",
         "-metadata",
         "comment=Десять планов из игры, 24 кадра/с. Съёмка и звук: Godot 4.4.1 Movie Maker.",
         str(output),

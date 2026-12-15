@@ -163,21 +163,7 @@ def contact():
                 world.prism(x, h - 0.012, z, 0.237, 0.369, 0.293, 25, 7)
                 world.prism(x, h + 0.239, z, 0.383, 0.383, 0.085, 15, 7)
                 hang(a, x, h + 1.581, z, h)
-            elif k == "chime":
-                # The yoke is the tip of the stem; some bells already share a chain.
-                ropes = [
-                    (p[1], p[1] + p[3])
-                    for (area, key, *_), items in placements.items()
-                    if key == "rope" and a == area
-                    for p in items
-                    if abs(p[0] - x) + abs(p[2] - z) < 0.07
-                ]
-                top = h + 1.08 * s
-                if not any(lo - 0.04 < top < hi + 0.04 for lo, hi in ropes):
-                    hang(a, x, top, z, h)
-            elif k in ("saint", "votive", "quartz", "fire0") or k.startswith("stone"):
-                if not a and k == "quartz" and abs(z + 162) < 6 and abs(x + 22) < 7:
-                    continue  # pinned through a meridian
+            elif k in ("saint", "heron", "hart", "script", "votive", "quartz", "fire0") or k.startswith("stone"):
                 floor_y = land(a, x, z, h)
                 if h - floor_y > 0.015:
                     if h - floor_y > max(0.21, 0.097 * s):

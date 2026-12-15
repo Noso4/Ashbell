@@ -1,11 +1,12 @@
-; Пепельный звон • Godot 4.4
+; Ashbell • Godot 4.4
+; Keep the original internal application name for existing user:// paths.
 config_version=5
 
 [application]
 config/quit_on_go_back=false
-config/version="6.0"
+config/version="7.0"
 config/name="Пепельный звон"
-config/description="Долина между тремя колоколами"
+config/description="Пепельный ветер. Вейра и Дальние земли"
 run/main_scene="res://valley.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 config/icon="res://art/icon.png"

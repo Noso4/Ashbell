@@ -343,10 +343,11 @@ func _canopy(p:Vector3,size:float,fir:bool) -> Vector3:
     # The forest above both banks frames the castle. The orchard below the
     # gates is kept low. These are permanent survey lines, not view effects:
     # even the far silhouette keeps the same size when approached sideways.
-    var rise:=1.53+.27*sin(p.x*.191+p.z*.316)+(.21 if fir else .0)
-    if size<.65:rise=minf(rise,1.35)
+    var age:=sin(p.x*.191+p.z*.316)+.47*sin(p.z*.127-p.x*.782)
+    var rise:=1.057+.273*age+(.097 if fir else .0)
+    if p.z>48. and p.x< -32.:rise=minf(rise,.887)
     var height:=size*rise
-    var width:=size*1.086
+    var width:=size
     if p.z<15. and p.z> -62.:
         var gap:=absf(p.x-(7.-.19*p.z))
         var corridor:=1.-smoothstep(6.1,10.,gap+.138*p.z)
@@ -354,7 +355,6 @@ func _canopy(p:Vector3,size:float,fir:bool) -> Vector3:
         var prune:=maxf(corridor,west*.81)
         var limit:=.477-.0034*p.z+.068*sin(p.x*2.41+p.z*.217)
         height=lerpf(height,minf(height,limit),prune)
-        width=lerpf(width,minf(width,.84*limit+.163),prune)
     return Vector3(width,height,width)
 
 func _unpack_objects():

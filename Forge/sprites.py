@@ -33,34 +33,19 @@ def block(d, x, y, r, b, p, v=3):
     d.line((r - 2, y + 2, r - 2, b - 2), p[v - 1])
 
 
-def bell():
-    m, d = blank(47, 57)
-    p = bronze
-    d.ellipse((17, 0, 30, 14), p[0], p[4], 3)
-    d.ellipse((18, 45, 29, 56), p[4], p[0])
-    for i in range(44):
-        w = round(12 + min(11, (max(0, i - 30) / 4) ** 2) - max(0, (9 - i) * 0.67))
-        y = 7 + i
-        for j in range(-w, w + 1):
-            f = j / w
-            c = round(
-                2
-                + 4.3 * math.exp(-((f + 0.58) ** 2) * 12)
-                + 1.28 * math.exp(-((f - 0.77) ** 2) * 58)
-                - 1.52 * abs(f)
-                + U(-0.4, 0.4)
-            )
-            if i in [4, 7, 25, 33, 38, 42]:
-                c += 2
-            elif i in [5, 9, 27, 34, 39, 43] or abs(j) == w:
-                c = 0
-            d.point((23 + j, y), p[min(7, max(0, c))])
-    d.polygon([(23, 17), (29, 23), (23, 29), (17, 23)], p[3], p[6])
-    d.line((23, 20, 23, 26), p[7])
+def window():
+    m,d=blank(47,57)
+    for j in range(3):
+        x=10+13*j
+        y=14 if j!=1 else 0
+        d.polygon([(x-7,51),(x-7,y+11),(x,y),(x+7,y+11),(x+7,51)],bronze[0],bronze[4],2)
+        d.polygon([(x-4,46),(x-4,y+14),(x,y+6),(x+4,y+14),(x+4,46)],"#276393" if j!=1 else "#dd7034",bronze[6])
+        d.polygon([(x,y+12),(x+3,y+19),(x,38),(x-3,y+19)],"#fffdda")
+        d.line((x-6,46,x+6,46),bronze[4],2)
+    d.rectangle((0,51,46,55),bronze[1],bronze[6])
     return m
 
-
-store("bell", bell())
+store("daybreak",window())
 
 
 def lantern(flame=False):
@@ -171,7 +156,6 @@ store("voice", arch())
 
 def angel():
     m, d = blank(60, 74)
-    d.ellipse((17, 1, 43, 27), None, bronze[5], 2)
     for s in (-1, 1):
 
         def x(k):

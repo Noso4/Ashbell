@@ -19,7 +19,7 @@ import rooms
 def tree(name, x, z, h, big=True):
     a = name not in ("ash", "thorn")
     t = "oak" if name == "oak" else name
-    detail(
+    stem = detail(
         t,
         x,
         y(x, z) - 0.12,
@@ -28,7 +28,7 @@ def tree(name, x, z, h, big=True):
         flip=R(0, 1) == 0,
     )
     if big:
-        cyl(x, z, max(0.2, h * (0.025 if name in ["fir", "spruce"] else 0.042)))
+        cyl(x, z, stem)
     top(x, z, h * 0.13, h * 0.09, 98)
     if a:
         # mottled projected canopy rather than round blobs
@@ -703,7 +703,7 @@ def furnish():
         ("dawn", "Златолесье", 0, 70, 22, "house"),
         ("mill", "Мельница", -66, 82, 17, "mill"),
         ("lake", "Синяя чаша", -81, 38, 23, "water"),
-        ("ruin", "Поющая обитель", -69, -77, 23, "bells"),
+        ("ruin", "Поющая обитель", -69, -77, 23, "wind"),
         ("crypt", "Склеп девяти свечей", 75, 60, 17, "skull"),
         ("home", "Дом Мирены", 88, -23, 19, "house"),
         ("king", "Иглы Затмения", 23, -82, 30, "castle"),
@@ -717,7 +717,7 @@ def furnish():
         ("start", -3.33, 61, "Липовая дорога"),
         ("east", 67.3, 77.46, "Порог склепа"),
         ("west", -59, 42.2, "Озёрный свет"),
-        ("ring", -62.3, -59, "Западная звонница"),
+        ("ring", -62.3, -59, "Западный неф"),
         ("thorns", 95, -4, "Багровая ограда"),
         ("keep", 17.5, -62.4, "Иглы Затмения"),
     ]:

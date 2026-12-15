@@ -51,16 +51,16 @@ js = js.replace("</script", "<\\/script")
 html = (
     '''<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"><meta name="theme-color" content="#0c0a18">
-<title>Пепельный звон · 6.0</title><link rel="icon" href="'''
+<title>Пепельный ветер · 7.0</title><link rel="icon" href="'''
     + inline("icon.png")
     + '''">
 <style>
 *{box-sizing:border-box}html,body,#canvas{margin:0;padding:0;overflow:hidden;touch-action:none;width:100%;height:100%;background:#0b0a15;color:#ffeabf;outline:0}#canvas{display:block;image-rendering:pixelated}#entrance{background:radial-gradient(ellipse at center,#251828,#0f0d1b 41%,#090811);position:fixed;inset:0;display:flex;justify-content:center;align-items:center;flex-direction:column;text-align:center;z-index:5;padding:20px}#entrance img{image-rendering:pixelated;height:min(22vh,126px)}h1{font:small-caps 600 clamp(24px,4.3vw,59px)/1 Georgia,serif;letter-spacing:1px;margin:19px 0 25px}#row{height:4px;width:min(48vw,300px);background:#3a2933;box-shadow:0 0 0 1px #5b3a29}#amount{height:100%;width:4%;background:#e5b667;box-shadow:0 0 8px #cb702e8a;transition:width .3s ease}#msg{font:14px/1.6 system-ui;letter-spacing:1px;color:#ceb997;max-width:590px;margin-top:21px}#entrance.off{opacity:0;pointer-events:none;transition:opacity .36s ease}#entrance.error #row{display:none}#entrance.error #msg{color:#fdb47f;font-size:16px}#retry{display:none;font:600 17px Georgia,serif;padding:12px 28px;margin-top:20px;border:1px solid #c69555;color:#ffe8b6;background:#24181c;cursor:pointer}#retry:is(:hover,:focus-visible){outline:2px solid #ffe5b1;outline-offset:4px}#entrance.lost #retry{display:block}#entrance.lost{overflow:auto}#entrance.lost img{height:min(14vh,94px)}@media(max-height:460px){#entrance.lost img{display:none}#entrance.lost h1{margin:0}#entrance.lost #msg{margin-top:10px}}noscript{position:fixed;inset:0;background:#0c0c1a;color:#ffd990;font:22px Georgia,serif;z-index:1000;padding:4em}
 </style></head><body>
-<canvas id="canvas" tabindex="0" aria-label="Пепельный звон. Полноценная игра Godot 4."></canvas>
+<canvas id="canvas" tabindex="0" aria-label="Пепельный ветер. Полноценная игра Godot 4."></canvas>
 <div id="entrance"><img alt="" src="'''
     + inline("sigil.png")
-    + """"/><h1>Пепельный звон</h1><div id="row"><div id="amount"></div></div><div id="msg">Пробуждение долины…</div><button id="retry" type="button">Перезапустить игру</button></div>
+    + """"/><h1>Пепельный ветер</h1><div id="row"><div id="amount"></div></div><div id="msg">Пробуждение долины…</div><button id="retry" type="button">Перезапустить игру</button></div>
 <noscript>Включите JavaScript, чтобы запустить игру.</noscript>
 <script>
 'use strict';

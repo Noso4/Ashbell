@@ -5,10 +5,11 @@ extends "res://code/land.gd"
 const Chart=preload("res://code/strata.gd")
 const Joiner=preload("res://code/architect.gd")
 const RING:=3
-const FOREST:=["oak0","oak1","pine0","pine1","ash0","ash1","bramble","rock0","rock1"]
+const FOREST:=["oak0","oak1","pine0","pine1","ash0","ash1","bramble","rock0","rock1","aspen","plum","willow","cypress"]
+const BOLE:=[.562,.562,.335,.335,.562,.562,.0,.0,.0,.284,.415,.492,.487]
 const FLOWERS:=["grass0","grass1","grass2","grass3","bloom0","bloom1","bloom2","bloom3","bloom4","wheat"]
 const PIGMENTS:=[[0,1,2,3],[4,5,6,7],[1,2,6,7],[0,1,2,8],[3,4,6,7],[5,7,8,9]]
-const WOODS:=[[0,1,0,1,2,3],[0,1,4,0,1],[2,3,2,3,4],[4,5,0,1],[4,5,4,5],[1,4,5,0,4]]
+const WOODS:=[[0,1,10,12,2,3,9,10],[0,11,4,11,1,12],[2,3,2,3,9,12,4],[4,5,10,1,9,12,10],[4,5,4,12,9],[1,4,5,0,4,9,11]]
 var chart
 var origin:=Vector2i.ZERO
 var chunks:Dictionary={}
@@ -224,10 +225,20 @@ func _woods(lot:Dictionary):
         var pigment:float=PIGMENTS[b][r.randi()%PIGMENTS[b].size()]
         if id==6 and r.randf()<.34:pigment=8.+r.randi()%2
         var angle:=r.randf_range(.0,TAU)
-        var aspect:=Vector3.ONE if stone or shrub else Vector3(1.14,1.39+.18*sin(p.x*.521),1.14)
+        var age:=fposmod(angle*.618,.9999)
+        if not stone and not shrub:
+            if age<.39:size*=.478+.761*age
+            if id==10:
+                size=minf(size,1.014)
+                pigment=[8,10,12,10,3,15][b] if age<.54 else [2,8,11,2,11,1][b]
+            if id==9:pigment=[11,13,13,2,2,15][b]
+            if id==11:pigment=[1,11,13,2,2,15][b]
+            if id==12:pigment=[1,1,14,3,3,15][b]
+            if b==2 and id in [2,3] and age<.42:pigment=13
+        var aspect:=Vector3.ONE if stone or shrub else Vector3(1.,1.029+.207*sin(p.x*.521),1.)
         var tr:=Transform3D(Basis(Vector3.UP,angle).scaled(aspect*size),Vector3(p.x,h-(.11 if stone or shrub else .24),p.y))
         lot.grove.append([FOREST[id],tr,Color(pigment/16.,r.randf(),0.,1.),size])
-        if not stone and not shrub:lot.walls.append(Vector4(p.x,p.y,(.443 if id in [2,3] else .68)*size,.0))
+        if not stone and not shrub:lot.walls.append(Vector4(p.x,p.y,BOLE[id]*size,.0))
         elif stone and size>1.74:
             var ridge:=Vector4(p.x,p.y,.441*size,.0)
             lot.walls.append(ridge);lot.tops[ridge]=h+.84*size

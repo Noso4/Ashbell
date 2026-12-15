@@ -34,6 +34,7 @@ def direction(t):
 
 class Block:
     def __init__(self, name, mode=1, reach=90):
+        assert name not in models, name
         self.faces = []
         self.boughs = []
         self.lobes = []
@@ -243,15 +244,20 @@ def distance_model(key, far=False):
         if far and not dry and len(points) < 6 and radii[0] < 0.29:
             continue
         if far or len(points) > 5:
-            sel = [0, 2, 5, 8, 10] if len(points) > 6 else [0, len(points) - 1]
+            sel = [0, 2, 5, 8, 10] if len(points)>10 else [0,2,3,5,6] if len(points)==7 else [0,len(points)-1]
         elif len(points) >= 4:
             sel = [0, 1, len(points) - 1]
         else:
             sel = list(range(len(points)))
         m.branch([points[j] for j in sel], [radii[j] for j in sel], 3, s)
     for i, (p, r, y, d, s, kind) in enumerate(orig.lobes):
+        orchard=key in ("plum","willow","cypress","aspen")
+        if orchard and far and i+1<len(orig.lobes):
+            if key=="willow" and i%4 in (1,3):continue
+            if key in ("plum","cypress") and i%3==1:continue
+            if key=="aspen" and i%2:continue
         if (
-            not pine
+            not orchard and not pine
             and not shrub
             and (r < 0.81 or far and i % 5 not in (1, 2) and i < 55)
         ):
@@ -483,35 +489,6 @@ def small_carvings():
         for s in [-1, 1]:
             m.span(p + d * s, p + d * s + Y * 0.146, 0.0104, 23, 1.5)
         m.span(p - d, p + d, 0.012, 15, 0.56)
-    m = Block("chime", 1, 120)
-    m.lathe(
-        [
-            (0.096, 0.427),
-            (0.13, 0.434),
-            (0.16, 0.423),
-            (0.18, 0.383),
-            (0.213, 0.346),
-            (0.24, 0.33),
-            (0.31, 0.296),
-            (0.59, 0.245),
-            (0.714, 0.251),
-            (0.72, 0.251),
-            (0.827, 0.18),
-            (0.868, 0.124),
-            (0.93, 0.119),
-        ],
-        [15, 26, 15, 15, 26, 15, 42, 42, 15, 42, 15, 23],
-        14,
-        s=1,
-        closed=False,
-    )
-    m.lathe([(0.107, 0.413), (0.413, 0.244), (0.81, 0.13)], 23, 14, closed=False)
-    m.lathe(
-        [(0.021, 0.06), (0.089, 0.093), (0.121, 0.063), (0.18, 0.027), (0.74, 0.029)],
-        15,
-        8,
-    )
-    m.span(Y * 0.9, Y * 1.12, 0.047, 23)
     m = Block("quartz", 1, 85)
     for j in range(6):
         h = 1.0 if not j else U(0.32, 0.74)
@@ -665,6 +642,8 @@ def create_library():
         tree("oak" + str(i))
         tree("pine" + str(i), True)
         tree("ash" + str(i), False, True)
+    from arboretum import grow
+    grow()
     hedges()
     small_carvings()
     fittings()
@@ -690,21 +669,14 @@ def replace(zone, key, x, h, z, size, flip):
     # Separate deterministic stream: adding a model doesn't reshuffle the map.
     a = x * 31.536 + z * 73.368 + h * 17.39
     turn = (a % 1) * TAU
-    var = str(int(a * 11) % 2)
     if key in ("oak", "teal", "gold", "copper", "fir", "spruce", "ash", "thorn"):
         i = ("oak", "teal", "gold", "copper", "fir", "spruce", "ash", "thorn").index(
             key
         )
-        place(
-            zone,
-            ("oak" if i < 4 else ("pine" if i < 6 else "ash")) + var,
-            x,
-            h,
-            z,
-            size * 0.1,
-            turn,
-            i,
-        )
+        from arboretum import stand
+        label, width, turn, colour, radius = stand(i,x,h,z,size)
+        place(zone,label,x,h,z,width,turn,colour)
+        return radius
     elif key in ("bracken", "rose", "briar", "cinder"):
         place(
             zone,
@@ -726,8 +698,8 @@ def replace(zone, key, x, h, z, size, flip):
         place(zone, "lantern", x, h, z, size, turn)
     elif key == "crystal":
         place(zone, "quartz", x, h, z, size, turn)
-    elif key == "bell":
-        place(zone, "chime", x, h, z, size)
+    elif key == "signal":
+        place(zone, key, x, h, z, size)
     elif key in ('votive','fire0','wheat') or key.startswith(('grass','bloom')):
         place(zone, key, x, h, z, size, turn)
     elif key == "angel":
@@ -742,7 +714,12 @@ def replace(zone, key, x, h, z, size, flip):
             direction = -1.36 if x > 23 else 1.36
         elif not zone and 3 < z < 32:
             direction = -0.54 if flip else 0.54
-        place(zone, "saint", x, h, z, size, direction)
+        mark = ("hart", "heron", "script")[int(abs(z)*.571+abs(x)*.02+zone)%3]
+        if zone==3 or (not zone and (abs(z-61)<.05 or (24<z<32 and abs(x-3)<3.1))):mark="saint"
+        if not zone and abs(z+79.4)<.1:mark="hart"
+        if zone==1:mark="script" if z> -20 else "heron"
+        if not zone and 3<z<15:mark="hart"
+        place(zone,mark,x,h,z,size,direction)
     elif key.startswith("grave"):
         place(zone, "stone" + key[-1], x, h, z, size, 0.32 * sin(turn))
     else:

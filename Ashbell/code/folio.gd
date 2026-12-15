@@ -154,7 +154,7 @@ func draw_map(u):
         var row:Array=rows[ix]
         var label:String=row[1]+"   ·   %d м"%roundi(row[2])
         u._button(("m:fast:" if fires else "m:track:")+row[0],label,835,265+41*j,449,39,0,18)
-    if not rows:u._prose("Отдохните у ангела или разведите свой костёр в пути. Между открытыми привалами можно перемещаться вне боя.",832,328,421.,19,u.MUTED,true)
+    if not rows:u._prose("Отдохните у святыни или разведите свой костёр в пути. Между открытыми привалами можно перемещаться вне боя.",832,328,421.,19,u.MUTED,true)
     if _pages()>1:
         u._button("m:prev","Назад",680,468,134,37,2,16)
         u._text("%d / %d"%[sheet+1,_pages()],835,468,16,u.HONEY,true)

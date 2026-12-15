@@ -262,13 +262,13 @@ func drink():
     medicine_cd=1.19
     g.sound.play("heal",.55)
 
-func ring():
+func gust():
     if wave_cd>0.:return
     if not spend(31.):
-        g.toast("Для звона нужно 31 ед. света",1.8)
+        g.toast("Для порыва нужно 31 ед. света",1.8)
         return
     resonance=.76
-    g.life.bell()
+    g.life.gust()
     wave_cd=g.bag.wave_delay()
     stun=maxf(stun,.41)
     g.sound.play("wave",.87)
@@ -322,7 +322,7 @@ func soothe(a:Dictionary):
     var tone:=cadence(a)
     if tone.is_empty():return
     g.flags["spared/"+a.id]=true
-    g.sound.play("bell"+str(1+g.pact.TONES.find(tone)),.51,1.04)
+    g.sound.play("wind"+str(1+g.pact.TONES.find(tone)),.51,1.04)
     _depart(a,focus_point(a),true)
     g.toast("Дух отпущен   ·   Искры +2",2.3)
 
@@ -348,7 +348,7 @@ func _depart(a:Dictionary,p:Vector3,gently:=false):
     g.sound.play("break",.75,.81)
     if a.k=="lord":
         if world.frontier:g.landmark("Заступник рассыпался","ИСКРЫ   +9")
-        else:g.landmark("Корона пала","ПОДНИМИТЕСЬ К КОЛОКОЛУ")
+        else:g.landmark("Корона пала","ПОДНИМИТЕСЬ К ОКНУ РАССВЕТА")
         g.sync_entities()
         for item in circles:item.mesh.queue_free()
         circles.clear()
@@ -380,7 +380,7 @@ func strike(a:Dictionary,amount:float,stagger:float=.17):
         a.awaiting=.89
         a.rift_timer=.39
         choir.interrupt(a)
-        g.sound.play("bell3",.76,.63)
+        g.sound.play("wind3",.76,.63)
         g.toast("Заступник взывает к огню" if world.frontier else "Король взывает к огню",2.7)
 
 func hurt(value:float,source:Vector3,attacker:Dictionary={}) -> bool:
@@ -498,7 +498,7 @@ func _wave(a:Dictionary):
     mesh.extra_cull_margin=14.
     mesh.visibility_range_end=36.
     waves.append({"at":at,"mesh":mesh,"source":a,"radius":.23,"passed":false})
-    g.sound.at("bell3",focus_point(a),.67,.74,34.)
+    g.sound.at("wind3",focus_point(a),.67,.74,34.)
 
 func _waves(dt:float):
     for i in range(waves.size()-1,-1,-1):

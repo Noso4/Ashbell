@@ -138,26 +138,6 @@ def regalia():
     d = ImageDraw.Draw(m)
     p = pal("39202c 653432 965736 c28538 e8af57 f5d987 fff3bd")
 
-    def ring(r, c, w=1, a=0, b=360):
-        d.arc((47 - r, 45 - r, 47 + r, 45 + r), a, b, c, w)
-
-    for j in range(24):
-        t = j * pi / 12
-        n = 36 if j % 2 else 40
-        d.line(
-            (47 + 26 * sin(t), 45 + 26 * cos(t), 47 + n * sin(t), 45 + n * cos(t)),
-            p[2 + (j % 3)],
-        )
-        if j % 2 == 0:
-            d.ellipse(
-                (46 + n * sin(t), 44 + n * cos(t), 48 + n * sin(t), 46 + n * cos(t)),
-                p[4],
-            )
-    for r, k in [(32, 1), (30, 3), (27, 5), (25, 3), (23, 2), (22, 1)]:
-        ring(r, p[k])
-    ring(27, p[-1], 2, 192, 308)
-    ring(30, p[-1], 1, 7, 81)
-    ring(22, p[4], 2, 30, 127)
     for i in [-1, 1]:
         for j in [1, 2, 3, 4]:
             u = 47 + i * (11 + j * 7)
