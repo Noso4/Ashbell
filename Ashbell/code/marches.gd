@@ -5,6 +5,7 @@ extends "res://code/land.gd"
 const Chart=preload("res://code/strata.gd")
 const Joiner=preload("res://code/architect.gd")
 const RING:=3
+const Cascade=preload("res://code/cataract.gd")
 const Fronts=preload("res://code/fronts.gd")
 const FOREST:=["oak0","oak1","pine0","pine1","ash0","ash1","bramble","rock0","rock1","aspen","plum","willow","cypress"]
 const BOLE:=[.562,.562,.335,.335,.562,.562,.0,.0,.0,.284,.415,.492,.487]
@@ -163,6 +164,8 @@ func _square(c:Vector2i):
     im.convert(Image.FORMAT_RH);lot.plate=im
     _spurs(lot,t)
     _root(lot)
+    var f:Dictionary=chart.relief.get_form(chart,c)
+    if f and f.kind==chart.relief.FALL:Cascade.new().span(self,lot,f)
     lot.sod=null
     lot.root.position=Vector3((c.x-origin.x)*96.,.0,(c.y-origin.y)*96.)
     var ground_node:=MeshInstance3D.new()
@@ -174,7 +177,7 @@ func _square(c:Vector2i):
     _absence(lot)
     _woods(lot)
     lot.nearby=_terrain(t,terrain_idx)
-    lot.horizon=_terrain(t,dist_idx)
+    lot.horizon=lot.nearby if t.shapes else _terrain(t,dist_idx)
     _sharpen(lot,_edge(c-origin))
     chunks[c]=lot
     erected+=1
@@ -192,6 +195,7 @@ func _reserved(lot:Dictionary,p:Vector2,r:float) -> bool:
     for e in lot.items:
         if e.k!="entry":continue
         if p.distance_squared_to(e.landing)<r*r:return true
+    if Cascade.wet(lot.field,p,r):return true
     for shelf in lot.site.coves:
         if p.distance_squared_to(shelf.p)<(r+3.54)*(r+3.54):return true
     for shaft in lot.site.shafts:
@@ -202,7 +206,7 @@ func _reserved(lot:Dictionary,p:Vector2,r:float) -> bool:
 # none permitted on a trail, in a town, in a harbour or on the tile join.
 func _spurs(lot:Dictionary,t:Dictionary):
     var site:Dictionary=lot.site
-    if site.kind>=0 or site.cell==Vector2i.UP:return
+    if site.kind>=0 or site.hold or site.cell==Vector2i.UP:return
     var r:RandomNumberGenerator=chart.random(site.cell,1454)
     var key:String=["scree","mesa","serac","scree","mesa","scree","scree","mesa","serac","scree"][site.bio]
     for x in [-1,1]:
@@ -280,24 +284,28 @@ func _woods(lot:Dictionary):
             if maxf(absf(p.x),absf(p.y))>47.64:continue
         var a:Vector2=p-site.p
         var dist:=maxf(absf(a.x),absf(a.y))
-        if site.kind>=0 and dist<site.pad+(.6 if shrub else 1.92):continue
+        if (site.kind>=0 or site.hold) and dist<site.pad+(.6 if shrub else 1.92):continue
         if site.kind==5 and a.y>11. and a.x> -18. and a.x<.42:continue
         if site.kind==7 and absf(a.y)<6.74 and absf(a.x)<32.:continue
         if c==Vector2i.UP and absf(p.x-chart.bridge_x())<4.87 and absf(p.y)<16.8:continue
         var cell:=roundi((p.y+48.)*.5)*49+roundi((p.x+48.)*.5)
+        if field.paving[cell].a>.12:continue
         var edge:float=field.ink[cell].x
         if edge>(.282 if shrub else .062):continue
         var h:=Chart.sample(field,p)
         if h<(-.31 if stone else (.04 if shrub else .135)):continue
         if _reserved(lot,p,1.86 if shrub else 2.48):continue
+        var risk:=Chart.incline(field,cell)
+        if risk>(.712 if tree else (.86 if stone else 1.19)):continue
         var soil:Vector3=field.eco[cell]
-        var thicket:=smoothstep(.338,.659,soil.x)
+        var thicket:=smoothstep(.326,.657,soil.x)
         var bank:=1.-smoothstep(.084,1.82,h)
         var verge:=smoothstep(.001,.21,edge)
         var family:=r.randf()
         var size:=r.randf_range(.69,1.255)
         if tree:
-            if family>.187+thicket*.814+.31*bank+.118*verge:continue
+            if family>.173+thicket*.912+.34*bank+.116*verge:continue
+            if h>37. and family>1.-smoothstep(36.,52.,h):continue
             if c==Vector2i.ZERO and absf(p.x)<3.78 and absf(p.y)<28.:continue
             if _on_track(field,p,.91):continue
             # An opening between two trunks remains large enough to cross.
@@ -327,13 +335,16 @@ func _woods(lot:Dictionary):
                 id=11 if soil.y<.611 and age>.318 else 9
                 pigment=1 if soil.x>.492 else 11
             elif id==11 and h>5.:id=1
+            if h>19. and age+smoothstep(19.,37.,h)>.817:
+                id=2 if age<.52 else 3
+                size*=1.31-.585*smoothstep(27.,47.,h)
             if id==10:
                 size=minf(size,.974)
                 if soil.y>.59:pigment=10 if b in [7,5] else (12 if b==2 else 8)
             if id==9 and pigment not in [2,11,13,14]:pigment=11 if b!=2 else 13
             if id in [2,3,12]:pigment=13 if b==2 and age<.49 else (1 if soil.z>.45 else 4)
             if id in [0,1] and b in [6,7,8,0]:pigment=0 if soil.z>.479 else 1
-            shape.y=r.randf_range(.867,1.149)
+            shape.y=r.randf_range(.813,1.242)
             _dapple(field,p,size*(.54 if id in [2,3,9] else 1.01))
         var tr:=Transform3D(Basis(Vector3.UP,angle).scaled(shape*size),Vector3(p.x,h-(.176 if tree else .073),p.y))
         lot.grove.append([FOREST[id],tr,Color(pigment/16.,r.randf(),0.,1.),size])
@@ -362,12 +373,16 @@ func _absence(lot:Dictionary):
     for deck in lot.get("decks",[]):
         for i in range(2401):
             if absf(i%49*2.-48.-deck[0])<deck[2]+1.65 and absf(i/49*2.-48.-deck[1])<deck[3]+1.65:table[i]=1
+    if lot.field.shapes:
+        for i in range(2401):
+            var p:Vector3=lot.field.v[i]
+            if Cascade.wet(lot.field,Vector2(p.x,p.z),.846):table[i]=1
     lot.bare=table
 
 func _sow_banks(lot:Dictionary,x:int,z:int,r:RandomNumberGenerator):
     var t:Dictionary=lot.field
     var b:int=lot.site.bio
-    var village:bool=lot.site.kind>=0
+    var village:bool=lot.site.kind>=0 or lot.site.hold>0
     # An umbel or a spike occurs in drifts, not a uniform lottery per stalk.
     for n in range(14):
         var root:=Vector2(x+r.randf_range(1.,15.),z+r.randf_range(1.,15.))
@@ -385,7 +400,7 @@ func _sow_banks(lot:Dictionary,x:int,z:int,r:RandomNumberGenerator):
             if absf(p.x)>47.98 or absf(p.y)>47.98:continue
             var cell:=roundi((p.y+48.)*.5)*49+roundi((p.x+48.)*.5)
             var shade:Vector2=t.ink[cell]
-            if shade.x>.41 or lot.bare[cell]:continue
+            if shade.x>.41 or lot.bare[cell] or t.paving[cell].a>.11 or Chart.incline(t,cell)>.93:continue
             var gap:Vector2=abs(p-lot.site.p)
             var garden:bool=village and maxf(gap.x,gap.y)<lot.site.pad
             if garden and (shade.x>.301 or gap.x<3.4 or _reserved(lot,p,1.67)):continue
@@ -439,7 +454,7 @@ func _meadow(lot:Dictionary,strip:=-1):
                 var grime:Vector2=field.ink[c]
                 if grime.x>.392 or lot.bare[c]:continue
                 var gap:Vector2=abs(p-lot.site.p)
-                var garden:bool=lot.site.kind>=0 and maxf(gap.x,gap.y)<lot.site.pad
+                var garden:bool=(lot.site.kind>=0 or lot.site.hold>0) and maxf(gap.x,gap.y)<lot.site.pad
                 if garden and (gap.x<3.54 or grime.x>.294):continue
                 var y:=Chart.sample(field,p)
                 if y<-.073:continue
@@ -459,6 +474,14 @@ func _meadow(lot:Dictionary,strip:=-1):
                 var width:=r.randf_range(.839,1.69)
                 var height:=r.randf_range(.34,.712)*(.77+.525*ripe+.33*verge)
                 if garden:height*=.593
+                var grain:float=field.paving[c].a
+                if grain>.21:
+                    variant=7 if grain>.719 else 6
+                    height=(.26 if grain<.47 else .69+grain*.54)*r.randf_range(.861,1.115)
+                    width*=1.24
+                    if grain>.459 and r.randf()<.363:
+                        var b:=Basis(Vector3.UP,r.randf_range(.0,TAU)).scaled(Vector3.ONE*height)
+                        lot.beds.append(["wheat",Transform3D(b,Vector3(p.x,y+.017,p.y))])
                 var basis:=Basis(Vector3.UP,r.randf_range(.0,TAU)).scaled(Vector3(width,height,width))
                 patch.set_instance_transform(k,Transform3D(basis,Vector3(p.x,y-.058,p.y)))
                 patch.set_instance_custom_data(k,Color((variant*8.+r.randi()%8)/64.,grime.y,sx+.5,sz+.5));k+=1

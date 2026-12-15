@@ -108,7 +108,12 @@ void vertex(){
     meta=UV2;
     normal_plane=vec2(0.);
     stipple=1.;
-    if(mode==24){center=1.-COLOR.r;normal_plane=COLOR.gb;}
+    if(mode==24){center=1.-COLOR.r;normal_plane=COLOR.gb;spread=COLOR.a;}
+    if(mode==26 && UV2.y>2.5){
+        float t=fract(cycle.x*(.338+.356*UV2.x)+UV2.x*7.);
+        VERTEX.y*=.379+.62*sin(3.14*t);
+        VERTEX.xz+=vec2(.71,-.46)*t*UV.y;
+    }
     if(mode==22){
         float variety=floor(INSTANCE_CUSTOM.r*64.+.49);
         spread=seed(floor(anchor.xz*9.));
@@ -119,6 +124,7 @@ void vertex(){
         // clumps collapse to one vertex and cost no fragment work.
         float range=distance(root,CAMERA_POSITION_WORLD)*tier_scale;
         float tips=1.-smoothstep(14.+spread*5.,23.+spread*10.,range);
+        if(meta.y>5.5)tips=1.-smoothstep(22.+spread*4.,33.+spread*7.8,range);
         p=root;
         if(tips>0.){
             // Custom BA contains both the x and z local derivatives.
@@ -274,7 +280,13 @@ void fragment(){
         turf=mix(turf,mix(vec3(.242,.329,.222),vec3(.714,.419,.438),smoothstep(.476,.698,stroke)),orchard);
         turf=mix(turf,vec3(.542,.707,.573),chalk);
         turf=mix(turf,vec3(.857,.663,.196),honey*(.671+.296*stroke));
-        turf=mix(turf,vec3(.722,.843,.878),snow);
+        if(spread>.03){
+            float fold=sin(.54*dyed.x+.631*dyed.z+pool.g);
+            vec3 grain=mix(vec3(.403,.329,.163),vec3(.933,.729,.283),spread);
+            grain*=.664+.476*stroke+.091*step(.214,fold);
+            turf=mix(turf,grain,smoothstep(.066,.452,spread+.171*mark.g-.08));
+        }
+        turf=mix(turf,vec3(.722,.843,.878),snow*(1.-smoothstep(.071,.431,spread)));
         vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
         normal*=dot(normal,-d)<0.?-1.:1.;
         float slope=abs(normal.y);
@@ -377,6 +389,11 @@ void fragment(){
         if(meta.y>4.5)blade=vec3(.414,.523,.267);
         float high=center+UV.x+spread*.18;
         base.rgb=high<.487?vec3(.097,.213,.203):high<.816?blade*.71:(high<1.113?blade:blade+vec3(.185,.144,.06));
+        if(meta.y>5.5){
+            vec3 corn=meta.y>6.5?vec3(.807,.581,.202):vec3(.652,.563,.243);
+            base.rgb=mix(vec3(.288,.238,.108),corn*(.861+.214*spread),smoothstep(.314,1.16,high));
+            if(high>1.166)base.rgb+=vec3(.18,.202,.169)*(.53+.53*spread);
+        }
         lightness=meta.x<.53?.56:(meta.x<.73?.81:1.06);
     }else if(mode==1||mode==25){
         float k=floor(meta.x+.1);
@@ -476,6 +493,35 @@ void fragment(){
             if((center>9.5 && center<10.5 || center>11.5 && center<12.5) && marks.b>.635 && highlights.r>.516)
                 base.rgb=mix(base.rgb,vec3(1.,.871,.729),.719);
             lightness=1.04;
+        }
+    }else if(mode==26){
+        // Deep cold water, silver combs, broken skirts and blown spray.
+        // UV.y measures travelled metres from the spring above the brink.
+        float pace=t;
+        float rapid=smoothstep(.0,.596,meta.y);
+        float speed=7.39;
+        vec2 stream=vec2(UV.x,UV.y-pace*speed);
+        float streak=textureLod(wash,stream*vec2(.213,.027),1.62).g;
+        float comb=textureLod(brush,stream*vec2(.743,.121),1.32).r;
+        float spew=textureLod(wash,stream*vec2(.496,.17),.77).b;
+        float spray=.52*streak+.32*comb+.16*spew;
+        if(meta.y<1.5){
+            float seam=abs(UV.x-meta.x-.04*sin(world.y*1.046));
+            if(abs(UV.x)>.796+spray*.32 || (rapid>.02 && seam<.162 && seam+spray*.28<.206))discard;
+            float mist=smoothstep(.0,.122,meta.y)*.68+.3*rapid;
+            float lace=step(.623-.169*mist,spray);
+            vec3 river=mix(vec3(.056,.211,.256),vec3(.487,.733,.753),streak);
+            river=mix(river,vec3(.662,.805,.811),mist*.837);
+            base.rgb=mix(river,vec3(.943,.975,.926),lace*(.59+.37*rapid));
+            lightness=.766+.19*streak+.17*lace;
+        }else{
+            float rank=dot(UV,UV);
+            if(meta.y>2.5){
+                float smoke=textureLod(wash,UV*.358+vec2(meta.x,.423*pace),1.98).g;
+                if(rank+1.82*(1.-smoke)+.4*spew>1.64)discard;
+            }else if(rank>.92 || spray<.361+meta.x*.194)discard;
+            base.rgb=mix(vec3(.489,.749,.734),vec3(.96,.984,.847),step(.4,spray));
+            lightness=.856+.24*spray;
         }
     }else if(mode==3){
         // Parallel, broken ripples and a narrow trail below the sun / garnet moon.

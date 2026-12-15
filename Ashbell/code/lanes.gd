@@ -133,6 +133,27 @@ func _road(book,start:Vector2i,end:Vector2i,grade:int) -> Dictionary:
             var w:=half*(1.+.103*sin(segments.size()*.82))
             segments.append([prev,next,w]);prev=next
             box=box.expand(next)
+    # The two passes are grade envelopes, not a per-tile moving average:
+    # the exact same cut is visible on both sides of a streaming seam.
+    var elevation:=PackedFloat32Array([a.h])
+    for line in segments:
+        var p:Vector2=line[1]
+        var h:=maxf(.594,book.nearby(a.cell,p))
+        if p.distance_to(a.p)<a.pad+2.:h=a.h
+        if p.distance_to(jump+b.p)<b.pad+2.:h=b.h
+        elevation.append(h)
+    for j in range(1,elevation.size()-1):
+        elevation[j]=.263*elevation[j-1]+.493*elevation[j]+.244*elevation[j+1]
+    var slope:=.194 if grade==2 else .257
+    for j in range(segments.size()-1,-1,-1):
+        var rise:float=slope*segments[j][0].distance_to(segments[j][1])
+        elevation[j]=clampf(elevation[j],elevation[j+1]-rise,elevation[j+1]+rise)
+    elevation[0]=a.h
+    for j in range(segments.size()):
+        var e:Array=segments[j]
+        var rise:float=slope*e[0].distance_to(e[1])
+        elevation[j+1]=clampf(elevation[j+1],elevation[j]-rise,elevation[j]+rise)
+        e.append(Vector2(elevation[j],elevation[j+1]))
     return {"origin":a.cell,"segments":segments,"box":box.grow(10.),"grade":grade}
 
 func leaving(book,q:Vector2i) -> Array:
@@ -151,7 +172,7 @@ func leaving(book,q:Vector2i) -> Array:
 
 # Draw a squared distance transform in a narrow strip, not a whole grid per
 # road. Both sides subtract the same integer reference before the dot product.
-static func _strip(marks:PackedVector4Array,step:int,shift:Vector2,a:Vector2,b:Vector2,r:float,grade:int):
+static func _strip(marks:PackedVector4Array,step:int,shift:Vector2,a:Vector2,b:Vector2,r:float,grade:int,profile:PackedVector2Array,high:=Vector2.ZERO):
     var lo:=a.min(b)-shift
     var hi:=a.max(b)-shift
     if lo.x>58. or lo.y>58. or hi.x< -58. or hi.y< -58.:return
@@ -164,12 +185,20 @@ static func _strip(marks:PackedVector4Array,step:int,shift:Vector2,a:Vector2,b:V
         var k:=j*(size+1)
         for i in range(start,stop+1):
             var delta:=Vector2(i*step-48,j*step-48)+shift-a
-            var d2:=(delta-axis*clampf(delta.dot(axis)*inv,.0,1.)).length_squared()
+            var along:=clampf(delta.dot(axis)*inv,.0,1.)
+            var d2:=(delta-axis*along).length_squared()
             if d2>100.:continue
             var d:=sqrt(d2)
             var lane:=(1.-smoothstep(.14,r+1.39,d))*(1. if grade==2 else .819)
             # The same track on soil, gravel or a low, walkable stone ford.
             var fill:=maxf(.0,.93-maxf(.0,d-r)*.143)
+            if high.x>0.:
+                var weight:=1.-smoothstep(r*.92,9.99,d)
+                var y:=lerpf(high.x,high.y,along)
+                # Keep the height *continuous* around inside bends. A
+                # nearest-segment switch would cut a little vertical step.
+                var w:=weight*weight/(.44+d2)
+                profile[k+i]+=Vector2(y*w,w)
             var old:=marks[k+i]
             # Preserve the signed side of the nearest curve. An unsigned
             # distance alone collapses paired ruts on two-metre triangles.
@@ -177,23 +206,46 @@ static func _strip(marks:PackedVector4Array,step:int,shift:Vector2,a:Vector2,b:V
             var side:=d*(1. if axis.cross(delta)>.0 else -1.) if take else old.z
             marks[k+i]=Vector4(maxf(old.x,lane),maxf(old.y,fill),side,grade*.5 if take else old.w)
 
-func trace(book,s:Dictionary,step:int) -> PackedVector4Array:
-    var size:=1+96/step
-    var marks:=PackedVector4Array();marks.resize(size*size)
-    var centre:Vector2i=book.region(s.cell)
+func corridors(book,c:Vector2i,margin:=.0) -> Array:
+    var routes:=[]
+    var centre:Vector2i=book.region(c)
     for z in range(-2,3):
         for x in range(-2,3):
             var q:=centre+Vector2i(x,z)
             var first:Vector2i=book.anchor(q)
-            var border:=Rect2(book.vector(s.cell,first)-Vector2(48,48),Vector2(96,96))
+            var border:=Rect2(book.vector(c,first)-Vector2(48,48),Vector2(96,96)).grow(margin)
             if not border.grow(114.).intersects(Rect2(Vector2.ZERO,book.vector(book.anchor(parent(book,q)),first)).abs().grow(.1)) and book.roll(q,1941)%6!=1:continue
             for route:Dictionary in leaving(book,q):
-                if not route.box.intersects(border,true):continue
-                var shift:Vector2=book.vector(s.cell,route.origin)
-                for edge in route.segments:_strip(marks,step,shift,edge[0],edge[1],edge[2],route.grade)
+                if route.box.intersects(border,true):routes.append(route)
+    return routes
+
+func nearest(book,c:Vector2i,p:Vector2,limit:float) -> Vector2:
+    var to:=Vector2.INF
+    var best:=limit*limit
+    for route in corridors(book,c,maxf(.0,limit-18.)):
+        var d:Vector2=book.vector(c,route.origin)
+        for e in route.segments:
+            var at:=Geometry2D.get_closest_point_to_segment(p+d,e[0],e[1])-d
+            var gap:=p.distance_squared_to(at)
+            if gap<best:best=gap;to=at
+    return to
+
+func trace(book,s:Dictionary,step:int,profile:PackedVector2Array) -> PackedVector4Array:
+    var size:=1+96/step
+    var marks:=PackedVector4Array();marks.resize(size*size)
+    profile.resize(size*size)
+    for route in corridors(book,s.cell):
+        var shift:Vector2=book.vector(s.cell,route.origin)
+        for edge in route.segments:_strip(marks,step,shift,edge[0],edge[1],edge[2],route.grade,profile,edge[3])
+    for y in range(-1,2):
+        for x in range(-1,2):
+            var c:Vector2i=s.cell+Vector2i(x,y)
+            if not book.shire.holding(book,c):continue
+            var arc:Array=book.shire.headland(book,book.site(c),book.vector(s.cell,c))
+            for i in [1,2]:_strip(marks,step,arc[0],arc[i],arc[i+1],.748,1,profile)
     if s.shafts:
         var shaft:Dictionary=s.shafts[book.roll(s.source,1092)%s.shafts.size()]
         var bend:Vector2=s.p.lerp(shaft.p,.56)+Vector2(3.7,-2.5)
-        _strip(marks,step,Vector2.ZERO,s.p,bend,.64,1)
-        _strip(marks,step,Vector2.ZERO,bend,shaft.p,.64,1)
+        _strip(marks,step,Vector2.ZERO,s.p,bend,.64,1,profile)
+        _strip(marks,step,Vector2.ZERO,bend,shaft.p,.64,1,profile)
     return marks

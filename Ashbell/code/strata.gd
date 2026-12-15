@@ -17,6 +17,8 @@ const END:=["хольм","гард","вик","вальд","рейн","дор","�
 var key:int
 const WILD:=-1
 const NORTH:=Vector2i(0,-2)
+var shire:=preload("res://code/shire.gd").new()
+var relief:=preload("res://code/highlands.gd").new()
 var roads:=preload("res://code/lanes.gd").new()
 var _places:={}
 var _anchors:={}
@@ -161,30 +163,50 @@ func biome(c:Vector2i) -> int:
 
 func bridge_x() -> float:return (1. if key%2 else -1.)*(10.+(key>>5)%8)
 
-# A few long coherent fields, with broad crests and shallow water meadows.
-# No summit or river is tied to a survey corner, road or biome boundary.
-# Sample coordinates are 64-bit ints, even if the cell itself is very far.
+# Weathered uplands, then drainage. Whole catchments share their beds,
+# including the flooded ends of the side valleys. Height knots are 8 m
+# apart; ledges, talus, inlets and the graded roadbed come afterwards.
 func _height(x:int,z:int) -> float:
-    var broad:=field(x,z,27,1463)
-    var hill:=field(x,z,12,1877)
+    var mass:=field(x,z,32,1463)
+    var ridge:=field(x,z,13,1877)
     var knoll:=field(x,z,6,1971)
     var lip:=field(x,z,3,435)
-    var high:=smoothstep(.471,.928,broad)
-    var h:=1.87+8.63*(broad-.414)+8.75*(hill-.452)+2.48*(knoll-.45)+.71*(lip-.5)
-    h+=high*(6.76+12.64*hill)
-    var gully:=absf(field(x,z,21,109)+.097*(knoll-.5)-.5)
-    var channel:=-1.27+25.52*gully+16.81*high+lip*.58
-    var soft:=maxf(.0,2.64-absf(channel-h))
-    h=minf(h,channel)-soft*soft*.0947
-    if absi(x)<23 and absi(z+12)<37:
+    var high:=smoothstep(.438,.883,mass)
+    var fold:=1.-absf(2.*ridge+.41*(knoll-.5)-1.)
+    var crest:=smoothstep(.221,1.04,fold)
+    var crag:=smoothstep(.47,.726,knoll+.43*(lip-.5))
+    var h:=5.07+10.39*(mass-.46)+8.82*(ridge-.49)+4.94*(knoll-.5)+1.446*(lip-.5)
+    h+=high*(5.83+crest*(7.6+12.43*crag)+6.01*lip)
+    # Distance to a wandering contour. Two different bank profiles turn
+    # the same stream from reed flats into a bottleneck in the highlands.
+    var river:=absf(field(x,z,20,109)+.102*(knoll-.5)+.026*(lip-.5)-.5)
+    var loch:=smoothstep(.495,.83,field(x,z,31,711))
+    var span:=.018+.023*knoll+.091*loch*loch
+    var shore:=river-span
+    var bottom:=-2.82+1.842*lip-1.931*loch
+    var bluff:=smoothstep(.32,.955,high+.421*(knoll-.31))
+    var beach:=smoothstep(-.047,.124,shore)
+    var cut:=smoothstep(-.01,.063+.039*lip,shore)
+    var plain:=minf(h,4.31+53.4*shore+2.29*knoll)
+    var bank:=lerpf(lerpf(bottom,plain,beach),lerpf(bottom,h,cut),bluff)
+    h=minf(h,bank+.62*(lip-.5)*(1.-beach))
+    if absi(x)<26 and absi(z+12)<41:
+        # The towpath starts on one open bench above a considerable river.
+        # Behind the north bank a broken crown frames the destination.
         var u:=float(x*8);var v:=float(z*8+96)
-        var basin:=1.-smoothstep(62.,175.,Vector2(u,v*.59).length())
-        var bend:=(u-bridge_x())*.041
-        var river:=absf(v+sin(bend)*13.61+6.24*sin(bend*.48))
-        var floor_y:=-1.65+minf(river*.164,8.13)+(1.-exp(-river*.024))*(hill-.5)*3.83
-        if v<0.:floor_y+=smoothstep(24.,88.,river)*2.4
-        h=lerpf(h,floor_y,basin)
-    return maxf(-3.43,h)
+        var basin:=1.-smoothstep(68.,204.,Vector2(u,v*.637).length())
+        var bend:=(u-bridge_x())*.035
+        var meander:=sin(bend)*12.22+6.69*sin(bend*.48)
+        var reach:=absf(v+meander)
+        var lake:=smoothstep(16.,86.,absf(u-bridge_x()))
+        var flat:=-2.73+minf(maxf(.0,reach-6.*lake)*.237,11.64)
+        flat+=smoothstep(8.,54.,reach)*((ridge-.41)*5.56+4.45*(knoll-.44)+1.27*(lip-.5))
+        flat+=smoothstep(37.,99.,absf(u))*smoothstep(18.,57.,reach)*(5.1+12.5*knoll+9.*lip)
+        if v<0.:
+            flat+=smoothstep(28.,83.,reach)*(6.44+4.5*knoll)
+            flat+=smoothstep(107.,166.,reach)*(13.7+29.*crag+17.*ridge)
+        h=lerpf(h,flat,basin)
+    return maxf(-5.63,h)
 
 func _level(c:Vector2i,x:int,z:int) -> float:
     var coord:=c+Vector2i(floori(float(x)/12.),floori(float(z)/12.))
@@ -203,6 +225,7 @@ func site(c:Vector2i) -> Dictionary:
     if _places.has(c):return _places[c]
     var n:=kind(c)
     var b:=biome(c)
+    var hold:=shire.holding(self,c) if n<0 else 0
     var q:=region(c) if n>=0 else c
     var r:=roll(q,38)
     var name:String=STEM[(r>>4)&31]+END[(r>>13)&31]
@@ -213,10 +236,16 @@ func site(c:Vector2i) -> Dictionary:
         var reach_max:=int(27.-reach)
         p=Vector2((drift>>1)%(reach_max*2+1)-reach_max,(drift>>12)%(reach_max*2+1)-reach_max)
         if n in [2,3,4,6,10]:p=p.clamp(Vector2(-8,-8),Vector2(8,8))
+    if hold:
+        var drift:=roll(c,8618)
+        p=Vector2((drift>>7)%23-11,(drift>>13)%21-10)
+        reach=shire.SIZE[hold]
+        var deed:=roll(c,9647)
+        name=STEM[deed%32]+END[(deed>>13)%32]
     if c==Vector2i.ZERO:p=Vector2.ZERO
     if c==NORTH:p.x*=.53
     var h:=nearby(c,p)
-    if n>=0:h=maxf(1.21,h)
+    if n>=0 or hold:h=maxf(1.21,h)
     if n==5:h=1.16
     if c==Vector2i.ZERO:h=5.87
     var shafts:=[]
@@ -237,7 +266,7 @@ func site(c:Vector2i) -> Dictionary:
     var coves:=[]
     # Travellers' vignettes are a rare discovery out in the country, not two
     # more hamlets stapled to the four corners of every occupied square.
-    if n==WILD and c!=Vector2i.UP and roll(c,9191)%15==2:
+    if n==WILD and not hold and c!=Vector2i.UP and roll(c,9191)%15==2:
         var companion:=random(c,41495)
         var pt:=Vector2(companion.randf_range(-21.,21.),companion.randf_range(-21.,21.))
         var floor_y:=nearby(c,pt)
@@ -247,7 +276,8 @@ func site(c:Vector2i) -> Dictionary:
     if n==0 and (soil>>20)%6<2:layout=5+(soil>>20)%6
     var uid:=address(q) if n>=0 else "w"+address(c)
     var title:String=TYPES[n]+" «"+name+"»" if n>=0 else BIOMES[b].capitalize()
-    var s:={"source":q,"uid":uid,"central":q in [Vector2i.ZERO,Vector2i.UP] and n>=0,"shafts":shafts,"coves":coves,"layout":layout,"turn":int((soil>>11)%4),"cell":c,"id":address(c),"name":name,"title":title,"kind":n,"bio":b,"pad":reach,"p":p,"h":h,"style":roll(q,44)%5}
+    if hold:title=shire.HOUSES[hold]+" «"+name+"»"
+    var s:={"hold":hold,"county":shire.canton(self,region(c)),"source":q,"uid":uid,"central":q in [Vector2i.ZERO,Vector2i.UP] and n>=0,"shafts":shafts,"coves":coves,"layout":layout,"turn":int((soil>>11)%4),"cell":c,"id":address(c),"name":name,"title":title,"kind":n,"bio":b,"pad":reach,"p":p,"h":h,"style":roll(q,44)%5}
     if _places.size()>576:_places.clear()
     _places[c]=s
     return s
@@ -259,6 +289,7 @@ func _knots(s:Dictionary) -> Array:
     var soil:=PackedVector3Array();soil.resize(169)
     var ecology:=PackedVector3Array();ecology.resize(169)
     var tint:=PackedVector2Array()
+    var sharp:=PackedFloat32Array();sharp.resize(169)
     for j in range(-1,2):
         for i in range(-1,2):tint.append(CLIMATE[biome(c+Vector2i(i,j))])
     for j in range(13):
@@ -269,6 +300,7 @@ func _knots(s:Dictionary) -> Array:
             var a:=(3 if j>=6 else 0)+(1 if i>=6 else 0)
             var climate:=tint[a].lerp(tint[a+1],u).lerp(tint[a+3].lerp(tint[a+4],u),t)
             var y:=_level(c,i-6,j-6)
+            sharp[j*13+i]=smoothstep(2.6,9.5,maxf(absf(y-_level(c,i-5,j-6)),absf(y-_level(c,i-6,j-5))))
             var f:=field(x,z,4,2008)
             var b:=field(x,z,10,2973)
             var rain:=field(x,z,3,1235)
@@ -277,7 +309,7 @@ func _knots(s:Dictionary) -> Array:
             var shade:=climate+Vector2(f-.5,b-.5)*.096
             soil[j*13+i]=Vector3(y,shade.x,shade.y)
             ecology[j*13+i]=Vector3(crown,rain,f)
-    return [soil,ecology]
+    return [soil,ecology,sharp]
 
 # Let a terrace meet the existing slope. Enforce a grade envelope on *both*
 # sides of a cell boundary instead of punching a vertical wall into the hill.
@@ -286,15 +318,15 @@ func _earthworks(s:Dictionary) -> Array:
     for z in range(-2,3):
         for x in range(-2,3):
             var c:Vector2i=s.cell+Vector2i(x,z)
-            if c!=s.cell and kind(c)<0 and roll(c,9191)%15!=2:continue
+            if c!=s.cell and kind(c)<0 and roll(c,9191)%15!=2 and not shire.holding(self,c):continue
             var town:=site(c)
             var shift:=vector(c,s.cell)
-            if town.kind>=0:
+            if town.kind>=0 or town.hold:
                 var span:float=town.pad+.44
                 if town.kind==1:span=24.1
                 if town.kind==5:span=16.4
                 var point:Vector2=town.p+shift
-                var extent:=126. if town.kind==5 else 51.
+                var extent:=126. if town.kind==5 else (30. if town.hold else 51.)
                 if maxf(absf(point.x),absf(point.y))<=48.+span+extent:
                     terraces.append([point,Vector2(span,span),town.h,extent])
                 if town.kind==7 and c.distance_squared_to(s.cell)<=2:terraces.append([point,Vector2(30.6,6.24),town.h,39.])
@@ -309,15 +341,21 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
     var knots:=_knots(s)
     var lattice:PackedVector3Array=knots[0]
     var forest:PackedVector3Array=knots[1]
+    var talus:PackedFloat32Array=knots[2]
     var c:Vector2i=s.cell
-    var tracks:PackedVector4Array=roads.trace(self,s,step)
+    var profile:=PackedVector2Array()
+    var tracks:PackedVector4Array=roads.trace(self,s,step,profile)
+    var shapes:=relief.near(self,c)
+    var path:=relief.trails(self,c,shapes,step)
     var side:=1+SIZE/step
     var verts:=PackedVector3Array();verts.resize(side*side)
     var paint:=PackedVector2Array();paint.resize(side*side)
     var colour:=PackedVector2Array();colour.resize(side*side)
     var botany:=PackedVector3Array();botany.resize(side*side)
     var pad:float=s.pad
-    var town:bool=s.kind>=0
+    var town:bool=s.kind>=0 or s.hold>0
+    var plots:=shire.parcels(self,c)
+    var balk:=PackedByteArray();balk.resize(side*side)
     var quay:bool=s.kind==5
     var urban:bool=s.kind in [0,1,2,3,5]
     var paving:=PackedColorArray()
@@ -338,7 +376,23 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
             var v:=lattice[k].lerp(lattice[k+1],fx).lerp(lattice[k+13].lerp(lattice[k+14],fx),fz)
             var seedbed:=forest[k].lerp(forest[k+1],fx).lerp(forest[k+13].lerp(forest[k+14],fx),fz)
             var r:=noise(c.x*48+i*step/2-24,c.y*48+j*step/2-24,92)-.5
-            var bed:=v.x+r*.081
+            # A broken face follows the strata. Do not add loose noise to
+            # a walking surface or corrugate fields and beaches.
+            var incline:=lerpf(lerpf(talus[k],talus[k+1],fx),lerpf(talus[k+13],talus[k+14],fx),fz)
+            var natural:=v.x+r*.096
+            natural+=(r*1.43+.29*sin(v.x*1.783))*incline*smoothstep(.0,2.8,v.x)
+            var bed:=natural
+            for cut:Dictionary in shapes:
+                bed=relief.excavate(cut,p,bed,r,seedbed)
+            var line:=profile[n]
+            if line.y>0.:
+                var grade:=line.x/line.y
+                var weight:=smoothstep(.0,.794,tracks[n].y)
+                # Undertake shallow bank work even beyond visible ruts.
+                bed=lerpf(bed,grade,weight)
+            if path and path[n].y>.0:
+                bed=lerpf(bed,path[n].x,path[n].y)
+                if path[n].z>tracks[n].x:tracks[n]=Vector4(path[n].z,maxf(tracks[n].y,path[n].z),path[n].w,.5)
             var lane:=tracks[n].x
             var ford:=tracks[n].y
             # Rounded shoulders. The common height in the centre keeps
@@ -353,7 +407,7 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
                 bed=lerpf(grade,bed,f)
             # Compact a verge for the wheel tracks. Sand and gravel bars
             # feather out on either side of a dry ford.
-            bed=maxf(bed,ford*2.02-1.39)
+            if ford>.0:bed=maxf(bed,minf(ford*2.02-1.39,ford*10.-5.97))
             var dx:float=x-s.p.x;var dz:float=z-s.p.y
             if quay:
                 var harbour:=smoothstep(-23.,-15.,dx)*(1.-smoothstep(-3.,.12,dx))*smoothstep(13.56,18.77,dz)*(1.-smoothstep(29.,37.9,dz))
@@ -375,12 +429,17 @@ func terrain(s:Dictionary,step:int=STEP) -> Dictionary:
                 if urban:
                     core=1.-smoothstep(pad*.51,pad+.21,distance)
                     if s.kind==0 and s.layout==5:core*=smoothstep(.26,.886,lane)*.57
-            paving[n]=Color(1.-core,clampf(.5+tracks[n].z/12.,.0,1.),tracks[n].w)
+            var ears:=.0
+            if plots and road<.182 and bed>.76 and bed<23.71 and incline<.218 and (not town or distance>pad+1.07):
+                ears=shire.wheat(plots,p,seedbed,r)
+                if ears<.0:balk[n]=1;ears=.0
+                elif ears>.0:seedbed.x=minf(seedbed.x,.29)
+            paving[n]=Color(1.-core,clampf(.5+tracks[n].z/12.,.0,1.),tracks[n].w,ears)
             var light:=.914+.14*r-.243*smoothstep(.448,.736,seedbed.x)+.12*(seedbed.y-.5)
             paint[n]=Vector2(road,light)
             colour[n]=Vector2(v.y,v.z)
             botany[n]=seedbed
-    return {"v":verts,"paving":paving,"ink":paint,"hue":colour,"eco":botany,"side":side,"step":step}
+    return {"balk":balk,"shapes":shapes,"v":verts,"paving":paving,"ink":paint,"hue":colour,"eco":botany,"side":side,"step":step}
 
 # Same NW/SE diagonal as the indexed triangles, never bilinear collision.
 static func sample(t:Dictionary,p:Vector2) -> float:
@@ -393,6 +452,14 @@ static func sample(t:Dictionary,p:Vector2) -> float:
     var h:=pts[k].y
     if u<v:return h+(pts[k+side].y-h)*v+(pts[k+side+1].y-pts[k+side].y)*u
     return h+(pts[k+1].y-h)*u+(pts[k+side+1].y-pts[k+1].y)*v
+
+static func incline(t:Dictionary,n:int) -> float:
+    var c:int=t.side
+    var i:=clampi(n/c,1,c-2)*c+clampi(n%c,1,c-2)
+    var v:PackedVector3Array=t.v
+    var dx:=maxf(absf(v[i+1].y-v[i].y),absf(v[i-1].y-v[i].y))
+    var dz:=maxf(absf(v[i+c].y-v[i].y),absf(v[i-c].y-v[i].y))
+    return maxf(dx,dz)/t.step
 
 static func tone(t:Dictionary,p:Vector2) -> Vector2:
     var x:=clampi(roundi((p.x+HALF)/t.step),0,t.side-1)
