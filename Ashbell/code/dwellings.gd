@@ -3,13 +3,15 @@ extends RefCounted
 ## Every solid that can move or disappear has a matching, saved collision state.
 var g
 var world
+const Sill=preload("res://code/sill.gd")
 var moving:Dictionary={}
+var closing:=false
 var progress:=0.
 var chips:=[]
 var time:=0.
 var doors:=[]
 var crates:=[]
-var keys:=[]
+var kits:=[]
 var chests:=[]
 var grilles:=[]
 var gears:=[]
@@ -27,12 +29,25 @@ func prepare(owner):
 
 func place(e:Dictionary):
     var p:Vector3=e.spot
+    if e.k=="portal" and not e.has("door"):
+        e.door=[2.36,3.42,e.front[0],e.front[1]]
+    if e.k in ["entry","escape"]:
+        var shop:bool=not e.get("room","").is_empty()
+        var thin:bool=e.get("trade",-1)>=8
+        e.door=[(1.384 if thin else 1.51) if shop else 2.51,(2.14 if thin else 2.34) if shop else 3.31,e.out.x,e.out.y]
     if e.has("door"):
         var w:float=e.door[0]
         var h:float=e.door[1]
         var axis:=Vector2(e.door[2],e.door[3])
         e.out=axis
         e.bearing=atan2(axis.x,axis.y)
+        # Each floor owns half of a stone threshold. Lap the two returns
+        # beyond the hinge plane, overlap the stiles and bury the apron
+        # into uneven ground. They stay put even with the door shut.
+        var block:=world.model("ashlar29",p+Vector3(axis.x*.238,-.405,axis.y*.238),1.,e.zone) as MeshInstance3D
+        block.scale=Vector3(w+.192,.458,.556)
+        block.rotation.y=e.bearing
+        e.threshold=block
         e.panels=[]
         for i in range(2):
             var edge:=Vector3(axis.y,0.,-axis.x)*w*(i-.5)
@@ -41,10 +56,10 @@ func place(e:Dictionary):
             m.rotation.y=e.bearing
             e.panels.append(m)
         doors.append(e)
-    elif e.k=="portal":e.out=Vector2(e.front[0],e.front[1])
     match e.k:
         "crate":
-            e.node=world.model("parcel",p,e.width,e.zone)
+            e.model=e.get("model","parcel")
+            e.node=world.model(e.model,p,e.width,e.zone)
             e.size=e.width
             if e.stack:
                 e.extra=world.model("parcel",p+Vector3.UP*e.width,e.width*.727,e.zone)
@@ -73,39 +88,89 @@ func place(e:Dictionary):
         "wheel":
             e.node=world.model("cog",p,1.26,e.zone)
             gears.append(e)
-        "key":
-            e.node=world.model("passkey",p,.347,e.zone)
+        "tool":
+            e.node=world.model("tools",p+Vector3.UP*.031,.347,e.zone)
+            e.node.rotation=Vector3(PI*.5,1.23,.0)
             e.ray=world.thing("halo",p,1.47,14,e.zone)
-            keys.append(e)
+            kits.append(e)
 
 func prompt_text(e:Dictionary) -> String:
+    if e.has("live"):return g.life.describe(e)
+    if e.k=="npc":return g.names.greeting(e)
     if e.k=="portal":
-        if e.has("required") and not g.flags.has(e.required):return "Заперто · "+e.name
-        if e.has("jammed") and not g.flags.has("pried_"+e.id):return "Выломать · "+e.name
+        if e.has("jammed") and not g.flags.has("pried_"+e.id):return ("Тихо открыть · " if g.bag.quantity(20)>0 else "Выломать · ")+e.name
         if e.has("blocked") and not g.flags.has(e.blocked):return "Разбить завал"
+    if e.has("door"):
+        if is_same(world.sill,e):return "Закрыть дверь"
+        if e.zone and e.k=="return":
+            if e.zone==32:return "Открыть · "+e.name
+            return "Открыть · В долину"
+        if e.has("balcony"):return "Открыть · Палата мер"
+        if e.has('bank'):return e.name
+        if e.zone and e.k=="escape" and e.get("gate",0)==0:return "Открыть дверь наружу"
+        return "Открыть · "+e.name.trim_prefix("Войти · ").trim_suffix(" · Наверх").trim_suffix(" · Спуститься")
     return e.name
 
 func can_offer(e:Dictionary) -> bool:
     if e.id.begins_with("tomb_"):
         if not g.flags.has(e.id.replace("tomb_","cell_")):return false
+    if e.has("door") and is_same(world.sill,e) and (moving or g.pos.distance_to(e.xy)<1.21 or g.forward().dot(e.out)>-.39):return false
     if e.has("out"):
         if Vector2(g.pos-e.xy).dot(e.out)<-.14:return false
         if e.has("blocked") and not g.flags.has(e.blocked):return false
-    if e.zone>4:
+    if e.zone>4 or e.has("balcony"):
         if absf(world.ground(g.pos)-e.spot.y)>1.71:return false
     return true
 
+func _profile(e:Dictionary):
+    var w:float=e.width
+    e.radius=.473*w
+    e.depth=.0
+    e.height=1.163*w
+    if e.model=="parcel":
+        e.radius=.496*w;e.depth=e.radius
+        e.height=(1.73 if e.stack else 1.)*w
+    elif e.model=="tun":
+        e.radius=.696*w;e.depth=.442*w;e.height=1.394*w
+
 func rebuild_blocks():
-    world.movable.clear()
+    world.movable.clear();world.caps.clear();world.hinges.clear()
     var zone:int=world.zone
     for e in crates:
-        if e.zone==zone and e.active:world.movable.append(Vector4(e.xy.x,e.xy.y,e.width*.495,e.width*.495))
+        if e.zone!=zone or not e.active:continue
+        _profile(e)
+        world.movable_body(Vector4(e.xy.x,e.xy.y,e.radius,e.depth),e.spot.y+e.height)
+    for e in doors:
+        if e.zone!=zone:continue
+        if is_same(e,world.sill) and world.joint.clear:
+            if zone==0:
+                var span:float=e.door[0]*.5
+                var axis:=Vector2(e.out.y,-e.out.x)
+                for j in [-1,1]:
+                    var l:Vector2=e.xy+axis*(span*j)+e.out*span*.5
+                    world.door_body(l,e.out,.043,span*.5)
+            continue
+        var w:float=e.door[0]*.5
+        world.door_body(e.xy,e.out,w,.117)
     for e in grilles:
-        if e.zone==zone and (e.active or e.slide<.5) and e.k=="grille":world.movable.append(Vector4(e.xy.x,e.xy.y,.092,e.width*.506))
+        if e.zone==zone and (e.active or e.slide<.5) and e.k=="grille":world.movable_body(Vector4(e.xy.x,e.xy.y,.092,e.width*.506))
     for e in chests:
-        if e.zone==zone:world.movable.append(Vector4(e.xy.x,e.xy.y,.635,.397))
+        if e.zone==zone:world.movable_body(Vector4(e.xy.x,e.xy.y,.635,.397),e.spot.y+.841)
+
+func held_door() -> String:
+    return str(world.joint.outer.id) if world.joint and not closing else ""
+
+func restore_door(key:String):
+    if key.is_empty() or not g.entity_by_id.has(key):return
+    var e:Dictionary=g.entity_by_id[key]
+    if e.k not in ["portal","entry"] or not e.has("door"):return
+    if not world.frontier and world.zone not in [0,int(e.to)]:return
+    if e.has("blocked") and not g.flags.has(e.blocked):return
+    if e.has("jammed") and not g.flags.has("pried_"+key):return
+    Sill.connect_rooms(self,e,true)
 
 func reset():
+    Sill.unhook(self)
     moving={}
     progress=0.
     for s in chips:s.m.queue_free()
@@ -118,7 +183,7 @@ func reset():
     rebuild_blocks()
 
 func _pose(e:Dictionary):
-    var u:=smoothstep(.0,1.,e.slide)
+    var u:=snappedf(smoothstep(.0,1.,e.slide),.125)
     if e.k=="chest":e.extra.rotation.x=-1.86*u
     elif e.k=="lever":e.node.rotation.x=.79*u
     else:
@@ -129,12 +194,7 @@ func tick(dt:float):
     if g.mode!="play":return
     time+=dt
     for e in gears:
-        if e.zone==world.zone:e.node.rotation.y=floor(time*14.)*.043
-    for e in keys:
-        if e.active and e.zone==world.zone:
-            e.node.position.y=e.spot.y+.27+.064*sin(time*2.44)
-            e.node.rotation.y=.87*sin(time*1.94)
-            e.ray.position=e.node.position
+        if e.zone==world.zone:e.node.rotation.y=floor(time*5.)*.12
     for list in [grilles,chests,mechanisms]:
         for e in list:
             if e.zone!=world.zone or e.active or e.slide>=1.:continue
@@ -153,26 +213,17 @@ func tick(dt:float):
         chip.m.position+=chip.v*dt
         chip.m.rotate_object_local(Vector3.RIGHT,chip.speed*dt)
         chip.m.scale=Vector3.ONE*maxf(.002,chip.size*(1.-smoothstep(.39,.84,chip.age)))
-    if moving:
-        progress=minf(1.,progress+dt*2.54)
-        var k:=smoothstep(0.,1.,progress)
-        for j in range(2):moving.panels[j].rotation.y=moving.bearing+(.78 if j else -.78)*k
-        g.fade=.77*smoothstep(.39,1.,progress)
-        if progress>=1.:
-            var e:Dictionary=moving
-            moving={}
-            if e.k=="return":g.leave_room()
-            else:g.enter_room(int(e.to))
+    Sill.tick(self,dt)
 
 func cross(e:Dictionary):
-    if not e.has("door"):
-        g.enter_room(int(e.to))
-        return
-    if e.has("required") and not g.flags.has(e.required):
-        g.sound.play("latch",.47,.74)
-        g.story.say(e.name,e.hint,[["resume","Вернуться за ключом"]],"note")
-        return
     if e.has("jammed") and not g.flags.has("pried_"+e.id):
+        if g.bag.quantity(20)>0:
+            g.flags["pried_"+e.id]=true
+            g.dirty=true
+            g.sound.play("latch",.23,1.2)
+            g.toast("Засов открыт без шума. Инструменты остались в сумке.")
+            return
+        g.life.sound_at(e.xy,12.2)
         g.flags["pried_"+e.id]=true
         _shards(e.spot+Vector3.UP*1.19,11)
         g.sound.play("wood",.74,.732)
@@ -182,15 +233,7 @@ func cross(e:Dictionary):
     if e.has("blocked") and not g.flags.has(e.blocked):
         smash(g.entity_by_id[e.blocked])
         return
-    if moving:return
-    g.pad.reset()
-    moving=e
-    progress=0.
-    g.prompt={}
-    g.vel=Vector2.ZERO
-    g.combat.held=false
-    g.combat.guarding=false
-    g.sound.play("latch",.73,.76 if e.zone in [1,3] else 1.)
+    Sill.swing(self,e)
 
 func _shards(p:Vector3,n:int):
     for j in range(n):
@@ -200,29 +243,67 @@ func _shards(p:Vector3,n:int):
         var v:=Vector3(randf_range(-2.31,2.31),randf_range(.46,3.54),randf_range(-2.2,2.2))
         chips.append({"m":m,"v":v,"size":size,"speed":randf_range(-8.,9.),"age":.0})
 
+# A deterministic 8% chance. No repeat rewards for streaming back in,
+# carrying a box through a door, firing twice or loading an earlier save.
+func spoils(id:String) -> int:
+    var salt:String=str(world.chart.key) if world.frontier else "Veyra"
+    var roll:=(salt+"/stores/"+id).sha256_text().left(8).hex_to_int()
+    return 13+int(roll/100)%6 if roll%100<8 else -1
+
+func _reward(id:String):
+    var item:=spoils(id)
+    if item<0:return
+    g.bag.add(item)
+    g.sound.play("found",.52,1.18)
+    g.toast("Находка  ·  "+g.bag.ITEMS[item][0]+"  +1",2.53)
+
 func smash(e:Dictionary):
-    if not e.active:return
-    _shards(e.spot+Vector3.UP*e.size*.54,13 if e.stack else 8)
+    if not e.active or e.zone!=world.zone or g.flags.has(e.id):return
+    g.life.sound_at(e.xy,9.2)
+    _shards(e.spot+Vector3.UP*e.height*.54,13 if e.stack else 8)
     g.flags[e.id]=true
     g.sound.play("wood",.67,randf_range(.88,1.02))
     if e.stack:g.toast("Завал рассыпался",1.44)
+    _reward(e.id)
     g.sync_entities()
     g.dirty=true
 
+func splinter(e:Dictionary):
+    if not g.life.loose(e) or e.k!="cedar":return
+    g.life.sound_at(e.xy,9.2)
+    _shards(e.spot+Vector3.UP*.48,9)
+    g.sound.play("wood",.67,randf_range(.78,.95))
+    g.life.consume(e)
+    _reward(e.id)
+    g.prompt={}
+
 func impact(p:Vector3) -> bool:
-    if world.zone!=0:return false
+    var h:=Vector2(p.x,p.z)
     for e in crates:
-        if not e.active:continue
-        var delta:Vector3=(p-e.spot)
-        if absf(delta.x)<e.width*.51+.126 and absf(delta.z)<e.width*.51+.126 and delta.y>-.2 and delta.y<e.size+.13:
+        if not e.active or e.zone!=world.zone:continue
+        if p.y<e.spot.y-.09 or p.y>e.spot.y+e.height+.094:continue
+        if world._contact(h,.086,Vector4(e.xy.x,e.xy.y,e.radius,e.depth)):
             smash(e)
+            return true
+    for e in g.life.nearby:
+        if e.k!="cedar" or not g.life.loose(e):continue
+        if p.y<e.spot.y-.09 or p.y>e.spot.y+1.04:continue
+        if world._contact(h,.086,Vector4(e.xy.x,e.xy.y,.476,.5)):
+            splinter(e)
             return true
     return false
 
 func pulse():
-    for e in crates:
+    # Capture the target list; sync() may rebuild it after each break.
+    var eye:Vector3=world.camera.position
+    for e in crates.duplicate():
         if e.zone!=world.zone or not e.active:continue
-        if g.pos.distance_to(e.xy)<4.5 and world.can_see(g.pos,e.xy.lerp(g.pos,.23)):smash(e)
+        var point:Vector3=e.spot+Vector3.UP*e.height*.58
+        if eye.distance_to(point)<4.68 and world.trace(eye,point,1.04):smash(e)
+    for e in g.life.nearby:
+        if e.k!="cedar" or not g.life.loose(e):continue
+        var point:Vector3=e.spot+Vector3.UP*.55
+        if eye.distance_to(point)<4.68 and world.trace(eye,point,.94):splinter(e)
 
 func interact(e:Dictionary):
     match e.k:
@@ -231,9 +312,9 @@ func interact(e:Dictionary):
             g.flags[e.id]=true
             g.sound.play("latch",.65,.56)
             g.sync_entities()
-        "key":
+        "tool":
             g.flags[e.id]=true
-            g.toast("Получен ключ: "+("часовая башня" if e.id=="time_key" else "лодочный сарай"),3.23)
+            g.toast("Отмычки  ·  Для засовов и решётки архива",3.23)
             g.sound.play("found",.65,.9)
             g.sync_entities()
         "memento":
@@ -244,7 +325,7 @@ func interact(e:Dictionary):
             g.sound.play("leaf",.46)
         "rest":
             g.hp=g.max_hp()
-            g.mana=100.
+            g.mana=g.max_mana()
             g.sound.play("heal",.43)
             g.toast("Силы вернулись",2.17)
             g.fade=.57

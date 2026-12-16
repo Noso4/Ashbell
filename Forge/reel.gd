@@ -57,7 +57,7 @@ func go():
                 if i in [10,23,49,66]:b.cast_spell();b.held=false
                 if i==32:b.start_ward()
                 if i==44:b.guarding=false
-                if i==77:b.ring()
+                if i==77:b.gust()
             if shot==8 and i==54:b.start_ward()
             g._process(dt)
             g.place_time=0.;g.toast_time=0.;g.save_flash=0.

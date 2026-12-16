@@ -1,4 +1,7 @@
-from paint import *
+import numpy as np
+from PIL import Image
+from scipy.ndimage import gaussian_filter
+from paint import art, col, rng
 
 
 def img(key, a, c="080514"):
@@ -13,7 +16,7 @@ r = (2 * X) ** 2 + (2 * Y) ** 2
 v = np.maximum(0, (r - 0.34) * 0.54) ** 2
 img("edges", np.floor(42 * v) / 54)
 img("hurt", np.floor(np.maximum(0, r - 0.49) * 25) / 24, "912432")
-img("halo", np.maximum(0, 1 - np.hypot(X, Y) * 2) ** 2, "fff5db")
+img("halo", np.floor(9 * np.maximum(0, 1 - np.hypot(X, Y) * 2) ** 2) / 9, "fff5db")
 img(
     "curtain",
     (

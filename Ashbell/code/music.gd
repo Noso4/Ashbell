@@ -14,9 +14,8 @@ var duck:=0.
 var last_gain:=-1.
 var last_fx:=-1.
 var bus:=-1
-var path_mask:Image
-const LOOPS=["valley","vault","pulse","meadow","water","embers"]
-const ONE_SHOTS=["awakening","bell1","bell2","bell3","break","cast","charge","dash","found","fury","heal","hint","hit","hurt","leaf","loss","step","touch","travel","ward","wave","wood","latch","floor","earth"]
+const LOOPS=["valley","vault","pulse","meadow","water","embers","shower"]
+const ONE_SHOTS=["awakening","wind1","wind2","wind3","break","cast","charge","dash","found","fury","heal","hint","hit","hurt","leaf","loss","step","touch","travel","ward","wave","wood","latch","floor","earth","splash"]
 
 func _ready():
     for id in LOOPS+ONE_SHOTS:
@@ -35,7 +34,7 @@ func _ready():
         v.stream=stream
         v.volume_db=-80
         v.playback_type=AudioServer.PLAYBACK_TYPE_STREAM
-        if id in ["meadow","water","embers"]:v.bus="Sounds"
+        if id in ["meadow","water","embers","shower"]:v.bus="Sounds"
         add_child(v)
         players[id]=v
     for i in range(16):
@@ -44,6 +43,56 @@ func _ready():
         v.bus="Sounds"
         add_child(v)
         voices.append(v)
+
+# These live under the 3D SubViewport, not the full-resolution canvas. A tap
+# in the room to the left should stay on the left as the listener turns.
+var sources:Array[AudioStreamPlayer3D]=[]
+var channel:=0
+var world
+func listen(land):
+    world=land
+    for i in range(9):
+        var v:=AudioStreamPlayer3D.new()
+        v.bus="Sounds"
+        v.playback_type=AudioServer.PLAYBACK_TYPE_STREAM
+        v.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED
+        v.panning_strength=1.42
+        v.max_db=-3.
+        land.add_child(v)
+        sources.append(v)
+
+func offstage():
+    for v in sources:
+        if v.playing:v.stop()
+
+func at(key:String,position:Vector3,force:float,tone:float=1.,radius:=18.):
+    if not started or silent or gain<.001 or fx_level<.001 or not files.has(key):return
+    var ear:Vector3=world.camera.position
+    var d:=ear.distance_to(position)
+    if d>=radius:return
+    var now:=Time.get_ticks_msec()
+    var stamp:="3d/"+key
+    if now-int(last_played.get(stamp,-5000))<91:return
+    last_played[stamp]=now
+    var hidden:bool=d>1.17 and not world.trace(ear,position,.371)
+    var v:=sources[channel]
+    channel=(channel+1)%sources.size()
+    if v.playing:v.stop()
+    v.position=world.tripod.transform*position
+    v.stream=files[key]
+    v.pitch_scale=tone
+    v.attenuation_filter_cutoff_hz=1620. if hidden else 10200.
+    v.attenuation_filter_db=-18. if hidden else -3.
+    var level:=force*(.37 if hidden else 1.)*(1.-smoothstep(.53,radius,d))
+    v.volume_db=linear_to_db(clampf(level,.00001,.83))
+    v.play()
+
+func steps(at_point:Vector2,armoured:bool,fast:bool):
+    if silent or not started:return
+    var k:String=world.surface_at(at_point)
+    var pitch:float=(.824 if armoured else 1.095)*randf_range(.94,1.06)
+    var volume:float=(.287 if armoured else .167)*(1.52 if fast else 1.)
+    at("earth" if k=="water" else k,Vector3(at_point.x,world.ground(at_point)+.18,at_point.y),volume,pitch,15.3 if armoured else 9.4)
 
 func levels():
     if last_gain!=gain:
@@ -61,18 +110,11 @@ func start():
         levels()
         for v in players.values():v.play()
 
-func footfall(land,at:Vector2):
+func footfall(land,at:Vector2,force:=1.):
     if silent:return
-    var floor_type:="step"
-    if land.zone==0:
-        if path_mask==null:
-            path_mask=land.FIELD.get_image()
-            path_mask.resize(288,288,Image.INTERPOLATE_BILINEAR)
-            path_mask.convert(Image.FORMAT_R8)
-        if path_mask.get_pixel(floori(at.x+144),floori(at.y+144)).r<.43:floor_type="earth"
-    elif land.zone==2 or land.zone>=5 and land.zone not in [10,16,18,19,21,22,24,25] or land.ground(at)>.28:
-        floor_type="floor"
-    play(floor_type,.354 if floor_type!="earth" else .31,randf_range(.91,1.045))
+    var kind:String=land.surface_at(at)
+    if kind=="water":kind="splash"
+    play(kind,force*(.354 if kind!="earth" else .31),randf_range(.91,1.045))
 
 func play(key:String,scale:float=.55,pitch:float=1.):
     if silent or gain<.001 or fx_level<.001 or not files.has(key):return
@@ -82,7 +124,7 @@ func play(key:String,scale:float=.55,pitch:float=1.):
     if interval<(140 if key in ["hint","hit","charge","break","wood","fury"] else 66):return
     if interval<550 and key in ["cast","hit","charge","hint","ward"]:scale*=.77
     last_played[key]=now
-    if key.begins_with("bell") or key in ["awakening","loss","wave"]:duck=.91
+    if key.begins_with("wind") or key in ["awakening","loss","wave"]:duck=.91
     var v:=voices[next]
     next=(next+1)%voices.size()
     if v.playing:v.stop()
@@ -97,16 +139,30 @@ func mix_scene(dt:float,land,active:bool,threat:bool):
     duck=maxf(.0,duck-dt*.674)
     var pos:Vector3=land.camera.position
     var open:=int(land.zone)==0
-    var house:bool=land.zone>=5 and land.zone<=18
+    var house:bool=land.zone>=5 and land.zone<=31
+    if land.frontier and not open:house=land.hall.links.is_empty()
     var dim:float=maxf(land.night*.87,land.curse) if open else (.22 if house else 1.)
     var place:=minf(absf(pos.z-16.-4.*sin(.093*pos.x)),absf(Vector2((pos.x+77.)/39.,(pos.z-1.)/34.).length()-1.)*36.)
+    if open:
+        place=minf(place,maxf(0.,pos.x+178.+7.*sin(.089*pos.z)))
+        place=minf(place,absf(Vector2(pos.x-150.,(pos.z-128.)*1.25).length()-17.))
+        place=minf(place,absf(Vector2((pos.x+71.)*.91,(pos.z+153.)*1.23).length()-23.))
+    if land.frontier and open:place=land.water_edge(Vector2(pos.x,pos.z))
     var water:float=1.-smoothstep(2.,16.,place) if open else (.46 if land.zone==4 else 0.)
+    if open and land.ground(Vector2(pos.x,pos.z))<.22:water=1.37
+    var falls:float=land.torrent(Vector2(pos.x,pos.z)) if open and land.frontier else .0
+    water=maxf(water,falls*1.84)
+    players.water.pitch_scale=1.-.31*falls
     var near:=0.
-    for light in land.near_lights:
+    for light in land._closest:
         if light.w>0.:near=maxf(near,1.-smoothstep(1.4,6.,pos.distance_to(Vector3(light.x,light.y,light.z))))
     var action:=1.0 if threat and active else 0.0
     var volume:float=music_level*(1.-action*.56)*(1.-duck*.37)
     var desired=[.736*(1.-dim)*volume,.706*dim*volume,.67*music_level*action,.38*(1.-dim) if open else 0.,.449*water,.448*near*(.49+.51*dim)]
+    var front:Vector4=land.weather
+    desired[3]*=1.-front.w*.77
+    desired.append((.65*front.x+.19*front.y+.31*front.z)*(1. if open else .24))
+    players.shower.pitch_scale=1.-.421*front.y-.53*front.z
     for i in range(LOOPS.size()):
         var v:AudioStreamPlayer=players[LOOPS[i]]
         var target:float=desired[i]*(1.0 if active else .715)
@@ -118,6 +174,9 @@ func mix_scene(dt:float,land,active:bool,threat:bool):
 func shutdown():
     silent=true
     for v in players.values():
+        v.stop()
+        v.stream=null
+    for v in sources:
         v.stop()
         v.stream=null
     for v in voices:

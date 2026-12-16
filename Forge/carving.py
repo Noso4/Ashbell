@@ -5,16 +5,14 @@ longitudinal coordinates. The two are rendered by one shader, not by a stack of 
 The rest of the objects use the ordinary world material, except for the carved angel's robe.
 """
 
-from math import sin, cos, pi, hypot, sqrt, floor, atan2
+from math import sin, cos, pi, sqrt, floor
 from pathlib import Path
 from collections import defaultdict
-import random, struct, zstandard, json
+import random, struct, zstandard
 import numpy as np
-from PIL import Image
 
 root = Path(__file__).resolve().parents[1]
 art = root / "Ashbell/art"
-frames = json.loads((art / "things.json").read_text())
 TAU = 2 * pi
 rng = random.Random(1891)
 U = rng.uniform
@@ -36,6 +34,7 @@ def direction(t):
 
 class Block:
     def __init__(self, name, mode=1, reach=90):
+        assert name not in models, name
         self.faces = []
         self.boughs = []
         self.lobes = []
@@ -85,6 +84,8 @@ class Block:
     def lathe(
         self, profile, k, segments=9, center=V(0, 0, 0), s=1, depth=1, closed=True
     ):
+        # Round rims and ceramic lips should read as curves at arm's length.
+        segments += max(3, segments // 2)
         for j in range(segments):
             a = TAU * (j + 0.5) / segments
             b = TAU * (j + 1.5) / segments
@@ -131,11 +132,15 @@ class Block:
             )
 
     def branch(self, points, radii, n=5, s=1):
+        if n>3:
+            n += 3 if max(radii)>.18 else 1
         self.boughs.append((points, radii, s))
         # Continuous cross sections even at an elbow. Narrow roots follow the same grain.
         dist = U(0, 2)
         angle = U(0, TAU)
         path = [np.asarray(p, dtype=float) for p in points]
+        old = []
+        w = max(0.12, min(1.0, radii[0] * 2.2)) if len(radii) else 0.12
         for j, (p, r) in enumerate(zip(path, radii)):
             t = unit(path[min(len(path) - 1, j + 1)] - path[max(0, j - 1)])
             if j == 0:
@@ -173,23 +178,23 @@ class Block:
                         [(u, v), (u1, v), (u1, dist), (u, dist)],
                     )
                 dist = v
-            else:
-                w = max(0.12, min(1.0, r * 2.2))
             old = ring
 
     def crown(self, p, r, y, d, s=0, kind=1, n=6):
+        n += 2
         self.lobes.append((p, r, y, d, s, kind))
         # Irregular *solid* lobes. Their painted terminator is unrelated to triangle boundaries.
         a0 = U(0, TAU)
         f = U(0.78, 1.14)
         profiles = [
             (-0.84, 0.02, -0.84),
-            (-0.32, 1.04, -0.04),
+            (-0.47, .847, -.319),
+            (-0.135, 1.04, 0.037),
             (0.48, 0.79, 0.69),
             (1.0, 0.015, 1.0),
         ]
         if kind == 2:
-            profiles = [(-0.92, 0.01, -0.82), (-0.31, 1.15, 0.25), (0.95, 0.012, 1.0)]
+            profiles = [(-0.92, 0.01, -0.82), (-0.36, 1.12, 0.17), (0.13, .768, .52), (0.95, 0.012, 1.0)]
         if kind == 3:
             profiles = [
                 (-1, 0.03, -0.83),
@@ -197,6 +202,7 @@ class Block:
                 (0.69, 0.79, 0.73),
                 (1.02, 0.025, 1.03),
             ]
+        old = []
         for j, (h, t, my) in enumerate(profiles):
             ring = []
             for i in range(n):
@@ -238,15 +244,20 @@ def distance_model(key, far=False):
         if far and not dry and len(points) < 6 and radii[0] < 0.29:
             continue
         if far or len(points) > 5:
-            sel = [0, 2, 5, 8, 10] if len(points) > 6 else [0, len(points) - 1]
+            sel = [0, 2, 5, 8, 10] if len(points)>10 else [0,2,3,5,6] if len(points)==7 else [0,len(points)-1]
         elif len(points) >= 4:
             sel = [0, 1, len(points) - 1]
         else:
             sel = list(range(len(points)))
         m.branch([points[j] for j in sel], [radii[j] for j in sel], 3, s)
     for i, (p, r, y, d, s, kind) in enumerate(orig.lobes):
+        orchard=key in ("plum","willow","cypress","aspen")
+        if orchard and far and i+1<len(orig.lobes):
+            if key=="willow" and i%4 in (1,3):continue
+            if key in ("plum","cypress") and i%3==1:continue
+            if key=="aspen" and i%2:continue
         if (
-            not pine
+            not orchard and not pine
             and not shrub
             and (r < 0.81 or far and i % 5 not in (1, 2) and i < 55)
         ):
@@ -284,135 +295,6 @@ def distance_model(key, far=False):
             )
 
 
-def tree(name, conifer=False, bare=False):
-    m = Block(name, 16, 202)
-    k = 0.58 if conifer else 1.0
-    # Buttress roots, then the knotted stem. Tree-space is ten metres high.
-    for i in range(7):
-        a = TAU * i / 7 + U(-0.34, 0.34)
-        v = direction(a)
-        b = direction(a + 0.44)
-        m.branch(
-            [
-                Y * U(0.81, 1.53),
-                v * k * 0.63 + Y * 0.28,
-                b * k * 1.12,
-                v * k * U(1.53, 2.33) - Y * 0.37,
-            ],
-            [0.34 * k, 0.3 * k, 0.146 * k, 0.016],
-            5,
-            0.96,
-        )
-    a = U(0, TAU)
-    v = direction(a)
-    stem = [
-        -Y * 0.62,
-        Y * 0.49,
-        Y * 1.47 + v * 0.18,
-        Y * 2.62 - v * 0.17,
-        Y * 3.44 - v * 0.07,
-        Y * 4.53 + v * 0.43,
-        Y * 5.56 + v * 0.28,
-        Y * 6.41 - v * 0.22,
-        Y * 7.6 - v * 0.4,
-        Y * 8.59,
-        Y * (9.45 if bare else 9.07) + v * 0.11,
-    ]
-    if conifer:
-        stem = [p * V(0.235, 1, 0.235) for p in stem]
-    m.branch(
-        stem,
-        [
-            0.79 * k,
-            0.62 * k,
-            0.472 * k,
-            0.44 * k,
-            0.493 * k,
-            0.389 * k,
-            0.29 * k,
-            0.21 * k,
-            0.16 * k,
-            0.093 * k,
-            0.04 * k,
-        ],
-        9,
-        1.04,
-    )
-    if conifer:
-        for j in range(9):
-            u = j / 8
-            h = 2.67 + 6.79 * u
-            r = (1 - u) ** 0.83 * 1.61 + 0.31
-            center = Y * h
-            m.crown(center, r * 0.79, 1.56 - u * 0.71, r * 0.86, -0.15, 2, 8)
-            for i in range(6):
-                a = j * 1.16 + TAU * i / 6 + U(-0.28, 0.28)
-                v = direction(a)
-                z = U(0.72, 1.29)
-                tip = center + v * r * z - Y * U(0.43, 0.89) * (1.0 - 0.61 * u)
-                if j < 4:
-                    m.branch([center, tip], [0.106 * (1.0 - u), 0.021], 3, 0.77)
-                m.crown(
-                    tip - v * 0.19 * r,
-                    r * 0.49,
-                    1.26 - u * 0.91,
-                    r * 0.48,
-                    U(-0.22, 0.17) + u * 0.16,
-                    2,
-                    5,
-                )
-        return
-    for j in range(11):
-        u = j / 11.0
-        angle = (j * 2.4 + U(-0.32, 0.32)) % TAU
-        v = direction(angle)
-        t = direction(angle + U(-0.59, 0.59))
-        node = stem[min(9, 3 + j // 2)]
-        length = U(2.84, 4.03) * (1.0 - u * 0.51) * (0.92 if bare else 1.0)
-        up = U(1.62, 2.62) * (1.0 - u * 0.38)
-        z = node + v * length * 0.35 + Y * up * 0.46
-        b = node + t * length * 0.71 + Y * up * 0.73
-        end = node + v * length + Y * up
-        if bare:
-            end += Y * U(0.38, 1.39)
-        scale = 1.0 - u * 0.57
-        m.branch(
-            [node, z, b, end], [q * scale for q in [0.31, 0.23, 0.12, 0.044]], 5, 1.05
-        )
-        for side in [-1, 1]:
-            e = direction(angle + U(0.54, 1.26) * side)
-            p = b if side == 1 else z
-            f = p + e * length * 0.32 + Y * U(0.67, 1.52)
-            tip = f + v * U(0.22, 0.82) + Y * U(0.33, 0.91)
-            m.branch([p, f, tip], [0.135 * scale, 0.082 * scale, 0.016], 4, 0.94)
-            if bare:
-                m.branch(
-                    [f, f + e * 0.75 - Y * 0.078, f + e * 1.17 + Y * 0.39],
-                    [0.053, 0.036, 0.004],
-                    3,
-                    0.81,
-                )
-                m.branch([tip, tip + Y * 0.4 + v * 0.46], [0.035, 0.005], 3, 0.86)
-            else:
-                m.crown(tip, 1.13, 0.97, 1.24, U(-0.39, 0.06) + u * 0.22, n=6)
-        if not bare:
-            r = U(1.1, 1.59)
-            m.crown(end, r, r * 0.71, r, -0.21 + 0.31 * u, n=7)
-            for a1 in [angle - 0.91, angle + 0.53]:
-                m.crown(
-                    end + r * 0.83 * direction(a1) + Y * U(-0.39, 0.33),
-                    r * 0.51,
-                    r * 0.48,
-                    r * 0.57,
-                    U(-0.18, 0.24) + 0.14 * u,
-                    n=5,
-                )
-    if not bare:
-        m.crown(stem[-1], 1.67, 1.07, 1.77, 0.31, n=8)
-        for j in range(5):
-            m.crown(stem[-1] + direction(j * 1.31) * 1.18, 0.93, 0.91, 1.11, 0.25, n=6)
-
-
 def hedges():
     m = Block("bramble", 16, 67)
     for j in range(6):
@@ -422,101 +304,33 @@ def hedges():
     m.crown(Y * 6.21, 5.22, 4.68, 5.91, 0.16, 3, n=6)
     for j in range(2):
         m = Block("rock" + str(j), 1, 56)
+        chips = Block("rock" + str(j) + "_mid", 1, 56)
         for i in range(5):
             t = U(0, TAU)
             p = direction(t) * U(0.18, 0.97) if i else Y * 0
             h = U(0.32, 0.67) if i else 0.95
             r = h * U(0.54, 0.86)
+            value = U(0.68, 0.97)
+            if i == 0 or r > .23:
+                print('Stone support',j, 'Vector4(%.4f,%.4f,%.4f,%.4f)' % (p[0],p[2],r,h))
+            # At only a few pixels high retain the same five stone centres,
+            # palette, silhouettes and tints, without the turned bevels.
+            for face in range(4):
+                a = TAU * (face + 0.5) / 4
+                b = a + TAU / 4
+                radius = r * 1.24
+                axis = p + Y * (0.46 * h)
+                u, v = [axis + radius * V(sin(t), 0, 0.79 * cos(t)) for t in [a, b]]
+                shade = value * (0.96 + 0.24 * cos((a + b) * 0.5 + 0.92))
+                chips.q([u, p + Y * h, v, p - Y * 0.37], 11 if not j else 14, shade, (r, h))
             m.lathe(
-                [(-0.37, r * 1.16), (h * 0.62, r), (h, r * 0.46)],
+                [(-0.62, r*.75), (-.049,r*1.123), (h*.43,r*1.06), (h*.81,r*.8), (h,r*.46)],
                 11 if not j else 14,
-                4,
+                6,
                 p,
-                U(0.68, 0.97),
+                value,
                 0.79,
             )
-
-
-def statue():
-    # A closed hood, robed body and two swept-back wings. Project the original miniature
-    # on the curved front; use folded fabric on the rear instead of a second face.
-    m = Block("saint", 17, 139)
-    u0, v0, w, h = frames["angel"]
-
-    def tex(u, v):
-        return ((u0 + u) / 1536, (v0 + v) / 1920)
-
-    def strip(profile, n=16, flip=1):
-        prev = []
-        for y, left, right, d, z in profile:
-            row = []
-            for i in range(n):
-                a = TAU * i / n
-                x = (left + right + (right - left) * sin(a)) * 0.5
-                mx = 40 + (x - 40) * flip
-                b = z + cos(a) * d
-                if n == 12:
-                    b -= (x - 9) * 0.38
-                row.append(
-                    (
-                        V((mx - 40) / 163, (163 - y) / 163, b / 163),
-                        tex(x, y),
-                        (0.96 + 0.24 * cos(a + 0.46))
-                        if n == 16
-                        else (0.86 + 0.19 * cos(a - 0.56)),
-                    )
-                )
-            if prev:
-                for i in range(n):
-                    face = [prev[i - 1], prev[i], row[i], row[i - 1]]
-                    k = 1 if cos(TAU * (i - 0.5) / n) > -0.03 or n == 12 else 2
-                    m.q(
-                        [a[0] for a in face],
-                        [(k, a[2]) for a in face],
-                        uv=[a[1] for a in face],
-                    )
-            prev = row
-
-    strip(
-        [
-            (9, 39, 41, 0.12, 0),
-            (11, 34, 45, 6, 0),
-            (17, 30, 49, 10, 1),
-            (24, 29, 50, 10.9, 2),
-            (32, 29, 51, 10, 1),
-            (37, 26, 54, 10, 0),
-            (43, 22, 58, 11, 0),
-            (56, 19, 61, 14, 2),
-            (64, 19, 61, 16, 3),
-            (72, 23, 57, 14, 1),
-            (79, 24, 56, 13, 0),
-            (97, 23, 56, 13, 0),
-            (117, 22, 58, 14, 0),
-            (137, 20, 60, 15, 0),
-            (150, 17, 63, 17, 0),
-            (154, 14, 66, 19, 0),
-            (162, 14, 66, 20, 0),
-            (162, 40, 40, 0, 0),
-        ]
-    )
-    for s in [-1, 1]:
-        strip(
-            [
-                (0, 23, 23, 0.02, -16),
-                (4, 19, 26, 2, -16),
-                (14, 9, 26, 3, -14),
-                (26, 4, 25, 3, -11),
-                (37, 1, 31, 4, -8),
-                (55, 1, 33, 5, -6),
-                (69, 3, 28, 5, -7),
-                (85, 5, 22, 4, -9),
-                (105, 9, 20, 3, -10),
-                (122, 11, 18, 2, -9),
-                (132, 12, 12, 0, -6),
-            ],
-            12,
-            s,
-        )
 
 
 def small_carvings():
@@ -546,35 +360,6 @@ def small_carvings():
         for s in [-1, 1]:
             m.span(p + d * s, p + d * s + Y * 0.146, 0.0104, 23, 1.5)
         m.span(p - d, p + d, 0.012, 15, 0.56)
-    m = Block("chime", 1, 120)
-    m.lathe(
-        [
-            (0.096, 0.427),
-            (0.13, 0.434),
-            (0.16, 0.423),
-            (0.18, 0.383),
-            (0.213, 0.346),
-            (0.24, 0.33),
-            (0.31, 0.296),
-            (0.59, 0.245),
-            (0.714, 0.251),
-            (0.72, 0.251),
-            (0.827, 0.18),
-            (0.868, 0.124),
-            (0.93, 0.119),
-        ],
-        [15, 26, 15, 15, 26, 15, 42, 42, 15, 42, 15, 23],
-        14,
-        s=1,
-        closed=False,
-    )
-    m.lathe([(0.107, 0.413), (0.413, 0.244), (0.81, 0.13)], 23, 14, closed=False)
-    m.lathe(
-        [(0.021, 0.06), (0.089, 0.093), (0.121, 0.063), (0.18, 0.027), (0.74, 0.029)],
-        15,
-        8,
-    )
-    m.span(Y * 0.9, Y * 1.12, 0.047, 23)
     m = Block("quartz", 1, 85)
     for j in range(6):
         h = 1.0 if not j else U(0.32, 0.74)
@@ -705,28 +490,15 @@ def fittings():
         m.box(V(0, y, 0), 1.032, 0.036, 0.066, 26, 1.12)
         for i in range(6):
             m.box(V(-0.491 + 0.1964 * i, y + 0.006, 0.039), 0.022, 0.017, 0.026, 42)
-    m = Block("passkey", 1, 44)
-    for i in range(8):
-        a = TAU * i / 8
-        b = TAU * (i + 1) / 8
-        m.span(
-            V(0.325 * cos(a), 0.325 * sin(a), 0),
-            V(0.325 * cos(b), 0.325 * sin(b), 0),
-            0.089,
-            15,
-            1.32,
-            5,
-        )
-    m.span(-Y * 0.26, -Y * 1.11, 0.093, 15, 1.27, 6)
-    for j in range(2):
-        m.span(
-            -Y * (0.79 + 0.235 * j),
-            -Y * (0.79 + 0.235 * j) + X * 0.29,
-            0.095,
-            15,
-            1.28,
-            5,
-        )
+    m = Block("tools", 1, 44)
+    m.box(V(0, -0.15, -0.1), 0.91, 0.58, 0.16, 24)
+    for i in range(4):
+        a = V((i - 1.5) * 0.188, -0.33, 0.0)
+        end = a + V(0.081 * (i - 1), 0.89 + 0.088 * (i % 2), 0.0)
+        m.span(a, end, 0.038, 42, 1.2, 5)
+        m.span(end, end + X * 0.13 - Y * 0.083, 0.038, 15, 1.1, 5)
+    m.box(V(0, -0.03, 0.049), 0.92, 0.17, 0.067, 26)
+    m.box(V(0, 0.007, 0.123), 0.164, 0.116, 0.038, 15)
     m = Block("cog", 1, 66)
     m.lathe([(-0.08, 0.54), (0.04, 0.54)], 42, 12)
     for j in range(12):
@@ -737,18 +509,27 @@ def fittings():
 
 
 def create_library():
-    for i in range(2):
-        tree("oak" + str(i))
-        tree("pine" + str(i), True)
-        tree("ash" + str(i), False, True)
     hedges()
-    statue()
     small_carvings()
     fittings()
+    from quay import wares
+    wares()
+    import mesh, figures
+    figures.make(mesh.people)
+    import wayside
+    wayside.make()
+    import hinter
+    hinter.make()
     for key in list(models):
         if models[key].mode == 16:
             for far in (True, False):
                 distance_model(key, far)
+    from arboretum import grow
+    grow()
+    import shipyard
+    shipyard.make()
+    import doorstep
+    doorstep.make()
 
 
 def place(zone, key, x, h, z, size, angle=0, palette=0):
@@ -761,21 +542,14 @@ def replace(zone, key, x, h, z, size, flip):
     # Separate deterministic stream: adding a model doesn't reshuffle the map.
     a = x * 31.536 + z * 73.368 + h * 17.39
     turn = (a % 1) * TAU
-    var = str(int(a * 11) % 2)
     if key in ("oak", "teal", "gold", "copper", "fir", "spruce", "ash", "thorn"):
         i = ("oak", "teal", "gold", "copper", "fir", "spruce", "ash", "thorn").index(
             key
         )
-        place(
-            zone,
-            ("oak" if i < 4 else ("pine" if i < 6 else "ash")) + var,
-            x,
-            h,
-            z,
-            size * 0.1,
-            turn,
-            i,
-        )
+        from arboretum import stand
+        label, width, turn, colour, radius = stand(i,x,h,z,size)
+        place(zone,label,x,h,z,width,turn,colour)
+        return radius
     elif key in ("bracken", "rose", "briar", "cinder"):
         place(
             zone,
@@ -785,7 +559,7 @@ def replace(zone, key, x, h, z, size, flip):
             z,
             size * 0.095,
             turn,
-            {"bracken": 1, "rose": 8, "briar": 0, "cinder": 9}[key],
+            1 if z < 60 else (3 if x < 33 else 9),
         )
     elif key in ("rubble", "stones"):
         place(zone, "rock" + str(int(key == "rubble")), x, h, z, size, turn)
@@ -797,8 +571,10 @@ def replace(zone, key, x, h, z, size, flip):
         place(zone, "lantern", x, h, z, size, turn)
     elif key == "crystal":
         place(zone, "quartz", x, h, z, size, turn)
-    elif key == "bell":
-        place(zone, "chime", x, h, z, size)
+    elif key == "signal":
+        place(zone, key, x, h, z, size)
+    elif key in ('votive','fire0','wheat') or key.startswith(('grass','bloom')):
+        place(zone, key, x, h, z, size, turn)
     elif key == "angel":
         direction = 0
         if zone == 3:
@@ -811,12 +587,16 @@ def replace(zone, key, x, h, z, size, flip):
             direction = -1.36 if x > 23 else 1.36
         elif not zone and 3 < z < 32:
             direction = -0.54 if flip else 0.54
-        place(zone, "saint", x, h, z, size, direction)
+        mark = ("hart", "heron", "script")[int(abs(z)*.571+abs(x)*.02+zone)%3]
+        if zone==3 or (not zone and (abs(z-61)<.05 or (24<z<32 and abs(x-3)<3.1))):mark="saint"
+        if not zone and abs(z+79.4)<.1:mark="hart"
+        if zone==1:mark="script" if z> -20 else "heron"
+        if not zone and 3<z<15:mark="hart"
+        place(zone,mark,x,h,z,size,direction)
     elif key.startswith("grave"):
         place(zone, "stone" + key[-1], x, h, z, size, 0.32 * sin(turn))
     else:
-        return False
-    return True
+        raise KeyError("No solid for "+key)
 
 
 def write():
@@ -824,6 +604,7 @@ def write():
     data = bytearray(struct.pack("<I", len(models)))
     names = list(models)
     for name, m in models.items():
+        assert len(name.encode())<16 and m.faces, name
         data.extend(struct.pack("<16s3I", name.encode(), m.mode, m.reach, len(m.faces)))
         for k in range(3):
             a = np.array([face[k] for face in m.faces], dtype="<f")
@@ -834,6 +615,7 @@ def write():
         data.extend(struct.pack("<3I", zone, names.index(key), len(rows)))
         a = np.asarray(rows, dtype="<f")
         a[:, :3] = np.rint(a[:, :3] * 512) / 512
+        a[:, 3:] = np.rint(a[:, 3:] * 1024) / 1024
         data.extend(a.astype("<f").tobytes())
     target = root / "Ashbell/world/objects.dat"
     target.write_bytes(struct.pack("<I", len(data)) + zstandard.ZstdCompressor(level=19).compress(data))

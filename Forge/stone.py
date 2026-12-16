@@ -1,6 +1,10 @@
 """Architecture kit. Pointed voussoirs, crenellations and individual timber framing."""
 
-from mesh import *
+from math import cos, pi, sin
+from mesh import (
+    R, TAU, U, beam, block, brazier, clear, cyl, detail, face, glow, house_shadow, lamp,
+    light, obj, panel, pick, prism, q, threshold, top, wall, y,
+)
 
 
 def jamb(x, h, z, w, d, u, k=3, s=1):
@@ -22,7 +26,7 @@ def arch(
     rise = min(u * 0.61, r * 1.33)
     start = h + u - rise
     stone = min(0.57, 0.22 + w * 0.045)
-    n = 9
+    n = 14
 
     def local(t, v, q):
         return (x + t, v, z + q) if not side else (x + q, v, z + t)
@@ -43,7 +47,7 @@ def arch(
             if bind:
                 block(a, c, depth if side else 0.82, 0.82 if side else depth)
         for i in range(n):
-            if broken and i > (broken if sign > 0 else broken + 1):
+            if broken and i * 9 > n * (broken if sign > 0 else broken + 1):
                 continue
             f = i / n
             l = (i + 1) / n
@@ -110,26 +114,23 @@ def arch(
                 )
 
 
-def rose(x, h, z, r, id=18):
-    panel(x, h - r, z, r * 2, r * 2, id, reach=0)
-    for i in range(12):
-        t = i * TAU / 12
-        u = t + TAU / 12
-        q(
-            [
-                (x + sin(t) * r * 1.13, h + cos(t) * r * 1.13, z + 0.012),
-                (x + sin(u) * r * 1.13, h + cos(u) * r * 1.13, z + 0.012),
-                (x + sin(u) * r * 0.97, h + cos(u) * r * 0.97, z + 0.012),
-                (x + sin(t) * r * 0.97, h + cos(t) * r * 0.97, z + 0.012),
-            ],
-            14,
-            (0.48, 0.22),
-            0.88 if i % 2 else 1.1,
-        )
+def oriel(x, h, z, r, id=18):
+    # Slender lancets and bronze caps, not a round rose or a metal armature.
+    for j in range(-2, 3):
+        u = x + r * j * .375
+        top = h + r * (.719 - .24 * abs(j))
+        base = h - r * .921
+        panel(u, base, z, r * .37, top - base, 17 if j % 2 else 16, reach=0)
+        for side in [-1, 1]:
+            at = u + .184 * r * side
+            face(at, base, z, .047 * r, .126 * r, top - base, 14)
+            beam((at, top, z), (u, top + .269 * r, z), r * .071, 14)
+        face(u, top + .241 * r, z, .053 * r, .059 * r, .149 * r, 15)
+    face(x, h - r, z, 2.06*r, .21*r, .084*r, 3)
 
 
 def tower(x, h, z, r, H, k=3, spire=1, lit=16, s=1, pinnacles=False):
-    sides = 8 if r < 4 else 12
+    sides = 12 if r < 4 else 18
     prism(x, h - 2.8, z, r * 1.04, r, H + 2.8, k, sides, 2.86, s=s, cap=not spire)
     for b, l, t in [
         (0, r * 1.19, 0.81),
@@ -229,8 +230,8 @@ def stronghold():
     ]:
         tower(a, h, c, r, H, 3, m, pinnacles=True)
     battlement(x, h, -119, 42, 2.4, 13)
-    battlement(2, h, -93, 2.2, 40, 10)
-    battlement(44, h, -93, 2.2, 40, 11)
+    battlement(2, h, -96, 2.2, 46, 10)
+    battlement(44, h, -96, 2.2, 46, 11)
     for s in [-1, 1]:
         battlement(x + s * 14, h, -73, 14.4, 2.4, 9)
         tower(x + s * 6, h, -71, 3.26, 16, spire=0.98, pinnacles=True)
@@ -242,7 +243,7 @@ def stronghold():
         brazier(x + s * 3, -92, scale=1.67, rad=9)
         for a in [-79, -85, -91]:
             prism(x + s * 13, h, -0 + a, 1.4, 0.96, 1.76, 3, 7)
-            sprite("angel", x + s * 13, h + 1.7, a, 5.2)
+            detail("angel", x + s * 13, h + 1.7, a, 5.2)
             cyl(x + s * 13, a, 1.35)
     arch(x, h, -71.4, 5.62, 8.2, 2.2, 3, roof=11)
     face(x, h + 10.8, -71, 9, 2.3, 0.54, 3, 2.54, 1.39)
@@ -262,7 +263,7 @@ def stronghold():
         lamp(x + 3.16 * s, h + 3.7, -93.21, rad=7.2, sz=1.37)
     arch(x, h, -95.6, 5.66, 8.1, 2, 3, roof=9.1)
     threshold("crown", "Врата Затмения", 23, h, -95.72, 5.87, 8.64, 0, 1, 3)
-    rose(23, h + 16, -96.3, 3.43)
+    oriel(23, h + 16, -96.3, 3.43)
     panel(23, h + 9.05, -95.94, 2.43, 2.58, 20)
     clear(23, -88, 25, 32)
 
@@ -339,7 +340,7 @@ def manor():
         (2.4, 3),
     )
     arch(x, h, z + 8.39, 3.1, 5.4, 1.1, 3, roof=6.3)
-    rose(x, h + 10.9, z + 8.4, 2.37)
+    oriel(x, h + 10.9, z + 8.4, 2.37)
     threshold("manor", "Поместье Мирены", x, h, z + 8.51, 3.46, 5.66, 0, 1, 2)
     for s in (-1, 1):
         panel(x + s * 1.9, h + 6.62, z + 8.33, 2.6, 1.85, 37)
@@ -354,11 +355,11 @@ def manor():
             if j < 3:
                 panel(xx + 2 * side, h, -7, 4.1, 2.85, 36)
                 block(xx + 2 * side, -7, 4, 0.25)
-        sprite("angel", x + side * 4.26, h + 3.2, -7, 2.7, flip=side > 0)
+        detail("angel", x + side * 4.26, h + 3.2, -7, 2.7, flip=side > 0)
         lamp(x + side * 4.26, h + 2, -6.5, 4.72)
         for z0 in [-12, -32]:
             for j in (0, 1):
-                sprite("rose", x + side * (6 + 2 * j), h - 0.15, z0, 1.56)
+                detail("rose", x + side * (6 + 2 * j), h - 0.15, z0, 1.56)
 
 
 def monastery():
@@ -382,41 +383,39 @@ def monastery():
             if i % 2 == 1:
                 panel(x + 10.8 * s, h + 5, z + 3.2, 2.3, 3.88, 37, 1)
         face(x + 10.8 * s, h - 0.2, -79, 1.12, 31, 0.86, 2)
-        sprite("angel", x + 4.7 * s, h + 0.02, -91, 4.6, flip=s < 0)
+        detail("angel", x + 4.7 * s, h + 0.02, -91, 4.6, flip=s < 0)
         cyl(x + 4.7 * s, -91, 0.7)
         tower(x + 12.86 * s, h, -93, 2.74, 14 if s < 0 else 10, 2, 0)
         jamb(x + 7.5 * s, h, -64, 1.2, 1.2, 6.2, 2)
         cyl(x + 7.5 * s, -64, 0.73)
         brazier(x + 4 * s, -66, scale=0.82)
     arch(x, h, -93, 10, 13, 1.1, 2, roof=16)
-    rose(x, h + 9, -92.32, 3.8)
+    oriel(x, h + 9, -92.32, 3.8)
     face(x, h + 15.92, -93, 11.75, 1.2, 0.82, 2, 2.6, 1.1)
     for i in [-1, 0, 1]:
         a = x + i * 6.7
         b = -82 + 2.6 * abs(i)
         prism(a, h, b, 1.56, 1.1, 0.95, 2, 8)
         cyl(a, b, 1.27)
-        for s in (-1, 1):
-            jamb(a + s * 1.28, h, b, 0.34, 0.45, 4.24, 2)
-            beam((a - 1.6, h + 4.2, b), (a + 1.6, h + 4.2, b), 0.32, 26)
-        sprite("chain", a, h + 3.35, b, 0.9)
-        sprite("bell", a, h + 3.7 - (i + 2) * 0.42 - 1.16, b, 1.18 + 0.42 * (i + 2))
+        # Wind, ice and a guardian beast. The three
+        # emblems are readable from the approach, with no hanging props.
+        detail(["signal","crystal","angel"][i+1], a, h+.96, b, [1.82,2.62,3.39][i+1])
         top(a, b, 2.4, 1.8)
         glow(a, h + 2.21, b + 0.67, 1.3)
         light(a, h + 2.3, b + 1.6, 4.1)
         obj(
-            "chime",
-            "chime" + str(i + 2),
+            "glyph",
+            "glyph" + str(i + 2),
             a,
             b + 1.31,
-            ["Малый колокол", "Средний колокол", "Большой колокол"][i + 1],
+            ["Знак ветра", "Знак льда", "Знак зверя"][i + 1],
             tone=i + 2,
         )
     for i in range(20):
         a = x + U(-9, 9)
         b = U(-89, -68)
         if abs(a - x) > 3:
-            sprite(
+            detail(
                 pick(["rubble", "grass0", "briar", "stones"]),
                 a,
                 h - 0.06,
@@ -444,7 +443,7 @@ def necropolis():
             for a in range(3):
                 xx = x + t * (6.05 + 3 * a) + U(-0.38, 0.38)
                 zz = z + 10.2 + 2.47 * j + U(-0.4, 0.4)
-                sprite("grave" + str(R(0, 2)), xx, y(xx, zz) - 0.1, zz, U(1.02, 2.15))
+                detail("grave" + str(R(0, 2)), xx, y(xx, zz) - 0.1, zz, U(1.02, 2.15))
                 top(xx, zz, 0.84, 0.56)
         panel(x + t * 3.1, h + 2, z + 4.66, 2.12, 4.3, 37)
         face(x, h + 6.7, z, 11.6, 10.2, 0.38, 14)
@@ -465,7 +464,7 @@ def necropolis():
         3,
         (4, 2),
     )
-    rose(x, h + 7.72, z + 5.36, 1.21)
+    oriel(x, h + 7.72, z + 5.36, 1.21)
     arch(x, h, z + 5.4, 3.56, 4.8, 1.36, 3, roof=6.15)
     threshold("crypt", "Склеп девяти свечей", x, h, z + 5.23, 4, 5.23, 0, 1, 1)
     clear(x, z + 5, 9, 11)
@@ -478,4 +477,4 @@ def necropolis():
                 panel(a + t * 2, h - 0.2, 74, 3.9, 2.7, 36)
                 block(a + t * 2, 74, 4, 0.34)
         lamp(x + t * 3.4, h + 1.9, 74.55, 4)
-        sprite("angel", x + t * 3.4, h + 2.84, 74, 2.33, flip=t == 1)
+        detail("angel", x + t * 3.4, h + 2.84, 74, 2.33, flip=t == 1)

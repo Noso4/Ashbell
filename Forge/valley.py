@@ -1,24 +1,34 @@
 """Scattered hamlets, crossings, wild land and its inhabitants."""
 
-from stone import *
+from collections import Counter
+import math
+import numpy as np
+import random
+from math import cos, hypot, pi, sin
+from PIL import Image, ImageDraw
+from scipy.ndimage import distance_transform_edt
+from mesh import (
+    F, R, TAU, U, ZONES, beam, biome, block, brazier, bridges, clear, cyl, detail, face,
+    flame, floor, foe, glow, house_shadow, ip, lamp, lamppost, light, obj, panel, pick,
+    pin, prism, q, rect, res, river, roads, rotator, skip, top, y,
+)
+from stone import arch, jamb, manor, monastery, necropolis, stronghold, tower
 import rooms
 
 
 def tree(name, x, z, h, big=True):
     a = name not in ("ash", "thorn")
     t = "oak" if name == "oak" else name
-    sprite(
+    stem = detail(
         t,
         x,
         y(x, z) - 0.12,
         z,
         h,
-        reach=183 if h > 6 else 108,
         flip=R(0, 1) == 0,
-        kind=6,
     )
     if big:
-        cyl(x, z, max(0.2, h * (0.025 if name in ["fir", "spruce"] else 0.042)))
+        cyl(x, z, stem)
     top(x, z, h * 0.13, h * 0.09, 98)
     if a:
         # mottled projected canopy rather than round blobs
@@ -219,6 +229,8 @@ def mill(x, z):
         for i in range(6):
             beam(p(2.2 + i * 1.2, 0.16), p(2.2 + i * 1.2, -1.63), 0.09, 26, 1, 118)
         beam(p(2, -1.51), p(8.57, -1.51), 0.14, 26, 1, 127)
+    for r, a, b, k in [(.31,-1.121,.51,6),(.773,-.284,.326,24),(.866,.321,.53,23),(.591,.53,.711,15)]:
+        beam((x,h+10,z+4.12+a),(x,h+10,z+4.12+b),r,k,1.24,164)
     rotator()
     face(x, h + 9.53, z + 3.63, 0.94, 1.84, 0.94, 6)
     rooms.entry(13, x, z + 4.32, 0, 1, 1.91, 3.14, h)
@@ -240,7 +252,7 @@ def fence(*pts, stone=False, solid=True):
             else:
                 face(u, h - 0.22, v, 0.22, 0.21, 1.49 + U(-0.1, 0.1), 24, 1, 0.78, 82)
             if solid:
-                cyl(u, v, 0.15)
+                cyl(u, v, 0.15, 1.36 if stone else 1.26)
             if last:
                 A, B, C = last
                 if stone:
@@ -260,7 +272,7 @@ def fence(*pts, stone=False, solid=True):
                         beam((A, B + dh, C), (u, h + dh, v), 0.13, 6, 0.95, 70)
                 if solid:
                     for j in range(1, 5):
-                        cyl(A + (u - A) * j / 5, C + (v - C) * j / 5, 0.11)
+                        cyl(A + (u - A) * j / 5, C + (v - C) * j / 5, 0.11, 1.18 if stone else 1.035)
             last = u, h, v
 
 
@@ -278,14 +290,17 @@ def crossing(x, wood=False):
             c = z + 10 * e
             if not wood:
                 jamb(a, 0.7, c, 1, 1, 4, 2)
-                sprite("angel", a, 4.91, c, 2.46, flip=s == 1)
+                block(a, c, 1.15, 1.15, 4.74)
+                detail("angel", a, 4.91, c, 2.46, flip=s == 1)
             else:
                 face(a, -0.5, c, 0.47, 0.47, 5.27, 24)
+                block(a, c, 0.47, 0.47, 4.77)
             lamp(a - 0.37 * s, 4.24, c + 0.44 * e, 6, sz=0.76)
             top(a, c, 1, 1)
         if wood:
             for j in range(-3, 4):
                 face(x + s * r, -1, z + 3 * j, 0.32, 0.32, 5.33, 26)
+                block(x + s * r, z + 3 * j, 0.32, 0.32, 4.33)
             face(x + s * r, 4, z, 0.2, 21, 0.26, 5)
         else:
             arch(
@@ -302,7 +317,7 @@ def crossing(x, wood=False):
             )
             face(x + s * r, 3, z, 0.41, 21, 0.84, 2, 2.35)
             face(x + s * r, 3.82, z, 0.54, 21, 0.18, 14, 2.42)
-        block(x + s * r, z, 0.39, 21)
+        block(x + s * r, z, 0.20 if wood else 0.54, 21, 4.26 if wood else 4.0)
     clear(x, z, 4.06, 13)
 
 
@@ -325,7 +340,7 @@ def well(x, z):
             (2, 1),
         )
     beam((x - 2, h + 3.45, z), (x + 2, h + 3.45, z), 0.24, 6)
-    sprite("chain", x, h + 1, z, 2.44)
+    detail("chain", x, h + 1, z, 2.44)
     lamp(x, h + 1.51, z, 5.2)
     top(x, z, 2.7, 2.33)
 
@@ -335,12 +350,12 @@ def altar(id, x, z, name):
     prism(x, h - 0.42, z, 1.22, 1.24, 0.63, 2, 9)
     prism(x, h + 0.18, z, 1.1, 0.68, 0.53, 3, 9)
     prism(x, h + 0.68, z, 0.79, 0.88, 0.18, 14, 8)
-    sprite("angel", x, h + 0.73, z, 2.71)
+    detail("angel", x, h + 0.73, z, 2.71)
     cyl(x, z, 0.8)
     glow(x, h + 1.53, z + 0.48, 1.26, True)
     light(x, h + 1.42, z + 0.66, -5.81)
     for s in [-1, 1]:
-        sprite("votive", x + s * 0.87, h + 0.19, z + 0.34, 0.36)
+        detail("votive", x + s * 0.87, h + 0.19, z + 0.34, 0.36)
         glow(x + s * 0.83, h + 0.49, z + 0.37, 0.68)
     top(x, z, 2, 1.4)
     obj("altar", id, x, z + 0.91, name)
@@ -348,13 +363,7 @@ def altar(id, x, z, name):
 
 
 def barrel(x, z):
-    h = y(x, z)
-    prism(x, h - 0.1, z, 0.46, 0.59, 0.74, 24, 9, 1.51, cap=False)
-    prism(x, h + 0.64, z, 0.59, 0.47, 0.57, 24, 9, 1.51)
-    for v, r in [(0.07, 0.52), (0.58, 0.62), (1.05, 0.54)]:
-        prism(x, h + v, z, r, r, 0.088, 23, 9, 1, cap=False)
-    cyl(x, z, 0.51)
-    top(x, z, 0.77, 0.65)
+    rooms.barrel_prop(x, z, True, 1.19)
 
 
 def village():
@@ -453,14 +462,12 @@ def village():
         (-9.62, 63.46),
         (6.41, 55.1),
     ]:
-        sprite(
+        detail(
             pick(["briar", "rose", "rose"]),
             x,
             y(x, z) - 0.12,
             z,
             U(1.09, 1.73),
-            reach=76,
-            kind=6,
         )
     for t, a, c, h in [
         ("oak", 7.18, 83.18, 10.05),
@@ -498,64 +505,122 @@ def village():
         x = U(-74, -40)
         z = U(61, 74)
         if not roads.getpixel(ip(x, z)):
-            sprite("wheat", x, y(x, z) - 0.16, z, U(0.99, 1.54), reach=69, kind=6)
+            detail("wheat", x, y(x, z) - 0.16, z, U(0.99, 1.54))
+
+
+# Add exposed toes on the distant rim *after* planting. Adding them earlier
+# would change the exclusions and reroll every tree and rock on the map.
+rim = []
 
 
 def crag(x, z, r, h, k=11, cl=True, ofs=0):
-    # stratified skewed rock, different colours on the facets
-    n = R(5, 7)
-    twist = U(0.38, 0.91)
-    vx = U(-0.35, 0.35) * r
-    vz = U(-0.29, 0.29) * r
-    baseH = y(x, z) if ofs == 0 else ofs
-    ring = []
-    for t, s, u in [(-0.36, 1.17, 0), (0.64, 0.69, 0.06), (1.0, 0.41, 0.31)]:
-        rr = []
-        for j in range(n):
-            a = j * TAU / n + twist + u
-            w = r * s * U(0.83, 1.17)
-            rr.append(
-                (
-                    x + w * sin(a) + vx * t,
-                    baseH + h * (t + U(-0.16, 0.16)),
-                    z + w * cos(a) + vz * t,
-                )
-            )
-        if ring:
-            for j in range(n):
-                a = j * TAU / n + twist
-                d = j - 1
-                q(
-                    [rr[d], rr[j], ring[j], ring[d]],
-                    k,
-                    (r * 0.51, h * 0.21),
-                    0.75 - sin(a) * 0.27,
-                )
-        ring = rr
-    for j in range(n):
-        q(
-            [(x + vx, baseH + h, z + vz)] * 2 + [ring[j], ring[j - 1]],
-            k,
-            (r * 0.32, r * 0.32),
-            1.39,
-        )
+    # Six cross sections, a skirt behind the bank and two closed fans.
+    # The silhouette may bulge a little beyond the solid core, but never
+    # far enough for a crouching player to put their eye through the cliff.
+    terrace = k == 11.5
+    count = 14 if r > 2.5 else 11
+    gen = random.Random("%0.4f/%0.4f" % (x, z))
+    twist = gen.uniform(0.38, 0.91)
+    vx, vz = gen.uniform(-0.29, 0.29) * r, gen.uniform(-0.23, 0.23) * r
+    base = y(x, z) if ofs == 0 else ofs
+    ribs = [gen.uniform(0.81, 1.12) for _ in range(count)]
+    axis = [twist + j * TAU / count + gen.uniform(-0.072, 0.072) for j in range(count)]
+    profile = [
+        (-0.27, 0.87, 0.0), (-0.015, 1.08, 0.035), (0.38, 0.946, 0.106),
+        (0.69, 0.77, 0.064), (0.915, 0.531, 0.152), (1.0, 0.277, 0.194),
+    ]
+    solid = r * 0.91
+    shoulder = r * 0.72
+    lip = solid + 0.145 - shoulder
+    rings = []
+    for part, (t, width, cut) in enumerate(profile):
+        ring = []
+        for j, bearing in enumerate(axis):
+            a = bearing + cut
+            w = r * width * ribs[j] * gen.uniform(0.934, 1.074)
+            dx, dz = w * sin(a) + t * vx, w * cos(a) + t * vz
+            d = hypot(dx, dz)
+            if d > shoulder:
+                taper = (shoulder + lip * math.tanh((d - shoulder) / lip)) / d
+                dx *= taper
+                dz *= taper
+            px, pz = x + dx, z + dz
+            py = base + h * (t + gen.uniform(-0.073, 0.073))
+            if part == 0:
+                py = min(py, y(px, pz) - 0.43)
+            ring.append((px, py, pz))
+        rings.append(ring)
+
+    # Check the actual output triangles, not just the number of rings.
+    # A degenerate half-quad is how the compiler stores a single triangle.
+    edges = Counter()
+
+    def facet(quad, uv, shade):
+        a, b, c, d = quad
+        for u, v, w in ((a, b, c), (a, c, d)):
+            if u == v or v == w or w == u:
+                continue
+            for edge in ((u, v), (v, w), (w, u)):
+                edges[tuple(sorted(edge))] += 1
+        if terrace:
+            # Fraction of the rock ID: normalized height on THIS ledge.
+            # Moss grows on its shoulder irrespective of sea level.
+            paint = [(11.1 + 0.6 * max(0, min(1, (py - base) / h)), shade) for px, py, pz in quad]
+            q(quad, paint, uv)
+        else:
+            q(quad, k, uv, shade)
+
+    for belt, (a, b) in enumerate(zip(rings, rings[1:])):
+        for j in range(count):
+            th = axis[j] - pi / count
+            tone = 0.792 - 0.226 * sin(th) + 0.073 * cos(th * 3) + 0.072 * belt
+            side = [b[j - 1], b[j], a[j], a[j - 1]]
+            uv = [(((px - x) * cos(th) - (pz - z) * sin(th)) * 0.293,
+                   (base - py) * 0.273) for px, py, pz in side]
+            facet(side, uv, tone * gen.uniform(0.91, 1.09))
+    # Both halves of the fan share planar UVs, including at the hub.
+    for ring, hub, tone in [
+        (rings[0], (x, min(p[1] for p in rings[0]) - 0.31, z), 0.43),
+        (rings[-1][::-1], (x + vx, base + h * 1.037, z + vz), 1.26),
+    ]:
+        for j in range(count):
+            patch = [hub, hub, ring[j], ring[j - 1]]
+            uv = [((px - x) * 0.31, (pz - z) * 0.31) for px, py, pz in patch]
+            facet(patch, uv, tone)
+    assert len(edges) == 18 * count and set(edges.values()) == {2}, (x, z)
+    if terrace:
+        for i in (3, 4, 5):
+            for j in range(0, count, 2):
+                if gen.random() < 0.34:
+                    continue
+                a, b, c = rings[i][j - 1], rings[i][j], rings[i - 1][j]
+                px, py, pz = (0.6 * u + 0.19 * v + 0.21 * w for u, v, w in zip(a, b, c))
+                foliage = gen.uniform(0.79, 2.48)
+                detail(gen.choice(["bracken", "briar"]), px, py - foliage * 0.28, pz, foliage)
     if cl:
-        cyl(x, z, r * 0.91)
+        cyl(x, z, solid, h if h <= 1.14 else 99)
+    elif 202 < max(abs(x), abs(z)) < 202.31 + solid:
+        rim.append((x, z, solid))
     top(x, z, r * 1.41, r * 1.15, 123)
 
 
 def wild_land():
     # basalt walls, mountain rim and ruins
     for s in (-1, 1):
-        for j in range(32):
-            c = j * 8.6 - 136
-            for x, z in [(s * U(132, 143), c), (c, s * U(133, 144))]:
-                crag(x, z, U(7, 15), U(6, 19), cl=False)
+        for j in range(47):
+            c = j * 8.6 - 192
+            for x, z in [(s * U(207, 216), c), (c, s * U(207, 216))]:
+                if x > -172:
+                    crag(x, z, U(7, 15), U(8, 29), cl=False)
         for j in range(8):
             z = -29 - j * 3.5
             x = 16 + 18 * s + U(-2, 4)
             if -49 < z < -23:
-                crag(x, z, U(4.21, 7.82), U(8, 23))
+                # Low, broken green shelves on either side of the castle
+                # road. Keep the same foundations and random sequence.
+                width, height = U(4.21, 7.82), U(8, 23)
+                height = 2.3 + 0.186 * height + 0.46 * j
+                crag(x, z, width, height, 11.5)
     for i in range(11):
         x = -84 + U(-13, 17)
         z = U(-43, -36)
@@ -564,7 +629,7 @@ def wild_land():
     for s in [-1, 1]:
         crag(-68 + 4 * s, -49, 3.42, 7.66)
         brazier(-68 + 3 * s, -51.82, h=y(-68 + 3 * s, -51.82), scale=0.82)
-    arch(-68, 16, -49, 4.72, 5.9, 2.7, 30, roof=8.72)
+    arch(-68, 15.51, -49, 4.72, 5.9, 2.7, 30, roof=8.72)
     panel(-68, 15.62, -49.06, 5, 6.88, 23)
     light(-68, 18, -50.32, -8)
     glow(-68, 18.33, -50, 3.6, True)
@@ -609,7 +674,7 @@ def wild_land():
         h = y(a, b)
         if j < 3:
             for s in [-1, 1]:
-                sprite(
+                detail(
                     "grave" + str(R(0, 2)),
                     a - 0.71 * s,
                     h - 0.09,
@@ -620,7 +685,6 @@ def wild_land():
 
 
 def dock(x, z):
-    a = y(x, z)
     h = 0.93
     face(x, h - 0.2, z - 4, 3.37, 12, 0.26, 25, 1.74)
     bridges.append([x, z - 4, 1.69, 6.03, h + 0.06])
@@ -638,7 +702,7 @@ def furnish():
         ("dawn", "Златолесье", 0, 70, 22, "house"),
         ("mill", "Мельница", -66, 82, 17, "mill"),
         ("lake", "Синяя чаша", -81, 38, 23, "water"),
-        ("ruin", "Поющая обитель", -69, -77, 23, "bells"),
+        ("ruin", "Поющая обитель", -69, -77, 23, "wind"),
         ("crypt", "Склеп девяти свечей", 75, 60, 17, "skull"),
         ("home", "Дом Мирены", 88, -23, 19, "house"),
         ("king", "Иглы Затмения", 23, -82, 30, "castle"),
@@ -652,7 +716,7 @@ def furnish():
         ("start", -3.33, 61, "Липовая дорога"),
         ("east", 67.3, 77.46, "Порог склепа"),
         ("west", -59, 42.2, "Озёрный свет"),
-        ("ring", -62.3, -59, "Западная звонница"),
+        ("ring", -62.3, -59, "Западный неф"),
         ("thorns", 95, -4, "Багровая ограда"),
         ("keep", 17.5, -62.4, "Иглы Затмения"),
     ]:
@@ -662,7 +726,6 @@ def furnish():
         ("miller", "Савва, картограф", -63.75, 80.96, 1.81),
     ]:
         obj("npc", k, x, z, name, size=d)
-        cyl(x, z, 0.31)
         top(x, z, 0.51, 0.46)
         clear(x, z, 3.3, 3.1)
     light(-2.65, y(-1.8, 75) + 0.96, 75.92, 3.43)
@@ -672,7 +735,7 @@ def furnish():
             (43.82, 98.61),
             (-62.3, 90.84),
             (-83.48, 27.82),
-            (-115.3, 40.71),
+            (-113.38, 39.87),
             (-117.33, -21.4),
             (68.1, 48.32),
             (110.3, 64.18),
@@ -680,10 +743,10 @@ def furnish():
             (95.46, -33.51),
             (-87.32, -85.25),
             (9.3, -86.31),
-            (101, -96.81),
+            (98.261, -95.76),
         ]
     ):
-        a = obj(
+        obj(
             "chest",
             "chest" + str(i),
             x,
@@ -739,8 +802,8 @@ def furnish():
         ]
     ):
         id = "wild" + str(i)
-        sprite("bloom4", x, y(x, z) - 0.05, z, 0.77, reach=47)
-        obj("herb", id, x, z, "Звездоцвет", dy=0.54)
+        detail("bloom4", x, y(x, z) - 0.05, z, 0.77)
+        obj("herb", id, x, z, "Звездоцвет", dy=0.)
         glow(x, y(x, z) + 0.48, z, 1.16, True)
         clear(x, z, 0.96, 0.91)
     for k, x, z in [
@@ -796,9 +859,9 @@ def wilderness():
         return float(distance[j, i])
 
     trees = []
-    for _ in range(3980):
-        x = U(-130, 130)
-        z = U(-130, 130)
+    for _ in range(9600):
+        x = U(-202, 202)
+        z = U(-202, 202)
         h = y(x, z)
         if h < 0.57 or radius(x, z) < 1.67 or forbid(x, z):
             continue
@@ -822,7 +885,13 @@ def wilderness():
             and 32 < z < 48
         ):
             continue
-        if b > 0.5 and z < 0 and x < 60:
+        if -177 < x < -125 and 53 < z < 112:
+            continue
+        if z > 126 and x < 91:
+            t = pick(["oak", "gold", "gold", "teal", "oak", "copper"])
+        elif z < -126 and x < 45:
+            t = pick(["spruce", "teal", "fir", "fir", "spruce"])
+        elif b > 0.5 and z < 0 and x < 60:
             t = pick(["thorn", "ash", "spruce", "fir", "thorn"])
         elif x > 48:
             t = pick(["ash", "gold", "gold", "copper", "copper", "spruce", "thorn"])
@@ -839,9 +908,9 @@ def wilderness():
         tree(t, x, z, H)
         trees.append([x, z, H])
     print("trees", len(trees))
-    for i in range(430):
-        x = U(-128, 128)
-        z = U(-128, 128)
+    for i in range(693):
+        x = U(-196, 196)
+        z = U(-196, 196)
         if (
             radius(x, z) > 4.4
             and not forbid(x, z)
@@ -852,27 +921,30 @@ def wilderness():
             crag(x, z, r, U(0.68, 1.64) * r, cl=r > 0.64)
     # Tall grass, berry bushes, rocks, wildflowers. Extra mix along paths.
     n = 0
-    for i in range(27580):
-        x = U(-130, 130)
-        z = U(-130, 130)
-        if 18500 < i <= 23700:
+    for i in range(58900):
+        x = U(-202, 202)
+        z = U(-202, 202)
+        if 43700 < i <= 49000:
             x = U(-70, 63)
             z = U(37, 115)
-        if 23700 < i <= 25700:
+        if 49000 < i <= 51500:
             x = U(-11, 11)
             z = U(56, 102)
-        if i > 25700:
+        if 51500 < i <= 53700:
             x = U(-103, -36)
             z = U(20, 55)
         h = y(x, z)
         d = radius(x, z)
-        if h < 0.08 or d <= U(0.01, 0.56):
+        if (
+            h < 0.08
+            or d <= U(0.01, 0.56)
+            or (-175 < x < -134 and 51 < z < 111 and forbid(x, z))
+        ):
             continue
         bg = forbid(x, z)
         b = biome(x, z) + U(-0.083, 0.07)
         c = U(0, 1)
         size = U(0.28, 0.78)
-        r = 41
         if c < 0.136 and not bg and d > 1.42:
             t = (
                 pick(["briar", "rose", "bracken"])
@@ -880,12 +952,10 @@ def wilderness():
                 else pick(["briar", "cinder", "cinder"])
             )
             size = U(0.69, 1.77)
-            r = 63
             top(x, z, size * 0.77, size * 0.55, 153)
         elif c < 0.217:
             t = pick(["stones", "rubble"])
             size = U(0.16, 0.56)
-            r = 46
         elif c < 0.48 and b < 0.34:
             t = pick(["bloom0", "bloom1", "bloom2", "bloom2", "bloom3"])
             size = U(0.34, 0.72)
@@ -895,10 +965,35 @@ def wilderness():
             t = pick(["grass0", "grass1", "grass0", "grass1"])
         if d < 0.46:
             size *= 0.67
-        if i > 23700 and i < 25700 and d > 1.83 and c > 0.29:
+        if i > 49000 and i < 51500 and d > 1.83 and c > 0.29:
             continue
-        sprite(t, x, h - size * 0.173, z, size, reach=r, flip=R(0, 1) == 0, kind=6)
+        detail(t, x, h - size * 0.173, z, size, flip=R(0, 1) == 0)
         n += 1
+    # Scalloped drifts at the road verge and fern brakes below the canopy.
+    # A drift belongs to one species. Preserve every authored approach,
+    # avoiding the old habit of one specimen of each colour per square.
+    import carving
+    botany = random.Random(869112)
+    bank = botany.uniform
+    for j in range(3010):
+        x, z = bank(-202, 202), bank(-202, 202)
+        height = y(x, z)
+        if height < -.47 or radius(x, z) < .56 or forbid(x, z):
+            continue
+        label = botany.choice(['frond', 'frond', 'clary', 'lace', 'lace', 'roseherb'])
+        if height < .72:
+            label='bulrush'
+        for k in range(7 + j % 4):
+            u, v = x + bank(-2.21, 2.21), z + bank(-1.23, 1.23)
+            h = y(u, v)
+            if h < -.32 or radius(u, v) < .34 or forbid(u, v):
+                continue
+            if h < .061 and label != 'bulrush':
+                continue
+            if label=='bulrush' and h>.77:
+                continue
+            carving.place(0, label, u, h-.021, v, bank(.46,.941), bank(-3.14,3.14))
+            n += 1
     print("understorey", n)
 
 
@@ -911,4 +1006,9 @@ def build():
     wild_land()
     furnish()
     rooms.towers()
+    from reaches import outer_towns
+
+    outer_towns()
     wilderness()
+    for x, z, r in rim:
+        cyl(x, z, r)

@@ -1,6 +1,6 @@
 """Mix the game's music and effects underneath the captured tour."""
 
-import soundfile as sf, numpy as np, subprocess, sys, os, random
+import soundfile as sf, numpy as np, subprocess, sys, random
 from pathlib import Path
 import imageio_ffmpeg as ff
 from scipy.signal import resample_poly
@@ -35,8 +35,8 @@ cue("vault", shot[3] - 0.37, 0.72, 3.7, 90, 2.1, 0.71)
 cue("embers", shot[4], 0.24, 0, shot[7], 1.7, 0.76)
 cue("pulse", shot[6] - 0.98, 0.47, 0.0, 98, 1.2, 0.67)
 cue("touch", 1.33, 0.22)
-cue("bell2", shot[2] - 0.33, 0.36, 0, 18, 0.035, 0.13, 0.89)
-cue("bell3", shot[3], 0.57, 0, 18, 0.03, 0.27, 0.93)
+cue("wind2", shot[2] - 0.33, 0.36, 0, 18, 0.035, 0.13, 0.89)
+cue("wind3", shot[3], 0.57, 0, 18, 0.03, 0.27, 0.93)
 for i, w in enumerate([0.405, 0.716, 0.88, 0.63, 0.46, 0.45, 0.95, 0.62, 0.86]):
     for at in np.arange(shot[i] + w * 0.76, shot[i + 1], w):
         cue("step", at, 0.18, pitch=random.uniform(0.87, 1.12))
@@ -49,7 +49,7 @@ for tick in [10, 23, 49, 66]:
 cue("ward", shot[6] + 32 / 24.0, 0.36, pitch=0.76)
 cue("fury", shot[6] + 1.91, 0.26)
 cue("wave", shot[6] + 3.14, 0.53)
-cue("bell3", shot[7] + 0.67, 0.61, pitch=0.75)
+cue("wind3", shot[7] + 0.67, 0.61, pitch=0.75)
 cue("charge", shot[8] + 0.91, 0.38)
 cue("fury", shot[8] + 1.92, 0.61, pitch=0.8)
 cue("ward", shot[8] + 2.36, 0.41, pitch=0.85)
@@ -98,7 +98,7 @@ subprocess.run(
         "-movflags",
         "+faststart",
         "-metadata",
-        "title=Пепельный звон | Кадры из игры",
+        "title=Пепельный ветер | Кадры из игры",
         str(base / "Ashbell.mp4"),
     ],
     check=True,

@@ -1,4 +1,4 @@
-"""Veyra • score for chamber ensemble and bells, ambience, and foley.
+"""Veyra • score for chamber ensemble and reeds, ambience, and foley.
 
 The three musical stems start and loop in phase (same metre and ground bass).
 Pitches use MIDI numbering. The twelve cut VSCO CE recordings in ensemble/ are CC0;
@@ -63,7 +63,7 @@ def echo(x, sec=1.34, wet=0.55, circle=False):
 
 def print_take(name, x, db=-16, peak=0.52, cut=3540, loop=False):
     # One-shot levels are set by the loudest short block, not by a single peak.
-    # This keeps a sustained bell from drowning out a footstep with the same peak.
+    # This keeps a sustained note from drowning out a footstep with the same peak.
     a = np.atleast_2d(np.array(x))
     if loop:
         p = int(0.4 * S)
@@ -142,27 +142,16 @@ def voice(part, n, dur):
     return x / max(0.019, rms(x))
 
 
-def bronze(midi, dur=4.82):
-    # Felt striker, slightly drifting octave, and a lower lip tone.
+def reed(midi, dur=4.82):
+    # Air through a wooden pipe, answered by bowed strings. Attack, breath
+    # and the follow-through are independent of the old percussive decay.
     t = clock(dur)
-    f = 440.0 * 2 ** ((midi - 69.0) / 12.0)
-    body = np.zeros_like(t)
-    for k, a, decay in [
-        (0.5, 0.23, 1.71),
-        (0.998, 0.41, 1.61),
-        (1.003, 0.3, 1.02),
-        (1.499, 0.17, 0.84),
-        (2.015, 0.11, 0.73),
-        (2.39, 0.041, 0.59),
-        (3.02, 0.03, 0.29),
-        (4.1, 0.013, 0.19),
-    ]:
-        body += a * wave(f * k * t + U(0.0, 1.0)) * np.exp(-t / decay)
-    body += 0.12 * air(t, 130, 913) * np.exp(-13.0 * t)
-    return body * shape(t, 0.038, 0.76)
+    air_low = air(t,90,510)*shape(t,min(dur*.28,.16),min(.62,dur*.54))
+    sustained = voice("clar",midi,dur)*.151+voice("cello",midi-12,dur)*.092
+    return (.088*air_low+sustained)*(1.+.061*wave(t*4.17))
 
 
-# D minor • the wandering melody stays independent of the puzzle's three chimes.
+# D minor. The wandering melody is independent of the wind trail.
 HARMONY = [
     (38, 45, 53, 62),
     (34, 41, 50, 57),
@@ -250,7 +239,7 @@ def partiture(label, count):
                     -0.31 + 0.08 * j,
                 )
             if i in [0, 8]:
-                insert(bronze(50, 5.48), bar + 0.041, 0.248, 0.3)
+                insert(reed(50, 5.48), bar + 0.041, 0.248, 0.3)
         elif label == "vault":
             insert(voice("cello", r, 6.03), bar - 0.66, 0.20, -0.22)
             insert(voice("cello", f, 5.72), bar - 0.52, 0.13, 0.25)
@@ -259,7 +248,7 @@ def partiture(label, count):
             if i % 4 in (0, 2, 3):
                 insert(voice("clar", h - 12, 4.16), bar + 0.7, 0.043, -0.35)
             if i in (0, 5, 8, 12):
-                insert(bronze(r + 12, 5.53), bar + 0.42, 0.413, 0.26)
+                insert(reed(r + 12, 5.53), bar + 0.42, 0.413, 0.26)
             if i % 3 != 1:
                 insert(voice("harp", m + 12, 3.21), bar + 1.621, 0.155, -0.26)
                 insert(voice("harp", f + 12, 2.9), bar + 2.88, 0.16, -0.13)
@@ -436,12 +425,14 @@ def effects():
         + 0.16 * voice("bass", 49, 1.29)
     )
     print_take("break", echo(x, 1.42, 0.42), -17.24, 0.47, 2092)
-    x = bronze(57, 1.29) + 0.49 * voice("harp", 62, 1.29)
+    x = reed(57, 1.29) + 0.49 * voice("harp", 62, 1.29)
     print_take("ward", echo(x, 1.39, 0.59), -17.5, 0.414, 2510)
     print_take("hint", voice("harp", 62, 0.42), -16.1, 0.44, 2120)
     for i, tone in enumerate([65, 57, 50]):
-        x = bronze(tone, 5.48)
-        print_take("bell" + str(i + 1), echo(x, 2.83, 0.63), -17.9, 0.469, 3020)
+        t=clock(2.27)
+        x=voice(["flute","clar","viola"][i],tone,2.27)*.48
+        x+=.27*voice("cello",tone-12,2.27)+.23*air(t,137,928)*shape(t,.29,1.13)
+        print_take("wind" + str(i + 1), echo(x, 1.67, .43), -18.7, .413, 2820)
     for k, notes, spacing in [
         ("awakening", [50, 57, 62, 65, 69], 0.191),
         ("touch", [50, 57], 0.113),
@@ -467,11 +458,41 @@ def effects():
             )
             v = voice(part, n, d)
             if k in ("wave", "travel", "awakening"):
-                v += bronze(n, d) * 0.872
+                v += reed(n, d) * 0.872
             x[i:] += v * (0.96 - j * 0.104)
         print_take(
             k, echo(x, 2.21, 0.56), -15.5 if k == "wave" else -17.28, 0.477, 3050
         )
+
+
+def splash():
+    # Broken spray above a low, sliding entry. Isolated random stream so
+    # rendering this foley clip alone and reprinting the score agree.
+    g=np.random.default_rng(912)
+    t=clock(.775)
+    wash=band(g.standard_normal(len(t)),194,1226)*shape(t,.076,.37)*np.exp(-4.81*t)
+    wash+=.43*band(g.standard_normal(len(t)),1910,5311)*np.exp(-6.33*t)
+    for _ in range(52):
+        u=np.maximum(0,t-g.uniform(.013,.423))
+        wash+=wave(g.uniform(327,2037)*u+2701*u*u)*np.exp(-u*107)*.149
+    print_take("splash",wash,-19.,.47,5080)
+
+
+def downpour():
+    # A separate 16-second stereo sound bed. Close drops, leaf scatter and
+    # the broad caul of the squall, with no percussion in the score itself.
+    t = clock(16)
+    broad = air(t, 84, 301) * (.154 + .064 * wave(t * .125))
+    channels = []
+    for i in range(2):
+        x = broad + .141 * air(t, 1330, 5332) + .129 * air(t, 458, 1110)
+        x *= .793 + .14 * wave(t * .1875 + .18 * i) + .103 * wave(t * .4375)
+        u = clock(.071)
+        for _ in range(477):
+            j = int(U(.0, 15.925) * S)
+            x[j:j + len(u)] += (.24 * air(u, 881, 4224) + .28 * wave(U(637, 1631) * u + 4421 * u ** 2)) * shape(u, .0031, .044) * np.exp(-u * U(38, 92))
+        channels.append(x)
+    print_take("shower", np.vstack(channels), -22.8, .482, 5731, True)
 
 
 if __name__ == "__main__":
@@ -479,4 +500,6 @@ if __name__ == "__main__":
         partiture(name, count)
     field()
     effects()
+    splash()
+    downpour()
     print("Vorbis takes:", sum(p.stat().st_size for p in dest.glob("*.ogg")), "bytes")

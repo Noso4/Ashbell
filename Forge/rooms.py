@@ -3,7 +3,11 @@ All threshold and stair anchors are compiled into map.json. A new dwelling is an
 playable location, not a stock dialogue or a view painted on the other side of a portal.
 """
 
-from mesh import *
+import numpy as np
+from mesh import (
+    ZONES, beam, block, brazier, clear, cyl, detail, face, flame, glow, lamp, light,
+    obj, panel, prism, q, rect, room, setzone, threshold, top, wall, y,
+)
 import mesh
 
 # entry id, name, purpose, breadth/length, upper floor
@@ -25,10 +29,16 @@ HOUSES = [
     ("clock", "Часовая башня", "ВРЕМЯ ПЕПЛА", 4.22, 5.2, True),
     ("beacon", "Пепельный маяк", "УГОЛЬНОЕ СЕРДЦЕ", 4.93, 5.2, True),
     ("lookout", "Старый дозор", "ОБРУШЕННАЯ АРКА", 4.13, 4.9, False),
-    ("cantor", "Певческая башня", "ЗАПАДНАЯ ЗВОННИЦА", 4.54, 4.94, True),
-    ("carillon", "Медная башня", "ВОСТОЧНАЯ ЗВОННИЦА", 4.37, 4.96, False),
+    ("cantor", "Певческая башня", "ЗАПАДНЫЙ НЕФ", 4.54, 4.94, True),
+    ("carillon", "Медная башня", "ВОСТОЧНЫЙ НЕФ", 4.37, 4.96, False),
     ("sentry", "Ночная стража", "ЗАПАДНАЯ БАШНЯ ВОРОТ", 4.94, 5.23, True),
     ("salt", "Соляной склад", "ВОСТОЧНАЯ БАШНЯ ВОРОТ", 4.36, 5.1, False),
+    ("pilot", "Лоцманская", "ДВЕ КАРТЫ", 5.08, 5.48, True),
+    ("tea", "Чайная «Крапивник»", "КИПЯТОК И МЯТА", 5.41, 5.26, False),
+    ("sail", "Дом красных парусов", "ДВОР ВЕРФИ", 4.97, 5.31, True),
+    ("crystal", "Стекольная", "ТЫСЯЧА ОТРАЖЕНИЙ", 4.76, 5.54, True),
+    ("pell", "Киноварня", "ПЕЧЬ ЛИТЕЙНОЙ", 4.79, 5.33, False),
+    ("saffron", "Садовый дом", "ЗАПАХ ШАФРАНА", 4.83, 5.34, True),
 ]
 
 # A detail for the player who stops to look; not all of the valley's history is in the quest log.
@@ -55,7 +65,7 @@ DETAIL = [
     ),
     (
         "Кувшин без дна",
-        "В горлышке гуляет ветер. Если приложить ухо, слышно, как на севере гудят три колокола. Странно: первым всегда отзывается самый большой.",
+        "В горлышке гуляет ветер. На внутренней стенке три насечки. Первая похожа на след копыта.",
     ),
     (
         "Каравай",
@@ -91,7 +101,7 @@ DETAIL = [
     ),
     (
         "Медный механизм",
-        "Стрелки ползут в обратную сторону. Здесь часы отсчитывают не минуты, а удары, которых не сделал королевский колокол.",
+        "Стрелки ползут в обратную сторону. Здесь часы отсчитывают не минуты, а утра, которые у нас отнял король.",
     ),
     (
         "Чаша углей",
@@ -103,11 +113,11 @@ DETAIL = [
     ),
     (
         "Книга распевов",
-        "Последние ноты соскоблены. Ногтем кто-то вывел на коже: большой, маленький, средний.",
+        "Последние ноты соскоблены. Ногтем кто-то вывел на коже: Зверь, Ветер, Лёд.",
     ),
     (
         "Немая бронза",
-        "Внутри колокола нет языка. Кто-то унёс его вместе с последней свечой в восточный склеп.",
+        "Кто-то унёс голос камня вместе с последней свечой в восточный склеп.",
     ),
     (
         "Пустой шлем",
@@ -120,6 +130,36 @@ DETAIL = [
 ]
 
 
+DETAIL.extend(
+    [
+        (
+            "Чёрные чернила",
+            "Графа «Пропавшие». Все фамилии переписаны теми же почерками в долгах Палаты мер. За домом есть погрузочные мостки. Стража не видит, кто приходит сверху.",
+        ),
+        (
+            "Стеклянная чашка",
+            "На дне нацарапана луна. Если навести на неё свет, на стене белеют три звезды. Звездочёт ждёт груз в северной Палате.",
+        ),
+        (
+            "Смоляная нитка",
+            "Красная бечева держит засовы дровяного крыла Палаты. Масло и обыкновенный фонарь — дурное соседство для такой нити.",
+        ),
+        (
+            "Пузырьки",
+            "Стекольщик оставил в трёх янтарных каплях три разных мгновения одного лета. Мастера звали его братом Ивы.",
+        ),
+        (
+            "Чёрный тигель",
+            "Подержи камертон у огня. Бронза запоёт и на треснувшей форме проступит чертёж королевского окна.",
+        ),
+        (
+            "Спящий сад",
+            "Гнездо на подоконнике совсем пустое. Но слышно, как кто-то считает птенцов: один, два, три. На слове «три» крокусы за окном раскрываются.",
+        ),
+    ]
+)
+
+
 def entry(i, x, z, nx, nz, width=1.69, height=2.66, at=None):
     key, name, _, _, _, _ = HOUSES[i]
     if at is None:
@@ -129,16 +169,6 @@ def entry(i, x, z, nx, nz, width=1.69, height=2.66, at=None):
         extra["blocked"] = "debris_" + key
     if i in [5, 11, 16]:
         extra["jammed"] = True
-    if i == 14:
-        extra.update(
-            required="time_key",
-            hint="Медный ключ висит на стойке трактира «Сойка». Это первый дом слева, если идти с юга.",
-        )
-    if i == 12:
-        extra.update(
-            required="water_key",
-            hint="Ключ от лодочного сарая остался у Саввы на мельнице. Посмотрите на столе рядом с жерновами.",
-        )
     threshold(key, name, x, at, z, width, height, nx, nz, i + 5, **extra)
     # A timber reveal and a stone threshold in front of the actual door leaves.
     axis = bool(nx)
@@ -375,13 +405,13 @@ def stairs(a, b):
         face(xx, high - 0.05, end, 0.081, 0.082, 1.0, 26, 1.72)
     block((a + u) * 0.5, end, a - u, 0.17)
     face(0, high - 0.19, end, 2 * a, 0.219, 0.196, 6, 1.32)
-    for q in range(4):
-        c = u + 0.95 + (a - u - 1.94) * q / 3.0
+    for pane in range(4):
+        c = u + 0.95 + (a - u - 1.94) * pane / 3.0
         face(c, 0, end + 0.106, 0.24, 0.29, high, 26, 1.71)
-        panel(c, 0.58, end + 0.262, 0.62, 1.35, 20 if q % 2 else 21)
+        panel(c, 0.58, end + 0.262, 0.62, 1.35, 20 if pane % 2 else 21)
     resting_bed(a - 1.37, -b + 1.68, high, 28)
     table(-0.65, -b + 0.724, 1.92, 0.83, high)
-    sprite("votive", -1.21, high + 0.92, -b + 0.77, 0.44)
+    detail("votive", -1.21, high + 0.92, -b + 0.77, 0.44)
     glow(-1.21, high + 1.24, -b + 0.77, 1.1)
     light(-1.0, high + 1.51, -b + 1.17, 5.3)
 
@@ -438,7 +468,6 @@ def make_room(i):
     if loft:
         stairs(a, b)
     wall_z = -1.09 if loft else -b
-    center = (wall_z + b) / 2 - 0.14
     # Every stair has a clear landing. Keep a legible strip from the door to the main prop.
     if i not in [5, 6, 8, 12, 13, 16, 20]:
         q(
@@ -480,12 +509,12 @@ def make_room(i):
                 21 if i < 18 else 20,
             )
     if i in [16, 18]:
-        sprite("angel", 0, 0.12, -b + 0.73, 3.81)
+        detail("angel", 0, 0.12, -b + 0.73, 3.81)
         cyl(0, -b + 0.73, 0.69)
         light(0.2, 2, -b + 1.64, -5.0)
     if i == 18:
-        sprite("chain", 0, 4.18, -2.0, 1.91)
-        sprite("bell", 0, 2.1, -2.0, 2.27)
+        detail("chain", 0, 4.18, -2.0, 1.91)
+        detail("signal", 0, 2.1, -2.0, 2.27)
     if i in [3, 8, 9]:
         for j in range(4):
             panel(
@@ -505,7 +534,7 @@ def make_room(i):
             u = a - 1.06
             z = 2.13 + j * 0.541
             prism(u, 0, z, 0.201, 0.27, 0.461, 42, 7, 1.4)
-            sprite("rose" if j % 2 else "briar", u, 0.404, z, 0.734)
+            detail("rose" if j % 2 else "briar", u, 0.404, z, 0.734)
             cyl(u, z, 0.25)
         for j in range(5):
             panel(-a + 0.245, 1.15 + j * 0.27, 2.5 - j * 0.9, 1.83, 1.17, 45, 1)
@@ -520,7 +549,7 @@ def make_room(i):
         prism(x, 0, z, 1.09, 0.938, 0.71, 30, 12, 1.68)
         cyl(x, z, 1.033)
         if i == 15:
-            sprite("crystal", x, 0.66, z, 2.55)
+            detail("crystal", x, 0.66, z, 2.55)
             glow(x, 2.0, z, 4.0, True)
             light(x, 1.81, z, -6.36)
         else:
@@ -549,7 +578,7 @@ def make_room(i):
     for j in range(2 if i not in [1, 5, 6] else 5):
         x = tx - tw * 0.407 + j * 0.277
         if i in [1, 11]:
-            sprite("votive", x, 0.94, tz - 0.11, 0.44 + 0.028 * j)
+            detail("votive", x, 0.94, tz - 0.11, 0.44 + 0.028 * j)
             glow(x, 1.33, tz, 1.27)
         elif i in [6, 20]:
             prism(x, 0.92, tz - 0.22, 0.138, 0.115, 0.11, 47, 7, 0.41)
@@ -562,7 +591,7 @@ def make_room(i):
             for j in range(4):
                 x = s * 2.5 - 0.74 + j * 0.45
                 if i == 1:
-                    sprite("votive", x, 1.58, wall_z + 0.32, 0.41)
+                    detail("votive", x, 1.58, wall_z + 0.32, 0.41)
                     glow(x, 1.91, wall_z + 0.4, 1.09)
                 else:
                     bottle(
@@ -573,7 +602,7 @@ def make_room(i):
                         0.56 + 0.17 * (j % 2),
                     )
     lamp(tx - 0.37, 2.47, tz, 5.66, 0.82)
-    sprite("chain", tx - 0.37, 2.87, tz, max(1.33, roof - 2.77))
+    detail("chain", tx - 0.37, 2.87, tz, max(1.33, roof - 2.77))
     panel(
         0, 2.92 if not loft else 3.64, -b + 0.113, 1.98, 1.26, 51 if not stone else 19
     )
@@ -592,11 +621,11 @@ def make_room(i):
         px = tx + tw * 0.412
         pz = tz + 0.33
         obj(
-            "key",
-            "time_key" if i == 0 else "water_key",
+            "tool",
+            "kit_inn" if i == 0 else "kit_mill",
             px,
             pz,
-            "Ключ от часовой башни" if i == 0 else "Ключ от лодочного сарая",
+            "Набор отмычек",
             dy=1.162,
         )
         light(px, 1.28, pz, 2.28)
@@ -618,12 +647,14 @@ def make_room(i):
         )
 
 
-def barrel_prop(x, z, wood):
-    prism(x, -0.02, z, 0.377, 0.491, 0.654, 24 if wood else 42, 8, 1.47)
-    prism(x, 0.64, z, 0.491, 0.377, 0.56, 24 if wood else 42, 8, 1.42)
-    for h, r in [(0.13, 0.424), (0.59, 0.51), (1.05, 0.431)]:
-        prism(x, h, z, r, r, 0.076, 23, 8, 1, cap=False)
-    cyl(x, z, 0.425)
+def barrel_prop(x, z, wood, width=1.0):
+    # Stable even when another room or quay is furnished first. No static
+    # cylinders, painted contact shadows or loose staves survive smashing.
+    key = f"cooper/{mesh.zone}/{round(x * 100)}/{round(z * 100)}"
+    obj(
+        "crate", key, x, z, "Разбить бочку", width=width, stack=False,
+        model="cask" if wood else "vat",
+    )
 
 
 def build_interiors():

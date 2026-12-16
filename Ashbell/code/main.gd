@@ -12,26 +12,41 @@ var INDOOR_SPAWN=[Vector2.ZERO,Vector2(0.,21.21),Vector2(0.,12.9),Vector2(0.,22.
 var ENTRIES=["","crypt","manor","crown","grotto"]
 var ROOM_NAMES=["Вейра","Склеп девяти свечей","Поместье Мирены","Тронный собор","Лазурный провал"]
 var DESCRIPTORS=["ДОЛИНА","ЗАЛ КАМЕННОГО ЯЗЫКА","СЕВЕРНАЯ ГАЛЕРЕЯ","ИГЛЫ ЗАТМЕНИЯ","ЗА СИНЕЙ ЧАШЕЙ"]
-const TIPS=["W A S D   идти      ·      Мышь   осмотреться      ·      Shift   бежать", "E   взаимодействовать      ·      M   карта      ·      J   дневник", "ЛКМ   посох      ·      ПКМ   оберег      ·      F   фонарь      ·      Esc / P   меню"]
+const TIPS=["W A S D   идти      ·      Мышь   осмотреться      ·      Shift   бежать", "E   действие    ·    I   сумка и навыки    ·    M   карта    ·    J   дневник", "B   красться     ·     G   взять    ·    T   бросить    ·    Пробел   прыжок    ·    F   свет"]
 var land:=LAND.new()
 var sound:=SOUND.new()
+var book:=preload("res://code/worlds.gd").new()
+var sail:=preload('res://code/voyage.gd').new()
+var atlas:=preload("res://code/atlas.gd").new()
 var story:=TALES.new()
 var houses:=preload("res://code/dwellings.gd").new()
 var combat:=BATTLE.new()
+var life:=preload("res://code/life.gd").new()
+var watch:=preload("res://code/vigil.gd").new()
+var pact:=preload("res://code/pact.gd").new()
+var echoes:=preload("res://code/echoes.gd").new()
+var names:=preload("res://code/names.gd").new()
+var bag:=preload("res://code/satchel.gd").new()
+var low:=false
+var crouch:=0.
+var feet:=0.
+var air_speed:=0.
+var landed:=true
 var ui:=INTERFACE.new()
 var pad:=preload("res://code/touch.gd").new()
 var screen:=SubViewport.new()
 var plate:=SubViewport.new()
 var folio:=ShaderMaterial.new()
-var optic:=Vector4.ZERO
-var lens_setting:=-1.
-var slant:=Vector2(1.,0.)
+var atelier=preload("res://code/atelier.gd").new()
+var lab=preload("res://code/laboratory.gd").new()
+var scout=preload("res://code/scout.gd").new()
 var testing:=false
 var initialized:=false
 var started:=false
 var save_exists:=false
 var leaving:=false
-var coarse:=false
+var coarse:=true
+var swift:=false
 var menu_history:="title"
 var mode:="title"
 var tip_timer:=0.
@@ -79,39 +94,41 @@ var lamp:=false
 var lamp_fade:=0.
 var photo:=false
 var sensitivity:=.0026
-var field_of_view:=53.
-var head_motion:=.46
+var field_of_view:=58.
+var head_motion:=.28
 var gentle:=false
 var journal_tab:=0
 var note_page:=0
 var mouse_delta:=Vector2.ZERO
+var capture_frames:=0
 var web_drag:=false
 var pointer_free:=false
-var jitter:=Vector3.ZERO
 
 func _ready():
+    if DisplayServer.get_name()!="headless":DisplayServer.window_set_title("Ashbell · Пепельный ветер")
     Engine.max_fps=90
     pad.prepare(self)
-    coarse=OS.has_feature("android")
+    lab.g=self;scout.g=self
+    book.prepare(self);atlas.prepare(self)
     pointer_free=pad.enabled or OS.get_cmdline_user_args().has("--drag-look")
-    # Supersampled geometry → cylindrical pixel plate → nearest-neighbour display and HUD.
-    plate.size=Vector2i(576,324)
+    # Fixed perspective → two-by-two samples per ink cell → integer-scaled display.
+    plate.size=Vector2i(384,216)
     plate.gui_disable_input=true
     plate.disable_3d=true
     plate.render_target_update_mode=SubViewport.UPDATE_ALWAYS
     add_child(plate)
-    screen.size=Vector2i(864,486)
+    screen.size=plate.size*2
     screen.own_world_3d=true
+    screen.audio_listener_enable_3d=true
     screen.gui_disable_input=true
     screen.render_target_update_mode=SubViewport.UPDATE_ALWAYS
     plate.add_child(screen)
     var canvas:=TextureRect.new()
     canvas.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
     canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    canvas.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+    canvas.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
     canvas.texture=screen.get_texture()
     folio.shader=preload("res://shaders/folio.gdshader")
-    folio.set_shader_parameter("palette",preload("res://art/inks.png"))
     canvas.material=folio
     plate.add_child(canvas)
     var display:=TextureRect.new()
@@ -127,10 +144,18 @@ func _ready():
     _render_size()
     land.create_world()
     land.add_details()
+    sound.listen(land)
     story.prepare(self)
     houses.prepare(self)
     _place_entities()
     combat.prepare(self)
+    pact.prepare(self)
+    watch.prepare(self)
+    names.prepare(self)
+    life.prepare(self)
+    bag.prepare(self)
+    echoes.prepare(self)
+    sail.prepare(self)
     add_child(ui)
     ui.prepare(self)
     save_exists=not testing and FileAccess.file_exists(SAVE)
@@ -145,10 +170,11 @@ func _title_view():
     if land.zone!=0:land.set_zone(0)
     var front:=Vector2(-.54,101.39)
     land.camera.position=Vector3(front.x,land.ground(front)+1.6,front.y)
-    _bearing(.234+.024*sin(clock*.141),.061+.006*sin(clock*.19),55.)
+    _bearing(.234+.024*sin(clock*.141),.061+.006*sin(clock*.19),field_of_view)
     land.time_of_day=10.58
 
 func _focus_out():
+    if initialized:lab.pointer=lab.NO_POINTER
     if initialized and not testing and mode=="play":menu("pause")
 
 func _notification(what):
@@ -158,12 +184,14 @@ func _notification(what):
         if mode=="title":_close()
         else:back()
     elif what==NOTIFICATION_APPLICATION_PAUSED:
+        if mode=="debug":store_settings()
         if started and combat.danger<=0. and hp>0.:save_game()
         if mode=="play":menu("pause")
 
 func _close():
     if leaving:return
     leaving=true
+    if mode=="debug":store_settings()
     if started and combat.danger<=0. and hp>0.:save_game()
     set_process(false)
     set_process_input(false)
@@ -174,37 +202,19 @@ func _close():
 
 func _render_size():
     plate.size=Vector2i(384,216) if coarse else Vector2i(576,324)
-    screen.size=Vector2i(576,324) if coarse else Vector2i(864,486)
-    if initialized and mode!="play" and started:
-        screen.render_target_update_mode=SubViewport.UPDATE_ONCE
-        plate.render_target_update_mode=SubViewport.UPDATE_ONCE
+    screen.size=plate.size if swift else plate.size*2
+    folio.set_shader_parameter("cell",Vector2.ONE/Vector2(plate.size))
+    land.set_budget(swift)
+    atelier.bind(self)
 
 func _bearing(turn:float,tilt:float,degrees:float):
-    # Angular pitch is in ink pixels. Do not snap player motion, projectile math or time.
-    if lens_setting!=degrees:
-        lens_setting=degrees
-        var lat:=deg_to_rad(degrees)*.5
-        var lon:=lerpf(lat*16./9.,atan(tan(lat)*16./9.),smoothstep(54.,84.,degrees)*.84)
-        var curve:=lerpf(.48,.22,smoothstep(55.,84.,degrees))
-        var overscan:=1.012*maxf(tan(lon)*9./16.*1.19,tan(lat)*lerpf(1.,1./cos(lon),curve))
-        optic=Vector4(lon,lat,overscan,curve)
-        land.camera.fov=rad_to_deg(atan(overscan))*2.
-        folio.set_shader_parameter("lens",optic)
-    var slope:=snappedf(tilt,optic.y*2./plate.size.y)
-    land.camera.rotation=Vector3(slope,snappedf(turn,optic.x*2./plate.size.x),0.)
-    # Upright parallax: at walking angles a landmark keeps its column under pitch.
-    # Limit the shear before looking steeply upwards, so no guard-band edge can show.
-    var limit:=.188/(tan(optic.y)*lerpf(1.,1./cos(optic.x),optic.w))
-    var correction:=clampf(slope,-limit,limit)
-    slant=Vector2(cos(correction),sin(correction))
-    folio.set_shader_parameter("vertical",slant)
+    # Exactly one rectilinear projection. Walking, looking up, dash and hit reactions
+    # cannot change the focal length. No rolling, snapping or post-process warp.
+    if land.camera.fov!=degrees:land.camera.fov=degrees
+    land.camera.rotation=Vector3(tilt,turn,0.)
 
 func ink_position(pt:Vector3) -> Vector2:
-    # Exact inverse of the same lens for labels above moving figures.
-    var ray:=land.camera.to_local(pt)
-    var a:=atan2(ray.x,-ray.z*slant.x-ray.y*slant.y)
-    var b:=atan2(-ray.y,-ray.z*lerpf(1.,1./cos(a),optic.w))
-    return Vector2(576.*(1.+a/optic.x),324.*(1.+b/optic.y))
+    return land.camera.unproject_position(land.tripod.transform*pt)*Vector2(1152,648)/Vector2(screen.size)
 
 func _place_entities():
     for a in land.data.entities:
@@ -228,8 +238,8 @@ func _place_entities():
                 e.size=a["size"]
                 e.node=land.performer(a.id,e.spot,e.size,e.zone)
                 cast_shadow=1.44
-                if a.id!="widow":
-                    e.extra=land.thing("voice",e.spot+Vector3.UP*2.08,.24,11,e.zone)
+                # Rada watches the southern lane, Savva the path to the mill.
+                e.node.rotation.y={"roadkeeper":.46,"miller":1.12,"widow":.0}[a.id]
             "page","memento":
                 key="page"
                 e.size=.44
@@ -239,14 +249,16 @@ func _place_entities():
                 halo=1.28
                 cast_shadow=1.69
             "seal","ending":
-                key="voice"
-                e.size=1.27 if a.k=="seal" else 1.74
+                key="voice" if a.k=="seal" else "lancets"
+                e.size=1.27 if a.k=="seal" else .491
                 halo=3.62
-                variant=11
+                variant=8
+            "glyph":
+                e.ray=land.thing("halo",e.spot+Vector3(0,2.01,-1.15),3.1,15,e.zone)
             "herb":
-                key="crystal"
-                variant=11
-                e.size=.26
+                key="balsam"
+                e.size=.64
+                halo=.79
             "lever":
                 e.size=1.35
                 halo=1.45
@@ -261,18 +273,22 @@ func _place_entities():
     houses.reset()
 
 func sync_entities():
+    if land.frontier:atlas.sync();return
     land.is_locked=not flags.has("winch")
     land.victory=has_ending()
+    land.occupied.clear()
     for e in entities:
         var seen:=flags.has(e.id)
         var active:=true
         var shown:=true
         match e.k:
             "chest","grille","lever":active=not seen
-            "crate","key":
+            "crate","tool":
                 active=not seen
                 shown=active
                 if e.extra:e.extra.visible=shown
+            "glyph":
+                shown=flags.has("sung") or story.VERSES.find(int(e.tone))<melody
             "wheel":active=false
             "herb":
                 active=not seen
@@ -285,7 +301,9 @@ func sync_entities():
                 shown=active
             "gate":active=land.is_locked
             "npc":
-                if e.extra:e.extra.visible=not flags.has("met_rada" if e.id=="roadkeeper" else "met_savva")
+                active=not flags.has("lost/"+e.id)
+                if active and e.zone==land.zone:land.occupied.append(e.xy)
+                shown=active
         e.active=active
         e.visible=shown
         if e.node:
@@ -297,25 +315,27 @@ func sync_entities():
     prompt={}
 
 func animate_entities():
+    if mode=="talk" and story.portrait=="citizen" and pact.speaker:
+        var a:Dictionary=pact.speaker
+        if a.alive:land.gesture(a.node,"speak",0)
+    if land.frontier:return
     for e in entities:
         if e.zone!=land.zone or not e.visible or not e.node:continue
         match e.k:
             "npc":
                 var speaking:bool=mode=="talk" and story.portrait==e.id
-                var t:float=real_time if speaking else clock+absf(e.xy.x)*.61
-                e.node.mesh=land.pose(e.id+("/speak" if speaking else "/wait"),floori(t*(9. if speaking else 6.)))
-                if e.extra:e.extra.position.y=e.spot.y+1.991+.09*sin(2.3*t)
-            "seal","ending":
-                var v:=.69+.23*sin(2.17*clock)
-                e.node.position=e.spot+Vector3.UP*v
-                e.ray.position=e.node.position+Vector3.UP*e.size*.51
-            "herb":e.node.position.y=e.spot.y+.14+.09*sin(2.58*clock+e.xy.x)
+                if e.ache>0.:land.gesture(e.node,"hurt",int(e.ache<.1),19)
+                elif speaking:land.gesture(e.node,"speak",0)
+                else:land.gesture(e.node,"wait",floori(clock+absf(e.xy.x)*.61))
 
 func forward() -> Vector2:return Vector2(-sin(yaw),-cos(yaw))
-func max_hp() -> float:return 100.+relics*12.
-func capacity() -> int:return 6 if flags.has("savva_done") else 4
+func max_hp() -> float:return 100.+relics*12.+bag.ranks[0]*10.
+func max_mana() -> float:return 100.+bag.ranks[1]*12.
+func capacity() -> int:
+    if land.frontier:return 5 if atlas.chapters.has("2") else 4
+    return 6 if flags.has("savva_done") else (5 if flags.has("drift") else 4)
 func upgrade_cost() -> int:return [6,10,14,18,999][clampi(power,0,4)]
-func has_ending() -> bool:return flags.has("freed") or flags.has("oath")
+func has_ending() -> bool:return flags.has("freed") or flags.has("oath") or flags.has("rollcall")
 
 func toast(line:String,duration:float=2.24):
     toast_text=line
@@ -327,15 +347,16 @@ func landmark(location:String,region:String="ДОЛИНА ВЕЙРА"):
     place_time=4.22
 
 func _detect():
+    if land.frontier:atlas.detect();sail.offer();return
     prompt={}
     var best:=999.
     var facing:=forward()
     for e in entities:
         if not e.active or e.zone!=land.zone or not houses.can_offer(e):continue
-        if e.k in ["herb","crate","chest","lever","page","key","memento"] and pitch>.48:continue
+        if e.k in ["herb","crate","chest","lever","page","tool","memento"] and pitch>.48:continue
         var offset:Vector2=e.xy-pos
         var reach:=2.62
-        if e.k in ["portal","chime","gate","return"]:reach=3.36
+        if e.k in ["portal","glyph","gate","return"]:reach=3.36
         if e.k=="herb":reach=2.31
         if e.k=="crate":reach=2.93
         if e.k=="grille":reach=2.44
@@ -346,12 +367,18 @@ func _detect():
         if d>.94 and alignment<.21:continue
         var cost:=d+(1.-alignment)*1.13
         if e.k=="herb":cost+=.48
-        if e.k=="key":cost-=.156
-        if e.k=="crate":cost+=.11 if e.stack else .46
+        if e.k=="tool":cost-=.156
+        if e.k=="crate":
+            var loc:Vector3=e.spot+Vector3.UP*(e.height*.62)
+            if not land.trace(land.camera.position,loc,1.04):continue
+            var aim:float=-land.camera.transform.basis.z.dot(land.camera.position.direction_to(loc))
+            cost+=.11 if e.stack else .16+(1.-aim)*1.94
         if e.k=="memento":cost+=.09
         if cost<best:
             best=cost
             prompt=e
+    prompt=names.offer(life.offer(prompt))
+    sail.offer()
     if land.zone==0:
         for pin in land.data.pins:
             var key:String="seen_"+str(pin.id)
@@ -362,16 +389,27 @@ func _detect():
                 dirty=true
                 sound.play("found",.44,.86)
                 landmark(pin.name,"ДОЛИНА ВЕЙРА")
-        if has_mark and pos.distance_to(waypoint)<4.2:
+        if has_mark and tracking.begins_with("person/"):
+            var who:String=tracking.get_slice("/",1)
+            if watch.people.has(who) and watch.people[who].zone==0:waypoint=watch.people[who].p
+        if has_mark and pos.distance_to(waypoint)<(2.2 if tracking.get_slice("/",0) in ["person","last"] else 4.2):
             tracking=""
             has_mark=false
             toast("Вы на месте",1.63)
     if land.zone==3 and flags.has("lord") and not has_ending() and pos.y< -26. and not flags.has("saw_altar"):
         flags.saw_altar=true
-        toast("Подойдите к колоколу между свечами",3.5)
+        toast("Откройте окно рассвета между свечами",3.5)
 
 func _snap_view():
-    cam_floor=land.ground(pos)
+    last_floor=land.support(pos)
+    swimming=land.zone==0 and last_floor<=FLOAT_LINE
+    feet=FLOAT_LINE if swimming else last_floor
+    if swimming or feet<-.15:low=false
+    splash=0.;stroke=0.;swim_distance=0.;wet_stride=0.;buffer=0.;coyote=0.
+    air_speed=0.
+    landed=true
+    crouch=1. if low else 0.
+    cam_floor=feet
     vel=Vector2.ZERO
     step_time=0.
     reach_time=0.
@@ -379,17 +417,27 @@ func _snap_view():
     stride=0.
     impulse=0.
     lamp_fade=1.0 if lamp else 0.
-    jitter=Vector3.ZERO
     _camera(0.)
     animate_entities()
 
-func _relocate(zone:int,spawn:Vector2,angle:float,look:=.057):
+func _relocate(zone:int,spawn:Vector2,angle:float,look:=.057,restore:=false,ajar:=""):
+    houses.Sill.unhook(houses)
+    land.levels[zone].transform=Transform3D.IDENTITY
     pad.reset()
+    sound.offstage()
     land.set_zone(zone)
     sync_entities()
     houses.reset()
+    if restore:houses.restore_door(ajar)
     arrival_grace=.0
-    pos=land.free_spot(spawn)
+    pos=spawn
+    feet=land.ground(pos)
+    watch.arrive()
+    life.arrive()
+    # Restoring a position on a crate is different from arriving at a door
+    # which was blocked from outside. Preserve elevation only on resume.
+    if not (restore and land.valid(spawn,.31,false,land.support(spawn),true)):
+        pos=land.free_spot(spawn)
     yaw=angle
     pitch=look
     combat.reset()
@@ -402,27 +450,13 @@ func _relocate(zone:int,spawn:Vector2,angle:float,look:=.057):
     mouse_delta=Vector2.ZERO
     _detect()
 
-func enter_room(id:int):
-    _relocate(id,INDOOR_SPAWN[id],0.,.026 if id>=5 else (.108 if id!=4 else .045))
-    flags["entered_"+str(id)]=true
-    if id<=4:sound.play("travel",.52,.76)
-    landmark(ROOM_NAMES[id],DESCRIPTORS[id])
-    save_game()
-    if id==1 and not flags.has("winch"):toast("Коснитесь фонаря вверху справа" if pad.enabled else "F   поднять фонарь",3.)
-
-func leave_room():
-    var id:=land.zone
-    if id<=0:return
-    var portal:Dictionary=entity_by_id[ENTRIES[id]]
-    var out:Vector2=portal.out
-    _relocate(0,portal.xy+out*1.73,atan2(-out.x,-out.y),.021)
-    arrival_grace=2.46
-    if id<=4:sound.play("travel",.46)
-    save_game()
-
 func transport(id:String,from_death:=false):
+    if sail.rowing:
+        if not from_death:toast('Сначала сойдите на берег.');return
+        sail._give_back();sail.sync()
+    if land.frontier:atlas.travel(atlas.home,from_death);return
     if not from_death:
-        if combat.danger>.01 or land.zone!=0:
+        if combat.danger>.01 or watch.hunting or land.zone!=0:
             toast(" Переход доступен в долине вне боя ",2.1)
             return
         if not flags.has("rest_"+id):return
@@ -433,7 +467,7 @@ func transport(id:String,from_death:=false):
     checkpoint=id
     hp=max_hp()
     vials=capacity()
-    mana=100.
+    mana=max_mana()
     sound.play("travel",.71)
     landmark(entity_by_id[id].name if entity_by_id.has(id) else "Златолесье","СВЯТИЛИЩЕ" if not from_death else "СВЕТ ВЕРНУЛСЯ")
     save_game()
@@ -443,13 +477,16 @@ func mark(id:String):
         tracking=""
         has_mark=false
     else:
+        if pact.marker(id):
+            menu("play")
+            return
         for pin in land.data.pins:
             if pin.id==id:
                 waypoint=Vector2(pin.x,pin.z)
                 has_mark=true
                 tracking=id
                 toast("Отмечено: "+pin.name,2.74)
-        if id=="dawn" and not flags.has("met_rada"):waypoint=entity_by_id.roadkeeper.xy
+        if id=="dawn" and not flags.has("met_rada") and not names.gone("roadkeeper"):waypoint=entity_by_id.roadkeeper.xy
     menu("play")
 
 func collapse():
@@ -460,13 +497,16 @@ func load_settings():
     if testing:return
     var config:=ConfigFile.new()
     if config.load(SETTINGS)!=OK:return
+    atelier.read(config)
     sensitivity=clampf(config.get_value("view","mouse",sensitivity),.0009,.006)
     field_of_view=clampf(config.get_value("view","fov",field_of_view),50.,86.)
     head_motion=clampf(config.get_value("view","step",head_motion),0.,1.)
     sound.gain=clampf(config.get_value("mix","fx",sound.gain),0.,1.)
     sound.fx_level=clampf(config.get_value("mix","effects",sound.fx_level),0.,1.)
     sound.music_level=clampf(config.get_value("mix","music",sound.music_level),0.,1.)
-    coarse=config.get_value("view","coarse",coarse)
+    if config.get_value("view","edition",1)>=3:
+        coarse=config.get_value("view","coarse",coarse)
+        swift=coarse and config.get_value("view","swift",false)
     # Adopt the new defaults for unmodified v1 profiles, but keep deliberate choices.
     if not config.has_section_key("view","edition"):
         if is_equal_approx(field_of_view,63.):field_of_view=53.
@@ -476,8 +516,9 @@ func load_settings():
 func store_settings():
     if testing:return
     var config:=ConfigFile.new()
-    config.set_value("view","edition",2)
+    config.set_value("view","edition",6)
     config.set_value("view","coarse",coarse)
+    config.set_value("view","swift",swift)
     config.set_value("view","mouse",sensitivity)
     config.set_value("view","fov",field_of_view)
     config.set_value("view","step",head_motion)
@@ -485,13 +526,22 @@ func store_settings():
     config.set_value("mix","effects",sound.fx_level)
     config.set_value("mix","music",sound.music_level)
     config.set_value("play","gentle",gentle)
+    atelier.write(config)
     config.save(SETTINGS)
 
 func save_game(announced:=false) -> bool:
-    if not initialized or not started or hp<=0. or combat.danger>0.:
-        if announced:toast("Нельзя сохранить во время боя")
+    if not initialized or not started or hp<=0. or combat.danger>0. or watch.hunting or life.thrown or not landed or scout.flying:
+        if announced:toast("Сохранение недоступно в прыжке, при броске, в бою и в погоне")
         return false
-    var record={"v":1,"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark}
+    bag.settle()
+    if land.frontier:
+        if not atlas.store():
+            toast("Не удалось записать мир",3.2)
+            return false
+        dirty=false;since_save=.0;save_flash=1.55 if announced else .9
+        if announced:toast("Мир сохранён: "+book.headline,1.85)
+        return true
+    var record={"v":1,"sea":sail.state(),"ajar":houses.held_door(),"fates":names.state(),"satchel":bag.state(),"zone":land.zone,"pos":[pos.x,pos.y],"yaw":yaw,"pitch":pitch,"time":land.time_of_day,"elapsed":elapsed,"flags":flags,"health":hp,"mana":mana,"vials":vials,"relics":relics,"power":power,"ash":ash,"lamp":lamp,"checkpoint":checkpoint,"tracking":tracking,"custom":[waypoint.x,waypoint.y],"mark":has_mark,"living":life.state(),"watch":watch.state(),"low":low}
     if not testing:
         var handle:=FileAccess.open(SAVE,FileAccess.WRITE)
         if not handle:
@@ -512,6 +562,14 @@ func _read_game() -> bool:
     if not info is Dictionary or info.get("v",0)!=1 or not info.has("pos") or not info.has("zone"):return false
     if info.zone<0 or info.zone>=land.levels.size():return false
     flags=info.flags
+    # Old one-door items become reusable tools, including their XP receipts.
+    for item in [["time_key","kit_inn"],["water_key","kit_mill"],["captain_key","kit_watch"]]:
+        if not flags.has(item[0]):continue
+        flags.erase(item[0])
+        flags[item[1]]=true
+        var earned:Dictionary=info.get("satchel",{}).get("awarded",{})
+        if earned.has(item[0]):
+            earned.erase(item[0]);earned[item[1]]=true
     ash=int(info.ash)
     relics=int(info.relics)
     power=int(info.power)
@@ -521,20 +579,31 @@ func _read_game() -> bool:
     elapsed=info.elapsed
     land.time_of_day=info.time
     hp=info.health
-    mana=info.mana
+    bag.restore(info.get("satchel",{}))
+    hp=clampf(hp,.01,max_hp())
+    mana=clampf(info.mana,0.,max_mana())
     tracking=info.get("tracking","")
     if info.has("custom"):waypoint=Vector2(info.custom[0],info.custom[1])
     has_mark=info.get("mark",false)
-    _relocate(info.zone,Vector2(info.pos[0],info.pos[1]),info.yaw,info.pitch)
-    if not land.valid(pos):transport(checkpoint,true)
+    low=info.get("low",false)
+    land.set_zone(int(info.zone))
+    sync_entities()
+    watch.load_state(info.get("watch",{}))
+    names.restore(info.get("fates",{}))
+    life.load_state(info.get("living",{}))
+    _relocate(info.zone,Vector2(info.pos[0],info.pos[1]),info.yaw,info.pitch,true,info.get("ajar",""))
+    sail.restore(info.get('sea',{}))
+    if not land.valid(pos,.31,false,feet,true):transport(checkpoint,true)
     return true
 
 func begin(load_saved:=false):
+    sail.reset()
     flags={}
     checkpoint=""
     elapsed=0.
     lamp=false
     power=0
+    bag.restore({})
     relics=0
     hp=100.
     mana=100.
@@ -543,6 +612,7 @@ func begin(load_saved:=false):
     has_mark=false
     tracking=""
     photo=false
+    low=false
     melody=0
     journal_tab=0
     note_page=0
@@ -553,10 +623,16 @@ func begin(load_saved:=false):
             return
         landmark(ROOM_NAMES[land.zone],"ПРОДОЛЖЕНИЕ ПУТИ")
     else:
-        land.time_of_day=10.12
+        # Enter in daylight. Existing journeys retain the hour from their slot.
+        land.time_of_day=14.5
+        land.set_zone(0)
+        sync_entities()
+        watch.load_state({})
+        names.restore({})
+        life.load_state({})
         _relocate(0,START,-.019,.07)
         tip_timer=16.7
-        landmark("Долина Вейра","ПЕПЕЛЬНЫЙ ЗВОН")
+        landmark("Долина Вейра","ПЕПЕЛЬНЫЙ ВЕТЕР")
     started=true
     menu("play")
     dirty=false
@@ -565,27 +641,57 @@ func begin(load_saved:=false):
     sound.play("touch",.48)
 
 func menu(next:String):
+    var previous:=mode
+    if previous=="map" and land.frontier:atlas.desk.cuttings.clear()
+    if mode=="debug" and next!="debug":lab.leave()
+    if next=="title":scout.flying=false;sail.reset()
+    if land.frontier and next=="title":atlas.leave()
+    if land.frontier and next=="map":atlas.desk.open()
     pad.reset()
-    if next in ["help","settings"]:menu_history=mode
-    if mode=="talk" and next=="play":sync_entities()
+    if next in ["help","settings"] and previous!="debug":menu_history=mode
+    if next=="bag":
+        bag.old_mode="pause" if mode=="pause" else "play"
+        bag.settle()
+        bag.message=""
+        bag.banner_time=.0
+    if mode=="talk" and (next=="play" or land.frontier and next!="talk"):sync_entities()
     if next!="play":
         combat.held=false
         combat.guarding=false
         combat.ward=false
         web_drag=false
-        if not testing:Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+        if not testing:
+            # Request capture on the actual click, not from a later frame.
+            Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if next in ["passage","crossing"] and not pointer_free else Input.MOUSE_MODE_VISIBLE
     elif not testing and not pointer_free:
         Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
     mouse_delta=Vector2.ZERO
+    capture_frames=3 if next=="play" and mode!="play" and not pointer_free else 0
     mode=next
-    screen.render_target_update_mode=SubViewport.UPDATE_ONCE if started and mode in ["pause","map","journal","settings","help","fallen"] else SubViewport.UPDATE_ALWAYS
+    screen.render_target_update_mode=SubViewport.UPDATE_ONCE if started and mode in ["pause","map","journal","settings","help","fallen","bag","worlds","genesis","shelve","depart","tickets"] else SubViewport.UPDATE_ALWAYS
+    if mode=="debug":screen.render_target_update_mode=SubViewport.UPDATE_ONCE
+    if mode=="passage":screen.render_target_update_mode=SubViewport.UPDATE_DISABLED
     plate.render_target_update_mode=screen.render_target_update_mode
     ui.reset_focus()
+    if next=="debug":lab.enter(previous)
+    if next=="bag":ui.selected=1+bag.page
     if mode=="title":
+        sound.offstage()
         started=false
         photo=false
         combat.cancel()
         flags={}
+        has_mark=false
+        tracking=""
+        low=false
+        swimming=false
+        houses.Sill.unhook(houses)
+        land.wake=Vector4.ZERO
+        land.set_zone(0)
+        sync_entities()
+        watch.load_state({})
+        names.restore({})
+        life.load_state({})
         sync_entities()
         combat.reset()
         place_time=0.
@@ -594,24 +700,62 @@ func menu(next:String):
 
 func back():
     match mode:
-        "title","fallen":pass
+        "debug":lab.back()
+        "title","fallen","passage","crossing":pass
+        "tickets":
+            if sail.selection>=0:sail.order('s:back')
+            else:menu('play')
+        "worlds":menu(book.source)
+        "depart":menu("pause")
+        "genesis","shelve":
+            if mode=="genesis" and book.field>=0:book.action("w:done")
+            else:menu("worlds")
         "settings","help":
             store_settings()
             menu(menu_history)
         "play":menu("pause")
+        "bag":menu(bag.old_mode)
         "confirm":menu("title")
         "epilogue":
-            leave_room()
             menu("play")
         "talk":
+            if story.actions.any(func(row):return row[0]=="v:run"):watch.escape()
             if not story.actions.is_empty() and story.actions[0][0]=="journal_notes":menu("journal")
             else:menu("play")
         _:menu("play")
 
 func command(id:String):
-    if id=="":return
+    if id=="" or mode in ["passage","crossing"]:return
     sound.start()
     if id!="quit":sound.play("hint",.16,1.1 if id!="resume" else .84)
+    if id.begins_with('s:'):sail.order(id);return
+    if id.begins_with("d:") and mode=="debug":lab.action(id);return
+    if mode=="map" and scout.warp:
+        var key:=id.get_slice(":",1)
+        if id=="warp_off":scout.warp=false;ui.reset_focus();return
+        if id.begins_with("fast:") and entity_by_id.has(key):
+            scout.travel(entity_by_id[key].xy);return
+        if id.begins_with("track:"):
+            for pin in land.data.pins:
+                if pin.id==key:scout.travel(Vector2(pin.x,pin.z));return
+            for wick in land.signals:
+                if wick.id==key:scout.travel(wick.xy);return
+    if id.begins_with("w:"):
+        book.action(id);return
+    if id.begins_with("m:") and land.frontier:
+        atlas.trail.action(id);return
+    if id.begins_with("n:"):
+        names.action(id.trim_prefix("n:"))
+        return
+    if id.begins_with("e:"):
+        echoes.action(id.trim_prefix("e:"))
+        return
+    if id.begins_with("bag:"):
+        bag.action(id.trim_prefix("bag:"))
+        return
+    if id.begins_with("v:"):
+        pact.action(id.trim_prefix("v:"))
+        return
     if id.begins_with("track:"):
         mark(id.get_slice(":",1))
         return
@@ -637,7 +781,13 @@ func command(id:String):
             else:begin(false)
         "reset":begin(false)
         "continue":begin(true)
-        "help","settings","map","journal","pause":menu(id)
+        "help":
+            ui.tricks=false
+            menu("help")
+        "tricks","how":
+            ui.tricks=id=="tricks"
+            ui.reset_focus()
+        "settings","map","journal","pause","bag","debug":menu(id)
         "resume":menu("play")
         "back":back()
         "journal_pages":
@@ -647,24 +797,35 @@ func command(id:String):
             var total:=maxi(1,ceili(story.archives().size()/10.))
             note_page=posmod(note_page+(-1 if id=="prev_page" else 1),total)
             sound.play("leaf",.27)
+        "threads":
+            journal_tab=3
+            menu("journal")
         "journal_notes":
             journal_tab=1
             menu("journal")
         "save":
             if save_game(true):menu("play")
         "title":
-            if started and combat.danger<=0. and hp>0.:save_game()
+            if scout.flying:
+                menu("title");return
+            if started and land.frontier:
+                if not save_game():menu("depart");return
+            elif started and combat.danger<=0. and hp>0.:save_game()
             menu("title")
         "return_title":menu("title")
         "respawn":transport(checkpoint,true)
         "remove":mark("")
         "after":
-            leave_room()
             menu("play")
         "storymode":gentle=not gentle
         "full":_fullscreen()
         "pixels":
-            coarse=not coarse
+            # Crisp ink (default) → single sample → fine ink → crisp ink.
+            if swift:
+                swift=false
+                coarse=false
+            elif coarse:swift=true
+            else:coarse=true
             _render_size()
         "quit":_close()
         _:story.action(id)
@@ -684,22 +845,34 @@ func _move_dir() -> Vector2:
     if v!=Vector2.ZERO:return v.normalized()
     return -pad.axes.y*f+pad.axes.x*Vector2(-f.y,f.x)
 
+# A newly locked cursor can report a synthetic jump from a menu button
+# to the window origin, especially after reloading a browser tab. Only a
+# large first sample qualifies; preserve small input and later fast turns.
+func _mouse_look(motion:Vector2):
+    if capture_frames>0 and not motion.is_zero_approx():
+        capture_frames=0
+        if motion.length_squared()>180.*180.:return
+    mouse_delta+=motion
+
 func _input(event):
-    if not initialized:return
+    if not initialized or mode in ["passage","crossing"]:return
     if event is InputEventScreenTouch or event is InputEventScreenDrag:
         pad.consume(event)
         return
     # Do not turn an emulated release on a button into a second game action.
     if pad.enabled and event is InputEventMouse and event.device==InputEvent.DEVICE_ID_EMULATION:return
-    if houses.moving and mode=="play":return
     if event is InputEventMouseMotion:
+        if mode=="debug" and lab.motion(event.position,-1):return
         if mode=="play":
-            if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or web_drag:mouse_delta+=event.relative
+            if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or web_drag:_mouse_look(event.relative)
         else:ui.hover(event.position)
         return
     if event is InputEventMouseButton:
         var down:bool=event.pressed
         if down:sound.start()
+        if mode=="debug" and event.button_index==MOUSE_BUTTON_LEFT:
+            if not down:lab.release(-1)
+            elif lab.press(event.position,-1):return
         if not down:
             if event.button_index==MOUSE_BUTTON_LEFT:combat.held=false
             if event.button_index==MOUSE_BUTTON_RIGHT:combat.guarding=false
@@ -708,7 +881,10 @@ func _input(event):
             if down and event.button_index==MOUSE_BUTTON_LEFT:ui.click(event.position)
             if down and event.button_index==MOUSE_BUTTON_RIGHT:back()
         elif down:
-            if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED and not testing and not pointer_free:Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+            if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED and not testing and not pointer_free:
+                capture_frames=3
+                Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+            if (scout.flying or sail.rowing) and event.button_index!=MOUSE_BUTTON_MIDDLE:return
             match event.button_index:
                 MOUSE_BUTTON_LEFT:combat.cast_spell()
                 MOUSE_BUTTON_RIGHT:combat.start_ward()
@@ -720,6 +896,7 @@ func _input(event):
         if key==KEY_Z:combat.held=false
         if key==KEY_X:combat.guarding=false
         return
+    if mode=="genesis" and book.typed(event):return
     if event.echo:return
     sound.start()
     if key==KEY_F11:
@@ -728,11 +905,43 @@ func _input(event):
     if key==KEY_ESCAPE or key==KEY_P and mode in ["play","pause"]:
         back()
         return
-    if key==KEY_M and mode in ["play","map","journal"]:
+    if key==KEY_F3 and mode in ["play","pause","title","settings","debug"]:
+        if mode=="debug":menu("play" if started else lab.last)
+        else:menu("debug")
+        return
+    if mode=="debug":
+        if key==KEY_M and started:menu("map");return
+        if lab.key(key):return
+    if mode=="map" and land.frontier and not land.zone and scout.reveal:
+        var move:=[KEY_W,KEY_D,KEY_S,KEY_A].find(key)
+        if move>=0:
+            atlas.desk.pan(move);return
+    if key==KEY_I and mode in ["play","map","journal","pause","bag"]:
+        if mode=="bag":back()
+        else:menu("bag")
+        return
+    if key==KEY_TAB and mode in ["play","bag"]:
+        if mode=="play":menu("bag")
+        else:command("bag:page:"+str((bag.page+1)%3))
+        return
+    if key==KEY_M and mode in ["play","map","journal","bag"]:
         menu("play" if mode=="map" else "map")
         return
-    if key==KEY_J and mode in ["play","map","journal"]:
+    if key==KEY_J and mode in ["play","map","journal","bag"]:
         menu("play" if mode=="journal" else "journal")
+        return
+    if mode=="bag" and key==KEY_E and bag.page!=2:
+        if ui.selected>=4 and ui.selected<16:bag.item=bag.page*12+ui.selected-4
+        command("bag:use")
+        return
+    if mode=="bag" and bag.page!=2 and key in [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_W,KEY_A,KEY_S,KEY_D]:
+        var index:int=bag.item%12
+        if key in [KEY_UP,KEY_W]:index=posmod(index-4,12)
+        if key in [KEY_DOWN,KEY_S]:index=posmod(index+4,12)
+        if key in [KEY_LEFT,KEY_A]:index=posmod(index-1,12)
+        if key in [KEY_RIGHT,KEY_D]:index=posmod(index+1,12)
+        ui.selected=4+index
+        command("bag:look:"+str(index+12*bag.page))
         return
     if mode!="play":
         if key in [KEY_UP,KEY_W,KEY_LEFT,KEY_A]:ui.change_focus(-1)
@@ -743,6 +952,8 @@ func _input(event):
     play_action(key)
 
 func play_action(key:int):
+    if sail.rowing and key not in [KEY_E,KEY_H,KEY_F,KEY_F5,KEY_Q]:return
+    if scout.flying and key not in [KEY_H,KEY_F]:return
     match key:
         KEY_E:
             if interact_cool<=0.:
@@ -750,60 +961,193 @@ func play_action(key:int):
                 if prompt:
                     interact_cool=.17
                     tip_timer=0.
-                    var movable:bool=prompt.k in ["portal","return","key","lever","grille","chest","chime","crate","herb","seal"]
-                    story.interact(prompt)
+                    if prompt.k in ['ticket','oars','moor']:
+                        sail.use(prompt);return
+                    var movable:bool=prompt.k in ["portal","return","tool","lever","grille","chest","glyph","crate","herb","seal"]
+                    if land.frontier:
+                        atlas.interact(prompt)
+                        movable=true
+                    elif prompt.has("live"):
+                        life.interact(prompt)
+                        movable=true
+                    else:story.interact(prompt)
                     if movable and mode=="play":reach_time=.47
+        KEY_CTRL,KEY_B:
+            if not swimming and feet>-.15:low=not low
+            tip_timer=0.
+        KEY_G:life.carry()
+        KEY_T:life.throw_item()
+        KEY_SPACE,KEY_V:jump()
         KEY_F:
             lamp=not lamp
             sound.play("touch",.35,.74 if lamp else .92)
-        KEY_R:combat.ring()
+        KEY_R:combat.gust()
         KEY_Q:combat.drink()
-        KEY_SPACE:combat.sprint(_move_dir())
+        KEY_ALT,KEY_1:
+            if swimming:jump()
+            else:combat.sprint(_move_dir())
         KEY_Z:combat.cast_spell()
         KEY_X:combat.start_ward()
         KEY_H:photo=not photo
         KEY_F5:save_game(true)
+        KEY_K:
+            if land.frontier:atlas.make_camp()
         KEY_C:
-            if tracking!="":mark("")
+            if land.frontier:atlas.trail.action("m:remove" if has_mark else "m:home")
+            elif tracking!="":mark("")
             else:mark("king" if story.voices()==3 else "dawn")
 
+# The player alone has buoyancy. Never treat the river as dry ground for an
+# NPC, thrown crate or spawning logic. The water plane is at world y = 0.
+const FLOAT_LINE:=-1.075
+var swimming:=false
+var stroke:=0.
+var splash:=0.
+var coyote:=.0
+var buffer:=.0
+var swim_distance:=.0
+var wet_stride:=0.
+var last_floor:=0.
+func eye_height() -> float:return 1.64-.831*crouch
+
+func jump():
+    # Small input buffer for presses just before touchdown. Walking off an
+    # edge leaves a grace period; an actual jump consumes it immediately.
+    if swimming:
+        if stroke<=0.:
+            stroke=.71
+            sound.play('splash',.41,1.13)
+            life.sound_at(pos,8.,true)
+        return
+    if combat.roll>.0 or (not landed and coyote<=0.):
+        buffer=.138
+        return
+    low=false
+    air_speed=(6.58 if bag.worn(11) else 6.14) if life.hand.get("k","")!="cedar" else 4.34
+    buffer=0.
+    coyote=0.
+    landed=false
+    life.sound_at(pos,2.64,true)
+    sound.play('earth',.22,1.31)
+
+func walk(step:Vector2,dt:float) -> float:
+    var travelled:=.0
+    var n:=maxi(1,maxi(ceili(dt*72.),ceili(step.length()/.107)))
+    var dv:=step/n
+    for i in range(n):
+        var tick:=dt/n
+        var last:=feet
+        var previous:=pos
+        var was_wet:=swimming
+        buffer=maxf(.0,buffer-tick)
+        coyote=maxf(.0,coyote-tick)
+        if landed and not swimming:coyote=.107
+        if buffer>0. and landed and combat.roll<=0. and not swimming:jump()
+        if not landed:
+            air_speed-=14.89*tick
+            feet+=air_speed*tick
+        pos=land.move(pos,dv,.31,maxf(feet,last),true)
+        var bed:=land.support(pos,.31)
+        if bed>feet+.32:
+            pos=previous
+            bed=land.support(pos,.31)
+        var floor_y:=maxf(FLOAT_LINE,bed) if land.zone==0 else bed
+        if feet<=floor_y or (landed and feet-floor_y<.17):
+            if not landed and air_speed< -3.9:
+                life.sound_at(pos,absf(air_speed)*1.75,true)
+                if floor_y>=0.:sound.footfall(land,pos,1.14)
+            feet=floor_y
+            landed=true
+            air_speed=0.
+        else:landed=false
+        swimming=land.zone==0 and bed<=FLOAT_LINE+.001 and landed
+        if land.zone==0 and feet<-.15:low=false
+        if was_wet!=swimming:
+            life.wet_time=4.
+            life.oil_time=0.
+            life.sound_at(pos,8.7,true)
+            splash=.94
+            stroke=.0
+            step_time=.0
+            wet_stride=.0
+            if swimming:
+                sound.play('splash',.62,.91)
+                buffer=0.
+                combat.roll=0.
+                if not flags.has('crossed_water'):
+                    flags.crossed_water=true
+                    toast('Плывите к берегу.   Прыжок в воде — сильный гребок.',3.45)
+        if swimming:
+            coyote=0.
+            var metres:=pos.distance_to(previous)
+            swim_distance+=metres
+            wet_stride+=metres
+            if wet_stride>1.61:
+                wet_stride-=1.61
+                life.sound_at(pos,7.2,true)
+                sound.play('splash',.255,randf_range(.89,1.11))
+        last_floor=bed
+        travelled+=pos.distance_to(previous)
+        if land.joint:dv=houses.Sill.stride(houses,previous,dv)
+    return travelled
+
 func _camera(dt:float):
-    var dh:=land.ground(pos)
-    cam_floor=lerpf(cam_floor,dh,1.-exp(-dt*9.6))
+    crouch=move_toward(crouch,1. if low else 0.,dt*4.7)
+    cam_floor=lerpf(cam_floor,feet,1.-exp(-dt*(11. if landed else 24.)))
     var bob:=.021*sin(stride)*pace*head_motion
+    if swimming:
+        bob=.019*sin(clock*2.36)+.061*pace*sin(swim_distance*1.95)*head_motion+.047*stroke
+    land.wake=Vector4(pos.x,pos.y,pace if swimming else .0,1. if swimming else splash)
     avatar_shift=lerpf(avatar_shift,clampf(-mouse_delta.x*.023,-1.,1.),minf(dt*5.,1.))
-    var pulse:=sin(PI*clampf(combat.roll/.285,0.,1.))
-    var shake:=Vector3(sin(clock*137.),sin(clock*87.),cos(clock*81.))*impulse*.063
-    land.camera.position=Vector3(pos.x,cam_floor+1.64+bob-.176*pulse,pos.y)+shake
+    var shake:=Vector2(sin(clock*137.),sin(clock*87.))*impulse*head_motion*.04
+    land.camera.position=Vector3(pos.x,cam_floor+eye_height()+bob,pos.y)
+    if sail.rowing:sail.look()
     _bearing(yaw+shake.y,pitch+shake.x,field_of_view)
     impulse=maxf(0.,impulse-dt*.76)
 
 func adventure(dt:float):
-    elapsed+=dt
+    if capture_frames>0:capture_frames-=1
     var diff:=mouse_delta.clamp(Vector2(-420,-370),Vector2(420,370))
     yaw=wrapf(yaw-diff.x*sensitivity+_axis(KEY_LEFT,KEY_RIGHT)*dt*1.94,-PI,PI)
     pitch=clampf(pitch-diff.y*sensitivity+_axis(KEY_UP,KEY_DOWN)*dt*1.36,-1.32,1.36)
+    if scout.flying:
+        var lift:=float(Input.is_physical_key_pressed(KEY_SPACE) or pad._held("rise"))
+        lift-=float(Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_B) or pad._held("dive"))
+        scout.move(dt,_move_dir(),lift,pad.run or Input.is_physical_key_pressed(KEY_SHIFT))
+        return
+    elapsed+=dt
     var max_speed:=5.85 if pad.run or Input.is_physical_key_pressed(KEY_SHIFT) else 3.26
+    stroke=maxf(0.,stroke-dt)
+    splash=maxf(0.,splash-dt)
+    if low:max_speed=1.61
+    if swimming:max_speed=(3.07 if max_speed>5. else 2.36)+2.17*stroke
+    elif land.zone==0 and feet<.0:max_speed*=1.+.285*feet
+    max_speed*=(1.4 if bag.worn(11) else 1.) if swimming else bag.pace()
+    if life.hand.get("k","")=="cedar":max_speed*=.76
     if combat.ward:max_speed*=.48
-    vel=vel.lerp(_move_dir()*max_speed,1.-exp(-dt*14.))
+    vel=vel.lerp(_move_dir()*max_speed,1.-exp(-dt*(4.86 if swimming else (13.87 if landed else 5.8))))
     var step:=vel*dt
     if combat.roll>0.:step=combat.roll_vector*dt*11.27
-    var old:=pos
-    pos=land.move(pos,step)
-    var covered:=pos.distance_to(old)
+    var covered:=sail.steer(dt) if sail.rowing else walk(step,dt)
+    if land.frontier:atlas.advance()
     var rate:=covered/maxf(.001,dt)
     pace=lerpf(pace,minf(1.,rate/3.6),minf(1.,dt*9.))
     stride+=covered*3.94
-    step_time+=covered
+    if landed and not swimming and not sail.rowing:step_time+=covered
     if step_time>=1.51:
         step_time-=1.51
-        sound.footfall(land,pos)
+        life.footstep(rate)
     if not flags.has("oath"):land.time_of_day=fposmod(land.time_of_day+dt*.0133,24.)
     lamp_fade=move_toward(lamp_fade,1. if lamp else 0.,dt*4.14)
     _camera(dt)
     mouse_delta=Vector2.ZERO
     arrival_grace=maxf(0.,arrival_grace-dt)
+    names.tick(dt)
+    life.update(dt)
+    if mode!="play":return
     combat.advance(dt)
+    if mode!="play":return
+    watch.update(dt)
     if mode!="play":return
     interact_cool-=dt
     tip_timer=maxf(0.,tip_timer-dt)
@@ -816,18 +1160,35 @@ func _process(delta:float):
     if not initialized:return
     var dt:=minf(delta,.1)
     real_time+=dt
+    if mode=="debug":
+        # Only the controls need a redraw. Both 3D and the plate are exposed
+        # once per edit. Even the drifting title camera is held for the wipe.
+        ui.queue_redraw()
+        return
+    if mode=="passage":
+        atlas.assemble()
+        ui.queue_redraw()
+        return
     if mode=="play" or not started:clock+=dt
     if not started:_title_view()
-    elif mode=="play" and houses.moving.is_empty():adventure(dt)
+    elif mode=="play":adventure(dt)
+    elif mode=="crossing":sail.sail(dt)
     elif mode in ["talk","epilogue"]:clock+=dt*.33
+    # Finish hinge motion (including a possible detach) BEFORE synchronising
+    # the depth masks and lighting tables for this frame. A stale aperture
+    # used to discard the fully shut door for exactly one rendered frame.
+    if not scout.flying:houses.tick(dt)
+    sail.tide()
     animate_entities()
     land.world_beat(clock)
     var cool:=.83 if combat.ward else .0
-    land.atmosphere_update(clock,lamp_fade*(.958+.043*sin(clock*12.16)),cool+combat.resonance,combat.cast*3.4)
-    sound.mix_scene(dt,land,mode=="play",combat.danger>0.)
+    land.atmosphere_update(clock,lamp_fade,cool+combat.resonance,combat.cast*3.4)
+    sound.mix_scene(dt,land,mode=="play",combat.danger>0. or watch.hunting)
     save_flash=maxf(0.,save_flash-dt)
     fade=maxf(0.,fade-dt*1.34)
-    if mode=="play":reach_time=maxf(.0,reach_time-dt)
-    houses.tick(dt)
+    if mode=="play":
+        reach_time=maxf(.0,reach_time-dt)
+        bag.banner_time=maxf(.0,bag.banner_time-dt)
+        if bag.observed!=flags.size():bag.settle()
     if mode!="talk":toast_time=maxf(0.,toast_time-dt)
     ui.queue_redraw()

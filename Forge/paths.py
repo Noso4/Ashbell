@@ -10,11 +10,13 @@ base = Path(__file__).resolve().parents[1]
 p = base / "Ashbell" / "world"
 g = json.loads((p / "map.json").read_text())
 buf = zstandard.ZstdDecompressor().decompress((p / "valley.dat").read_bytes()[4:])
-height = np.frombuffer(buf, dtype="<f", count=193**2).reshape(193, 193)
+height = np.frombuffer(buf, dtype="<f", count=g["grid"] ** 2).reshape(
+    g["grid"], g["grid"]
+)
 rate = 4
 starts = [(-0.74, 101.34), (0, 21), (0, 12), (0, 22), (0, 11)]
 for zone, area in enumerate(g["zones"]):
-    B = 130 if not zone else 50
+    B = g["limit"] + 1 if not zone else 50
     D = 2 * B * rate
     v = np.arange(D, dtype="f") / rate - B
     x, z = np.meshgrid(v, v)
@@ -23,8 +25,8 @@ for zone, area in enumerate(g["zones"]):
         return int((b + B) * rate + 0.5), int((a + B) * rate + 0.5)
 
     if zone == 0:
-        gx = (x + 144) / 1.5
-        gz = (z + 144) / 1.5
+        gx = (x + g["radius"]) / 1.5
+        gz = (z + g["radius"]) / 1.5
         i = gx.astype(int)
         j = gz.astype(int)
         a = height[j, i]
@@ -37,8 +39,8 @@ for zone, area in enumerate(g["zones"]):
         for px, pz, pw, pd, py in g["bridges"]:
             f = (abs(x - px) < pw) & (abs(z - pz) < pd)
             y[f] = np.maximum(py, y[f])
-        free = (y > 0.04) & (abs(x) < 129.2) & (abs(z) < 129.2)
-        for p0 in [(3, 17), (72, 18), (-34, 16)]:
+        free = (y > 0.04) & (abs(x) < g["limit"]) & (abs(z) < g["limit"])
+        for p0 in [(3, 17), (72, 18), (-34, 16), (166, 17)]:
             j, i = ip(*p0)
             print(
                 "crossing",
@@ -66,6 +68,7 @@ for zone, area in enumerate(g["zones"]):
             free[sl] &= u * u + v * v >= (pw + 0.31) ** 2
     components, n = label(free)
     root = components[ip(*(starts[zone] if zone < 5 else area["spawn"]))]
+    assert root, ("solid start", zone)
     reachable = components == root
     dist = distance_transform_edt(~reachable) / rate
     print(
