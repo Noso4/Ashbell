@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0e0f18">
-<title>Четыре оттиска · Пепельный ветер 10.0</title>
+<title>Дальние берега · Пепельный ветер 11.0</title>
 <!-- Standalone viewer. Data, unmodified in-game font and artwork are embedded by album.py.
 @@license@@
 -->
@@ -85,6 +85,14 @@ dialog{background:#191925;color:var(--paper);border:1px solid #8d714e;box-shadow
 }
 @media(min-width:640px) and (max-height:418px){:root{--frame:min(calc(100vw - 2 * var(--p) - var(--rail) - var(--gap)),max(366px,calc((100svh - 137px)*16/9)))}footer,.modes button svg{display:none}#place{display:none}.caption,#rail .row{height:31px}.controls{margin-top:6px;min-height:40px}.chip,.style{height:40px}#page{padding:5px 0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#editions{font-weight:600;font-size:12px;height:30px;color:var(--a);border:1px solid #78604b;padding:0 8px;display:inline-flex;align-items:center;gap:6px;background:linear-gradient(120deg,#392b20b3,#1f1a1f)}#editions:hover,#editions:focus-visible{background:#473121;border-color:var(--gold)}#editions[aria-pressed=true]{color:var(--b);border-color:#568e87;background:#1f2f32}
+#rail .row{gap:7px;container-type:inline-size}#rail .step{margin-left:auto}#rail #editions svg{width:15px}
+@container (max-width:238px){#editions svg{display:none}#editions{padding:0 6px;font-size:11px}}
+@container (max-width:212px){.count{display:none}}
+@media(max-height:418px) and (min-width:640px){#editions{height:25px;font-size:11px}}
+.chronicle .side{width:auto;font-size:16px;padding:0 8px}.chronicle .chip svg{margin-left:auto}.chronicle .chip[aria-pressed=true]{border-color:var(--hue)}.chronicle .chip b{font-size:19px;width:auto}
+@media(max-width:680px){.chronicle .side{font-size:14px;padding:0 5px}.chronicle .chip svg{display:none}.chronicle .chip b{font-size:15px}.chronicle .chip strong{font-size:13px}.chronicle .chip em{font-size:10px}}
+@media(max-width:399px){.chronicle .chip b{display:none}.chronicle .chip{justify-content:center;text-align:center}}
 </style>
 </head>
 <body>
@@ -105,7 +113,7 @@ dialog{background:#191925;color:var(--paper);border:1px solid #8d714e;box-shadow
 </defs></svg>
 <div id="page">
  <header>
-  <div class="title"><img alt="" src="data:image/png;base64,@@sigil@@"><div><small>Ashbell &nbsp; / &nbsp; 10.0</small><h1>Четыре оттиска</h1></div></div>
+  <div class="title"><img alt="" src="data:image/png;base64,@@sigil@@"><div><small>Ashbell &nbsp; / &nbsp; 11.0</small><h1>Дальние берега</h1></div></div>
   <div class="tools"><div role="group" aria-label="Просмотр" class="modes">
    <button data-mode="split"><svg><use href="#splitIcon"/></svg>Шторка</button>
    <button data-mode="grid"><svg><use href="#gridIcon"/></svg>Все четыре</button>
@@ -134,20 +142,22 @@ dialog{background:#191925;color:var(--paper);border:1px solid #8d714e;box-shadow
     <div id="styles" hidden></div>
    </div>
   </section>
-  <aside id="rail"><div class="row"><h2>Сцены</h2><span class="count" id="count"></span><div class="step"><button class="icon" id="prev" aria-label="Предыдущая сцена" title="Предыдущая сцена · ↑"><svg><use href="#back"/></svg></button><button class="icon" id="nextScene" aria-label="Следующая сцена" title="Следующая сцена · ↓"><svg><use href="#next"/></svg></button></div></div><div id="scenes"></div></aside>
+  <aside id="rail"><div class="row"><button type="button" id="editions" aria-pressed="false" title="Сравнить эти земли в 10.0 и 11.0 · V"><svg aria-hidden="true"><use href="#splitIcon"/></svg><span>До и после</span></button><span class="count" id="count"></span><div class="step"><button class="icon" id="prev" aria-label="Предыдущая сцена" title="Предыдущая сцена · ↑"><svg><use href="#back"/></svg></button><button class="icon" id="nextScene" aria-label="Следующая сцена" title="Следующая сцена · ↓"><svg><use href="#next"/></svg></button></div></div><div id="scenes"></div></aside>
  </main>
  <footer><span id="hint"></span><button id="instructions">Как сравнить в игре</button><span class="end">Пепельный ветер</span></footer>
 </div>
 <dialog id="info"><button class="icon" id="closeInfo" aria-label="Закрыть"><svg><use href="#close"/></svg></button>
- <small>Пепельный ветер &nbsp; / &nbsp; 10.0</small><h2>Один ракурс, четыре стиля</h2>
- <p>Это 60 снимков из игры. Для каждой сцены камера, час и размер пикселя совпадают. Снимки сделаны до вывода интерфейса. Цвета не менялись.</p>
+ <small>Пепельный ветер &nbsp; / &nbsp; 11.0</small><h2>Один ракурс, четыре стиля</h2>
+ <p>В разделе стилей 60 снимков из игры. Для каждой сцены камера, час и размер пикселя совпадают. Снимки сделаны до вывода интерфейса. Цвета не менялись.</p>
  <div id="guide"></div>
- <p><strong>В игре:</strong> откройте «Настройки» → «Debug menu» или нажмите F3. Подберите свет, нажмите «Сравнить A / B», а затем «Настроить B». В каждом стиле семь регуляторов. Во вкладке «Мир и карта» можно снять кадр с высоты или перенестись в другую точку.</p>
+ <p><strong>До и после · V.</strong> Кнопка над списком открывает отдельную серию: те же координаты, час и направление взгляда в 10.0 и 11.0. Высота над землёй одинакова, но сам рельеф под домами изменился. Стиль в обеих версиях — Shadowglass. Нажмите на номер версии под кадром, чтобы открыть её целиком. Повторное нажатие вернёт шторку.</p>
+ <p><strong>В игре:</strong> откройте «Настройки» → «Debug menu» или нажмите F3. Подберите свет, нажмите «Сравнить A / B», а затем «Настроить B». Настоящий час в открытом мире меняется на вкладке «Мир и карта». В каждом стиле семь регуляторов. Во вкладке «Мир и карта» можно снять кадр с высоты или перенестись в другую точку.</p>
  <hr><p><strong>В атласе:</strong> потяните ромб или нажмите ← / →. Двойной щелчок ставит ромб по центру. ↑ / ↓ меняют сцену. Клавиши 1–4 выбирают B, с Shift — A. X меняет их местами. F разворачивает вид, Esc возвращает.</p>
 </dialog>
 <script>
 'use strict';
-const scenes=@@album@@;
+const renderings=@@album@@,changes=@@changes@@;
+let scenes=renderings, editions=false, prior=null, lastPair=0;
 const presses=[
  ['Темпера','102e30 235b39 639842 92ba4c f1d984 fff3cf','Краски собираются в мазки по форме предмета. Ищите тёплую кайму на листьях и прохладные тени.'],
  ['Shadowglass','090b18 212554 3644a4 79365b e85240 ffe1af','Вариант по мотивам Shadowglass. Сравните тени у дверей, подсветку кладки и отблески огня в ночной сцене.'],
@@ -155,27 +165,39 @@ const presses=[
  ['Аркада','342654 4947b5 2abebd 68d663 ffc83e ff7383','Для полутонов чередуются пары красок из палитры в 48 цветов. Посмотрите на небо и на тени под крышами.']];
 const $=id=>document.getElementById(id),$$=css=>[...document.querySelectorAll(css)],icon=k=>`<svg aria-hidden="true"><use href="#${k}"/></svg>`;
 const swatch=i=>'<span class="palette" aria-hidden="true">'+presses[i][1].split(' ').map(h=>`<i style="background:#${h}"></i>`).join('')+'</span>';
-const name=i=>presses[i][0],num=n=>String(n).padStart(2,'0');
+const name=i=>editions?(i?'11.0':'10.0'):presses[i][0],num=n=>String(n).padStart(2,'0');
 let scene=0, mode='split', a=0,b=1, single=1, cut=.5, drag=null, menu='', large=false;
 const pic=i=>scenes[scene].plates[i],count=i=>pic(i).colors,scale=$('compare');
 function units(i){const n=count(i);return n%100>=11&&n%100<=14?'цветов':n%10===1?'цвет':(n%10>1&&n%10<5)?'цвета':'цветов'}
-function reveal(value){cut=Math.max(0,Math.min(1,value));const width=scenes[scene].w,t=Math.round(width*cut)/width;scale.style.setProperty('--cut',(100*t)+'%');scale.setAttribute('aria-valuenow',Math.round(t*100));scale.setAttribute('aria-valuetext',`${name(a)}: ${Math.round(100*t)}%, ${name(b)}: ${100-Math.round(100*t)}%`);$('seam').style.opacity=(t===0||t===1)?'0':'1'}
+function reveal(value){cut=Math.max(0,Math.min(1,value));const width=scenes[scene].w,t=Math.round(width*cut)/width;scale.style.setProperty('--cut',(100*t)+'%');scale.setAttribute('aria-valuenow',Math.round(t*100));scale.setAttribute('aria-valuetext',`${name(a)}: ${Math.round(100*t)}%, ${name(b)}: ${100-Math.round(100*t)}%`);$('seam').style.opacity=(t===0||t===1)?'0':'1';
+ if(editions){
+  $('pickA').setAttribute('aria-pressed',t===1);$('pickB').setAttribute('aria-pressed',t===0);
+  [...scale.querySelectorAll('.side')].forEach((badge,i)=>badge.hidden=i?t>.984:t<.016);
+ }}
 function inBox(e,el){const r=el.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom}
 function closeMenu(focus){if(!menu)return;const button=$('pick'+menu);$('menu'+menu).hidden=true;button.setAttribute('aria-expanded','false');menu='';if(focus)button.focus({preventScroll:true})}
 function change(side,i){if(side==='A'){if(i===b)b=a;a=i}else{if(i===a)a=b;b=i}closeMenu(true);paint()}
 function swap(){[a,b]=[b,a];paint()}
-function setMode(k){if(k==='solo'&&mode==='split')single=b;mode=k;paint()}
+function setMode(k){if(editions)switchAlbum();if(k==='solo'&&mode==='split')single=b;mode=k;paint()}
 function inspect(i){single=i;setMode('solo')}
 function openMenu(side){const active=menu===side;closeMenu();if(active)return;menu=side;$('menu'+side).hidden=false;$('pick'+side).setAttribute('aria-expanded','true');$('menu'+side).querySelector('.active').focus({preventScroll:true})}
 function paint(){
  closeMenu();let row=scenes[scene];
  $('name').textContent=row.name;$('place').textContent=row.place;$('time').textContent=row.clock;$('size').textContent=`${row.w}×${row.h}`;$('count').textContent=num(scene+1)+' / '+scenes.length;
- $$('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.mode===mode));
+ $$('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',!editions&&el.dataset.mode===mode));
  $$('.scene').forEach((t,i)=>t.setAttribute('aria-current',i===scene));
  scale.hidden=mode!=='split';$('quad').hidden=mode!=='grid';$('single').hidden=mode!=='solo';$('styles').hidden=mode==='split';$('pair').hidden=mode!=='split';
  if(mode==='split'){
+  [...scale.querySelectorAll('.side')].forEach((el,i)=>{el.hidden=false;el.textContent=editions?name(i?b:a):(i?'B':'A')});
   $('left').src=pic(a).data;$('right').src=pic(b).data;reveal(cut);
   for(const s of ['A','B']){const i=s==='A'?a:b;
+    const button=$('pick'+s);
+    if(editions){
+     button.removeAttribute('aria-expanded');button.removeAttribute('aria-controls');button.title='Показать '+name(i)+' целиком или вернуться к шторке';
+     button.innerHTML=`<b>${s}</b><span><strong>${i?'Сейчас':'Раньше'} · ${name(i)}</strong><em>Shadowglass</em></span>${icon('oneIcon')}`;
+     continue;
+    }
+    button.removeAttribute('aria-pressed');button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','menu'+s);button.title='Выбрать стиль '+s;
     $('pick'+s).innerHTML=`<b>${s}</b><span><strong>${name(i)}</strong><em>${count(i)} ${units(i)} в кадре</em></span>${swatch(i)}${icon('up')}`;
     [...$('menu'+s).children].forEach((el,k)=>el.classList.toggle('active',i===k));
   }
@@ -184,19 +206,38 @@ function paint(){
   if(mode==='solo'){$('solo').src=pic(single).data;$('solo').alt=row.name+', '+name(single);$('tag').textContent=name(single)}
   $$('.style').forEach((el,i)=>{el.setAttribute('aria-pressed',mode==='solo'&&single===i);el.innerHTML=`<strong>${name(i)}</strong><em>${count(i)} <span>${units(i)}</span></em>${swatch(i)}`})
  }
+ if(editions){$('hint').innerHTML=icon('both')+'Потяните ромб или выберите одну из версий под кадром.';return}
  $('hint').innerHTML=icon(mode==='split'?'both':'oneIcon')+({split:'Потяните ромб. Стиль каждой стороны можно сменить под кадром.',grid:'Нажмите на один из кадров, чтобы рассмотреть его отдельно.',solo:'Выберите стиль под кадром или нажмите 1–4.'})[mode];
 }
 function scrollScene(){const p=$('scenes'),el=p.children[scene];for(const [at,len] of [['Left','Width'],['Top','Height']]){const start=el['offset'+at]-p['offset'+at],end=start+el['offset'+len],limit=p['client'+len],scroll=p['scroll'+at];if(start<scroll)p['scroll'+at]=start;else if(end>scroll+limit)p['scroll'+at]=end-limit}}
 function go(n){scene=(n+scenes.length)%scenes.length;paint();scrollScene()}
 function expand(yes){large=yes;closeMenu();document.body.classList.toggle('large',yes);$('page').querySelector('header').inert=yes;['pair','styles','rail'].forEach(k=>$(k).inert=yes);$('page').querySelector('footer').inert=yes;(yes?$('shut'):$('expand')).focus({preventScroll:true});if(!yes)scrollScene()}
 function add(parent,cls,html,fn){let el=document.createElement('button');el.type='button';el.className=cls;el.innerHTML=html;el.onclick=fn;$(parent).append(el);return el}
-scenes.forEach((s,i)=>add('scenes','scene',`<img alt="" src="${s.plates[1].data}"><span><b>${s.name}</b><em>${s.place} · ${s.clock}</em></span>`,()=>go(i)));
+function fillList(){
+ $('scenes').replaceChildren();
+ scenes.forEach((s,i)=>add('scenes','scene',`<img alt="" src="${s.plates[1].data}"><span><b>${s.name}</b><em>${s.place} · ${s.clock}</em></span>`,()=>go(i)));
+}
+function switchAlbum(){
+ closeMenu();
+ if(!editions){
+  prior={a,b,cut,mode,scene};scenes=changes;a=0;b=1;cut=.5;mode='split';scene=lastPair;
+ }else{
+  lastPair=scene;scenes=renderings;({a,b,mode,cut,scene}=prior);prior=null;
+ }
+ editions=!editions;document.body.classList.toggle('chronicle',editions);
+ $('editions').setAttribute('aria-pressed',editions);
+ $('editions').querySelector('span').textContent=editions?'К стилям':'До и после';
+ $('editions').title=editions?'Вернуться к сравнению стилей · V':'Сравнить эти земли в 10.0 и 11.0 · V';
+ fillList();paint();scrollScene();
+}
+function isolate(side){const n=side==='A'?1:0;reveal(n===cut ? .5 : n)}
+$('editions').onclick=switchAlbum;fillList();
 presses.forEach((p,i)=>{
  add('quad','tile',`<img alt=""><div class="badge"><b>${i+1}</b> ${p[0]}</div>`,()=>inspect(i));add('styles','style','',()=>inspect(i));
  for(const side of ['A','B'])add('menu'+side,'opt',`<em>${i+1}</em><strong>${p[0]}</strong>${swatch(i)}`,()=>change(side,i));
  $('guide').insertAdjacentHTML('beforeend',`<div class="helpRow"><span>${p[0]}${swatch(i)}</span><div>${p[2]}</div></div>`)
 });
-for(const side of ['A','B'])$('pick'+side).onclick=()=>openMenu(side);
+for(const side of ['A','B'])$('pick'+side).onclick=()=>editions?isolate(side):openMenu(side);
 $$('[data-mode]').forEach(t=>t.onclick=()=>setMode(t.dataset.mode));
 $('prev').onclick=()=>go(scene-1);$('nextScene').onclick=()=>go(scene+1);$('swap').onclick=swap;
 $('help').onclick=$('instructions').onclick=()=>{closeMenu();$('info').showModal()};$('closeInfo').onclick=()=>$('info').close();$('info').onclick=e=>{if(e.target.id==='info'&&(!document.elementFromPoint(e.clientX,e.clientY)||!inBox(e,e.target)))e.target.close()};
@@ -210,13 +251,14 @@ document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey||$('info').open)return;
  const k=e.code;
  if(menu){if(k==='Escape')closeMenu(true);else if(['ArrowDown','ArrowUp'].includes(k)){const list=[...$('menu'+menu).children];list[(list.indexOf(document.activeElement)+(k==='ArrowDown'?1:3))%4].focus({preventScroll:true})}else if(k==='Tab'){closeMenu(true);return}else return}
- else if(k==='Escape'){if(large)expand(false);else if(mode==='solo')setMode('grid');else return}
+ else if(k==='Escape'){if(large)expand(false);else if(editions)switchAlbum();else if(mode==='solo')setMode('grid');else return}
+ else if(k==='KeyV'&&!large)switchAlbum();
  else if(k==='KeyF')expand(!large);
  else if(k==='KeyX'&&mode==='split')swap();
  else if(k==='ArrowDown'||k==='ArrowUp')go(scene+(k==='ArrowDown'?1:-1));
  else if(k==='ArrowLeft'||k==='ArrowRight'){const step=k==='ArrowLeft'?-1:1;if(mode==='split')reveal(cut+step*(e.shiftKey ? .01 : .05));else go(scene+step)}
  else if((k==='Home'||k==='End')&&mode==='split')reveal(k==='Home'?0:1);
- else if(/^Digit[1-4]$/.test(k)){let i=Number(k.slice(5))-1;if(mode==='split')change(e.shiftKey?'A':'B',i);else inspect(i)}
+ else if(/^Digit[1-4]$/.test(k)){let i=Number(k.slice(5))-1;if(editions){if(i<2)isolate(i===a?'A':'B')}else if(mode==='split')change(e.shiftKey?'A':'B',i);else inspect(i)}
  else return;e.preventDefault();
 });
 window.addEventListener('resize',scrollScene);paint();

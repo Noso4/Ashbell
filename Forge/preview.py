@@ -74,7 +74,7 @@ def encode():
         "-movflags",
         "+faststart",
         "-metadata",
-        "title=Пепельный ветер · Четыре оттиска · 10.0",
+        "title=Пепельный ветер · Дальние берега · 11.0",
         "-metadata",
         "comment=Десять планов из игры, 24 кадра/с. Съёмка и звук: Godot 4.4.1 Movie Maker.",
         str(output),
